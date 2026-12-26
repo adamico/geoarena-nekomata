@@ -1650,7 +1650,7 @@ tests["each line of the Boss's tutorial shows once"] = function()
     if juice.hint and juice.hint ~= last then table.insert(shown, juice.hint.text) end
     last = juice.hint or last
   end
-  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN ITS ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS!", "lines shown")
+  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN THE STOMPER'S ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS!", "lines shown")
   equal(juice.hint, nil, "line still there")
 end
 

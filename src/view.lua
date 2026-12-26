@@ -94,10 +94,10 @@ local SLOT_SIGNS = {
 local function px(x) return BOARD_X + util.round(x * CELL) end
 local function py(y) return BOARD_Y + util.round(y * CELL) end
 
-local function text_centred(text, x, y, color, scale)
+local function text_centred(text, x, y, color, scale, alpha)
   scale = scale or 1
   local w = neko.measure_text(text, scale)
-  gfx.text_ex(text, util.round(x - w / 2), y, scale, 0, color, 1, 0)
+  gfx.text_ex(text, util.round(x - w / 2), y, scale, 0, color, alpha or 1, 0)
 end
 View.text_centred = text_centred
 
@@ -580,6 +580,20 @@ local function draw_hurry(hurry)
   text_centred("HURRY UP", 160, y - 5, DANGER, 2)
 end
 
+local NAME_TIME, NAME_FADE = 2, 0.4 -- seconds, over before the Boss's first shadow
+
+-- The Boss's name, as its board begins.
+local function draw_boss_name(round)
+  local left = NAME_TIME - round.stats.time
+  if not round.boss or left <= 0 then return end
+  local alpha = math.min(1, left / NAME_FADE)
+  local y = BOARD_Y + BOARD_H // 2 - 22
+  gfx.rect_fill(BOARD_X, y, BOARD_W, 44, gfx.COLOR_BLACK, 0.65 * alpha)
+  gfx.rect_fill(BOARD_X, y, BOARD_W, 1, BOSS, alpha)
+  gfx.rect_fill(BOARD_X, y + 43, BOARD_W, 1, BOSS, alpha)
+  text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
+end
+
 local TYPING_SPEED = 30 -- letters per second
 
 -- A line of the tutorial, typed out letter by letter. It keeps away from you.
@@ -646,6 +660,7 @@ function View.draw(round, juice, score)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_debris(juice.debris)
   draw_hurry(juice.hurry)
+  draw_boss_name(round)
   draw_hint(juice.hint, round)
   draw_floats(juice.floats)
   -- The strip goes last, over the part of the noise ring that spills onto it.

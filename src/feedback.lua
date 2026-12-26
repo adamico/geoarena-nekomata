@@ -87,7 +87,7 @@ end
 -- as old as the Round.
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
-  armor = "CAPTURE %d%% TO OPEN ITS ARMOR!",
+  armor = "CAPTURE %d%% TO OPEN THE STOMPER'S ARMOR!",
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
 }
 local HINT_TIME = 6
