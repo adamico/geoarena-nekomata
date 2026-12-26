@@ -90,6 +90,27 @@ function Controls.label(action)
   return our_key(action) or input.mapping_for(action) or "?"
 end
 
+-- What a gamepad calls these, as long as nobody has touched one.
+local PAD_NAMES = {
+  [input.L2] = "Right trigger", [input.R2] = "Left trigger", [input.L1] = "Left bumper", [input.R1] = "Right bumper",
+}
+local ENGINE_KEYS = {
+  [input.LEFT] = "A", [input.RIGHT] = "D", [input.UP] = "W", [input.DOWN] = "S", [input.L1] = "U", [input.R1] = "O",
+}
+
+-- The key for that action, whatever the device in use.
+function Controls.key_name(action)
+  see_bindings()
+  return our_key(action) or engine_key(action) or ENGINE_KEYS[action] or "?"
+end
+
+-- The same for a gamepad: the name on yours once you have used it.
+function Controls.pad_name(action)
+  return on_pad() and Controls.label(action) or PAD_NAMES[action]
+end
+
+Controls.on_pad = on_pad
+
 local function axis(read, negative, positive)
   return (read(positive) and 1 or 0) - (read(negative) and 1 or 0)
 end

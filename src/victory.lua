@@ -86,7 +86,7 @@ function Victory.draw(time, player, result, again)
   View.text_centred("CLEARED", 82, 38, gfx.COLOR_GREEN, 2)
   local lines = {
     { "Score", result.score },
-    { "Best", result.is_best and "New best!" or result.best, result.is_best and gfx.COLOR_GREEN },
+    { "Best", result.is_best and "New record!" or result.best, result.is_best and gfx.COLOR_GREEN },
     { "Time", ("%d:%02d"):format(result.time // 60, result.time % 60 // 1) },
     { "Hits taken", result.hits },
   }

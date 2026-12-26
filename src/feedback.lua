@@ -86,9 +86,9 @@ end
 -- The tutorial: each line shows once a Round, when it first makes sense. This state is
 -- as old as the Round.
 local HINTS = {
-  door = "DOOR HIDDEN. CAPTURE TO FIND IT.",
-  armor = "ARMOR CLOSED. OWN %d%%.",
-  shadow = "ARMOR OPEN. FILL RED CELLS.",
+  door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
+  armor = "CAPTURE %d%% TO OPEN ITS ARMOR!",
+  shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
 }
 local HINT_TIME = 6
 

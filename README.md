@@ -1,7 +1,7 @@
 # Geoarena
 
-A puzzle shooter on a single screen. Hold still to capture the floor while monsters come
-for the noise, find the door out, and use your own ground to beat the boss.
+A puzzle shooter where you capture the board cell by cell while monsters hunt you.
+Hide on your own ground, grow into new shapes, find the door and beat the boss.
 
 ![A board half captured, with monsters closing in](docs/screenshot.png)
 
@@ -10,28 +10,27 @@ for Lua. It began as a game for the PICO-8 and TIC-80 fantasy consoles.
 
 ## How to play
 
-You need a keyboard or a gamepad. The "how to play" page names the controls of the one you use.
+You need a keyboard or a gamepad. The "how to play" pages show the controls for both.
 
-| Does                          | Keyboard   | Gamepad                          |
+| Action                        | Keyboard   | Gamepad                          |
 | ----------------------------- | ---------- | -------------------------------- |
 | Move                          | WASD       | d-pad or left stick              |
-| Capture, while you hold it    | Space      | right trigger                    |
+| Capture (hold)                | Space      | right trigger                    |
 | Turn left and right           | U and O    | bumpers                          |
 | Buy the lit power             | E          | left trigger                     |
-| Fire, once you have a laser   | I, J, K, L | face buttons or right stick      |
+| Fire (with the laser)         | I, J, K, L | face buttons or right stick      |
 
-- Capturing takes a moment, and monsters hear it. The bigger you are, the further it carries.
-- On your own ground nothing sees or hurts you, if your whole body fits. Step onto a monster
-  there to crush it against a wall.
-- Captured cells hide shards. Each one lights the next power on the bar: a bigger body,
-  speed, faster captures, a laser, a shield. Buying one empties the bar.
-- Captures give points, and destroying monsters multiplies them.
-- Own 60% of a board and a door appears somewhere under the rest. Don't take too long
-  to find it.
-- Two boards lead to the boss, and you have three lives for all of them.
+- Hold still to capture. Monsters hear it, and the bigger you are, the louder you get.
+- When you're fully on your own ground, monsters can't see you or hurt you. You can also
+  crush them against the walls from there.
+- Collect shards to light a power, then buy it: a new piece for your body, speed, capture
+  speed, laser or shield.
+- Captures give points, and killing monsters raises the multiplier.
+- Once you own 60% of the board, find the hidden door to leave. Don't stay too long!
+- Clear two boards, then beat the boss. You have three lives.
 
-You can change the keys in the pause menu. It lists the engine's own keys for capturing,
-buying and firing until you do.
+You can change the keys in the pause menu. Until you do, it shows the engine's
+default keys for capture, buy and fire.
 
 ## Run it from source
 

@@ -250,6 +250,18 @@ tests["on a gamepad the right trigger captures and the left one buys"] = functio
   with_device(pad, {}, {}, function() equal(Controls.label(input.L2), "pad " .. input.R2, "the prompt") end)
 end
 
+tests["the controls page names both devices, whichever is in use"] = function()
+  with_device(input.SOURCE_KEYBOARD, {}, { [input.L2] = "Q" }, function()
+    equal(Controls.key_name(input.L2), "Q", "a chosen key")
+    equal(Controls.key_name(input.UP), "W", "a key of the engine")
+    equal(Controls.pad_name(input.L2), "Right trigger", "a gamepad nobody has touched")
+  end)
+  with_device(input.SOURCE_GAMEPAD, {}, {}, function()
+    equal(Controls.key_name(input.L2), "Space", "our key")
+    equal(Controls.pad_name(input.L2), "pad " .. input.R2, "a gamepad in use")
+  end)
+end
+
 tests["moving stops at the edge and runs at the set speed"] = function()
   local round = quiet_round()
   run(round, 1, { move_x = 1 })
@@ -1638,7 +1650,7 @@ tests["each line of the Boss's tutorial shows once"] = function()
     if juice.hint and juice.hint ~= last then table.insert(shown, juice.hint.text) end
     last = juice.hint or last
   end
-  equal(table.concat(shown, " "), "ARMOR CLOSED. OWN 30%. ARMOR OPEN. FILL RED CELLS.", "lines shown")
+  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN ITS ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS!", "lines shown")
   equal(juice.hint, nil, "line still there")
 end
 

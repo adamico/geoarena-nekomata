@@ -36,27 +36,56 @@ end
 
 local key = Controls.label
 
-local function draw_help()
+local function draw_page(title, prompt)
   gfx.clear(gfx.COLOR_BLACK)
-  View.text_centred("HOW TO PLAY", MIDDLE, 3, gfx.COLOR_WHITE, 2)
+  View.text_centred(title, MIDDLE, 6, gfx.COLOR_WHITE, 2)
+  View.text_centred(("Press %s %s"):format(key(input.BTN2), prompt), MIDDLE, 164, gfx.COLOR_YELLOW)
+end
+
+local RULES = {
+  "Capture 60% of the board, then find the door",
+  "Hold still to capture, but monsters will hear you",
+  "Fully on your ground, monsters can't see you",
+  "From there, crush them against the walls",
+  "Collect shards to light a power, then buy it",
+}
+
+local function draw_rules()
+  draw_page("HOW TO PLAY", "for the controls")
   for size, x in ipairs({ 58, 98, 146, 202, 254 }) do
-    View.draw_form(size, x, 38, 9)
-    View.text_centred(Forms.name(size), x + (size == Forms.DOT and 4 or 9), 58, gfx.COLOR_INDIGO)
+    View.draw_form(size, x, 46, 9)
+    View.text_centred(Forms.name(size), x + (size == Forms.DOT and 4 or 9), 66, gfx.COLOR_INDIGO)
   end
-  local lines = {
-    "Capture 60% of the floor, then find the Door.",
-    ("Hold %s to capture. Monsters hear it."):format(key(input.L2)),
-    "Your own ground hides your whole body.",
-    "There, crush Monsters against the walls.",
-    ("%s and %s turn you left and right."):format(key(input.L1), key(input.R1)),
-    ("Shards light the next power. %s buys it."):format(key(input.R2)),
-    "Once you buy a laser, fire with:",
-    -- BTN1 to BTN4 are the names the pause menu uses for rebinding.
-    ("BTN1 down: %s    BTN2 right: %s"):format(key(input.BTN1), key(input.BTN2)),
-    ("BTN3 up: %s    BTN4 left: %s"):format(key(input.BTN3), key(input.BTN4)),
+  for i, line in ipairs(RULES) do View.text_centred(line, MIDDLE, 75 + i * 14, gfx.COLOR_LIGHT_GRAY) end
+end
+
+local function draw_controls()
+  draw_page("CONTROLS", "to go back")
+  local function keys(...)
+    local names = {}
+    for i, action in ipairs({ ... }) do names[i] = Controls.key_name(action) end
+    return table.concat(names, " ")
+  end
+  local turn = Controls.on_pad() and Controls.pad_name(input.L1) .. " / " .. Controls.pad_name(input.R1) or "Bumpers"
+  local rows = {
+    { "Move", keys(input.UP, input.LEFT, input.DOWN, input.RIGHT), "D-pad or left stick" },
+    { "Capture (hold)", keys(input.L2), Controls.pad_name(input.L2) },
+    { "Turn", keys(input.L1, input.R1), turn },
+    { "Buy a power", keys(input.R2), Controls.pad_name(input.R2) },
+    { "Shoot (laser)", keys(input.BTN3, input.BTN4, input.BTN1, input.BTN2), "Buttons or right stick" },
+    { "Pause", "Esc", "Start" },
   }
-  for i, line in ipairs(lines) do View.text_centred(line, MIDDLE, 63 + i * 10, gfx.COLOR_LIGHT_GRAY) end
-  View.text_centred(("Press %s to go back"):format(key(input.BTN2)), MIDDLE, 166, gfx.COLOR_YELLOW)
+  -- The device in use stands out.
+  local key_color, pad_color = gfx.COLOR_WHITE, gfx.COLOR_INDIGO
+  if Controls.on_pad() then key_color, pad_color = pad_color, key_color end
+  gfx.text("Keyboard", 112, 38, gfx.COLOR_BLUE)
+  gfx.text("Gamepad", 182, 38, gfx.COLOR_BLUE)
+  for i, row in ipairs(rows) do
+    local y = 40 + i * 16
+    gfx.text(row[1], 14, y, gfx.COLOR_LIGHT_GRAY)
+    gfx.text(row[2], 112, y, key_color)
+    gfx.text(row[3], 182, y, pad_color)
+  end
 end
 
 local function draw_victory(game)
@@ -77,8 +106,8 @@ local function draw_result(game, title, color, prompt)
   local lines = {
     ("Points %d"):format(round.points),
     ("Score %d"):format(score),
-    is_best and { "New best!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game)),
-    ("Highest multiplier x%d"):format(round.spree.highest),
+    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game)),
+    ("Best multiplier x%d"):format(round.spree.highest),
     ("Time %d:%02d"):format(stats.time // 60, stats.time % 60 // 1),
     ("Hits taken %d"):format(stats.hits),
   }
@@ -133,8 +162,12 @@ local scenes = util.state_machine({
     draw = function(game) Title.draw(game.title, key(input.BTN1), key(input.BTN2), best_score(game)) end,
   },
   help = {
+    update = function() if Controls.pressed(input.BTN1) or Controls.pressed(input.BTN2) then return "controls" end end,
+    draw = draw_rules,
+  },
+  controls = {
     update = function() if Controls.pressed(input.BTN1) or Controls.pressed(input.BTN2) then return "title" end end,
-    draw = draw_help,
+    draw = draw_controls,
   },
   playing = {
     enter = function(game) game.juice = Feedback.new() end,
