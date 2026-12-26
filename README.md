@@ -47,7 +47,8 @@ nekomata export .     # desktop, web and Android builds in export/
 `.nekomata-version` holds the oldest engine version the game is tested on.
 
 [AGENTS.md](AGENTS.md) explains how the code is laid out, and [GLOSSARY.md](GLOSSARY.md)
-defines the game's words. All the art and sound is made by the code.
+defines the game's words. [docs/adr/](docs/adr) keeps the design decisions.
+All the art and sound is made by the code.
 
 ## Credits
 

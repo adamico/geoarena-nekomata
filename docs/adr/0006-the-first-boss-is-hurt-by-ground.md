@@ -1,0 +1,49 @@
+# The first boss is hurt by ground, not by shots
+
+World 1 teaches crossing the board and capturing it, so its boss, the Stomper,
+is an exam in those two. It leaps up, its shadow shows the nine cells it will
+land on, and it is hurt only if all nine are your ground by then. Shots only stun
+it, so you can win without a laser, but one still buys you time.
+
+A stomp takes the nine cells from you even when it hurts. One finished area would
+otherwise hurt it again and again.
+
+Its armor is closed while you own less than 30% of the board, and then nothing
+hurts it. At first there was no such share, and ground was only ammunition. Andrea
+and a tester played that: losing ground didn't set you back, and the rules were
+hard to read. The board still has no goal, only the boss to destroy.
+
+It goes for the last noise it heard, so you can call it, or for your ground if it
+heard nothing, so waiting never helps. It never picks nine cells that are all
+yours while there is another choice: you have to leave a gap and close it under
+its shadow. At first a finished area could call it in. Andrea played that and
+found the boss too naive.
+
+Being safe still means no monster can hurt you, also under a stomp. You are only
+pushed out from under it, onto a floor that is no longer yours.
+
+## Considered Options
+
+- Armor that needs a larger share after each hit. Possible later, if the end of the
+  fight feels flat.
+- Hurting it by reaching a share alone. Easier to understand, but it drops the race
+  to its shadow, the best part of the fight.
+- The Tiler, from the first design document: hurt by shots while it stands on your
+  ground. That makes it a shooting boss, and one you can't beat without a laser.
+- The Snake, a chain that you box in with your ground. Kept as an idea for a later
+  monster and boss.
+- The Rival, a body like yours that captures for itself. Kept as an idea for the
+  last boss.
+
+Decided by Andrea on 2026-12-26.
+
+Changed by Andrea on 2026-12-26: the Stomper covers four by four cells instead of
+three by three, so "nine cells" above now reads "sixteen". The Square became three
+by three (ADR 0002) and would have filled the old shadow in one capture. Five by five
+was considered: a Dot would need about 40 seconds of holding to win back one stomp.
+Its shadow shows for longer, so that a Square always has time for one capture.
+
+Changed by Andrea on 2026-12-26: while its armor is closed, a stomp on sixteen cells
+that are all yours takes none of them. Filling its shadow then protects your ground,
+instead of being work thrown away. It can't hurt it again and again, because a stomp
+that hurts still takes them.

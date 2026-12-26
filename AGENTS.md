@@ -10,7 +10,9 @@ Mode: code
 
 Geoarena is a single-screen arcade puzzle/shooter: capture 60% of the floor
 while Monsters come for the noise, then find the Door out, and end
-World 1 with its Boss. Use the words in `GLOSSARY.md`.
+World 1 with its Boss. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
+changing a rule. This repository is the game's only home: older versions for other
+engines are not maintained.
 
 - **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
   them in order and carries the player over, who starts each one as a Dot. Board 1 is frozen: don't change its numbers.
@@ -45,7 +47,7 @@ stubs describe what the game can use.
 
 The skills come from the `mattpocock-skills` plugin, enabled in `.claude/settings.json`.
 They rely on `docs/agents/`: `issue-tracker.md` (GitHub issues), `triage-labels.md` and
-`domain.md` (how to use `GLOSSARY.md`).
+`domain.md` (how to use `GLOSSARY.md` and the ADRs).
 
 ### Releases
 
