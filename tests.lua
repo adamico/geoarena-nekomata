@@ -16,7 +16,9 @@ local Hunter = require("src.hunter")
 local Outlines = require("src.outlines")
 local Round = require("src.round")
 local Run = require("src.run")
+local Title = require("src.title")
 local Tuning = require("src.tuning")
+local Victory = require("src.victory")
 
 local DT = 1 / 60
 
@@ -2547,6 +2549,45 @@ tests["spree: a Monster crushed as the Stomper lands on it counts once"] = funct
   add_dasher(round, 9, 5).dead = true -- it leaves the list at the end of the update
   round:stomp()
   equal(round.spree.multiplier, 1, "Multiplier")
+end
+
+tests["the time and the Hits of a Run add up over its Boards"] = function()
+  local game = Run.new()
+  game.round.stats.time, game.round.stats.hits = 60, 2
+  game:advance()
+  game.round.stats.time, game.round.stats.hits = 30, 1
+  equal(game:totals().time, 90, "time")
+  equal(game:totals().hits, 3, "Hits")
+  equal(game.round.stats.hits, 1, "Hits of this Board")
+end
+
+tests["title: the name is written, then its letters are captured in turn"] = function()
+  equal(Title.moment(0).written, 0, "letters at first")
+  local seen, before = {}, nil
+  local title = Title.new()
+  for _ = 1, 40 / DT do
+    Title.update(title, DT)
+    local moment = Title.moment(title.time)
+    if moment.is_loud and moment.letter ~= before then
+      before = moment.letter
+      seen[before] = true
+    end
+    for _, monster in ipairs(title.monsters) do
+      equal(monster.at >= 0 and monster.at <= 320, true, "a Monster on the screen")
+    end
+  end
+  for place = 1, 8 do equal(seen[place], true, "letter " .. place .. " captured") end
+end
+
+tests["victory: every form comes to the Door, waits and leaves"] = function()
+  for _, width in ipairs({ 16, 32, 48 }) do
+    equal(Victory.front(0, width) < 0, true, "off the screen at first")
+    local waiting = Victory.front(1.5, width)
+    equal(Victory.front(2.4, width), waiting, "its place while it waits")
+    local last = Victory.front(Victory.GONE - DT, width)
+    equal(last > waiting and last - width > 230, true, "in the light at the end")
+    equal(Victory.front(Victory.GONE, width), nil, "gone")
+  end
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

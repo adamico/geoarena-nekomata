@@ -10,7 +10,7 @@ for Lua. It began as a game for the PICO-8 and TIC-80 fantasy consoles.
 
 ## How to play
 
-You need a keyboard or a gamepad. The title screen names the controls of the one you use.
+You need a keyboard or a gamepad. The "how to play" page names the controls of the one you use.
 
 | Does                          | Keyboard   | Gamepad                          |
 | ----------------------------- | ---------- | -------------------------------- |

@@ -654,7 +654,46 @@ function View.draw(round, juice, score)
   draw_lives(round.player.lives)
 end
 
--- A form on its own, for the title: `x, y` is the top left of its pivot cell.
+-- A Monster with its middle at (x, y) in pixels, outside of any round.
+function View.draw_monster_at(monster, outline, x, y)
+  monster.x, monster.y = (x - BOARD_X) / CELL, (y - BOARD_Y) / CELL
+  DRAW_MONSTER[monster.kind](monster, outline)
+end
+
+-- The body's cells with their top left at (0, 0), and how many it spans each way.
+local function body_box(player)
+  local cells = Forms.cells(player.size, player.rotation, 0, 0)
+  local left, top, right, bottom = 0, 0, 0, 0
+  for _, cell in ipairs(cells) do
+    left, right = math.min(left, cell.x), math.max(right, cell.x)
+    top, bottom = math.min(top, cell.y), math.max(bottom, cell.y)
+  end
+  for _, cell in ipairs(cells) do cell.x, cell.y = cell.x - left, cell.y - top end
+  return cells, right - left + 1, bottom - top + 1
+end
+
+function View.body_width(player)
+  local _, width = body_box(player)
+  return width * CELL
+end
+
+-- The player's body on its own, in pixels: its left side is at `left` and its middle at
+-- `middle_y`. With an `alpha` it is only a shade, without an outline.
+function View.draw_body_at(player, left, middle_y, alpha)
+  local cells, _, height = body_box(player)
+  local body = {}
+  for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
+  local tx, ty = 1 + (left - BOARD_X) / CELL, 1 + (middle_y - height * CELL / 2 - BOARD_Y) / CELL
+  for _, cell in ipairs(cells) do
+    if alpha then
+      gfx.rect_fill(px(cell.x - 1 + tx), py(cell.y - 1 + ty), CELL, CELL, BODY, alpha)
+    else
+      draw_body_cell(cell, body, tx, ty, BODY, BODY_CORE, 1)
+    end
+  end
+end
+
+-- A form on its own, for the page that explains the game: `x, y` is the top left of its pivot cell.
 function View.draw_form(size, x, y, cell_size)
   for _, cell in ipairs(Forms.cells(size, 0, 0, 0)) do
     gfx.rect_fill(x + cell.x * cell_size, y + cell.y * cell_size, cell_size - 1, cell_size - 1, BODY)

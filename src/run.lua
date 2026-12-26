@@ -12,12 +12,19 @@ function Run.new()
   return setmetatable({
     place = 1,
     round = Round.new(Boards[1]),
-    banked = 0, -- Points of the Boards before this one
+    banked = 0, -- Points of the Boards before this one...
+    earlier = { time = 0, hits = 0 }, -- ...and their stats
   }, Run)
 end
 
 function Run:score()
   return self.banked + self.round.points
+end
+
+-- The time and the Hits of the whole Run so far.
+function Run:totals()
+  local stats = self.round.stats
+  return { time = self.earlier.time + stats.time, hits = self.earlier.hits + stats.hits }
 end
 
 -- How things stand: nil while the Round is on, "board_cleared" when another
@@ -30,7 +37,7 @@ end
 -- Go on to the next Board, with the same player. What they keep is in player.lua.
 function Run:advance()
   self.place = self.place + 1
-  self.banked = self:score()
+  self.banked, self.earlier = self:score(), self:totals()
   self.round = Round.new(Boards[self.place], self.round.player)
 end
 

@@ -5,6 +5,8 @@ local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Run = require("src.run")
+local Title = require("src.title")
+local Victory = require("src.victory")
 local View = require("src.view")
 
 function _config()
@@ -34,16 +36,15 @@ end
 
 local key = Controls.label
 
-local function draw_title(game)
+local function draw_help()
   gfx.clear(gfx.COLOR_BLACK)
-  View.text_centred("GEOARENA", MIDDLE, 5, gfx.COLOR_WHITE, 3)
-  local best = best_score(game)
-  if best > 0 then View.text_centred("Best " .. best, MIDDLE, 37, gfx.COLOR_GREEN) end
+  View.text_centred("HOW TO PLAY", MIDDLE, 3, gfx.COLOR_WHITE, 2)
   for size, x in ipairs({ 58, 98, 146, 202, 254 }) do
-    View.draw_form(size, x, 58, 9)
-    View.text_centred(Forms.name(size), x + (size == Forms.DOT and 4 or 9), 80, gfx.COLOR_INDIGO)
+    View.draw_form(size, x, 38, 9)
+    View.text_centred(Forms.name(size), x + (size == Forms.DOT and 4 or 9), 58, gfx.COLOR_INDIGO)
   end
   local lines = {
+    "Capture 60% of the floor, then find the Door.",
     ("Hold %s to capture. Monsters hear it."):format(key(input.L2)),
     "Your own ground hides your whole body.",
     "There, crush Monsters against the walls.",
@@ -54,10 +55,15 @@ local function draw_title(game)
     ("BTN1 down: %s    BTN2 right: %s"):format(key(input.BTN1), key(input.BTN2)),
     ("BTN3 up: %s    BTN4 left: %s"):format(key(input.BTN3), key(input.BTN4)),
   }
-  for i, line in ipairs(lines) do View.text_centred(line, MIDDLE, 83 + i * 9, gfx.COLOR_LIGHT_GRAY) end
-  if util.flash(neko.elapsed, 1.5) then
-    View.text_centred("Press " .. key(input.BTN1), MIDDLE, 168, gfx.COLOR_YELLOW)
-  end
+  for i, line in ipairs(lines) do View.text_centred(line, MIDDLE, 63 + i * 10, gfx.COLOR_LIGHT_GRAY) end
+  View.text_centred(("Press %s to go back"):format(key(input.BTN2)), MIDDLE, 166, gfx.COLOR_YELLOW)
+end
+
+local function draw_victory(game)
+  local score, totals = game.run:score(), game.run:totals()
+  Victory.draw(game.shown, game.run.round.player, {
+    score = score, best = best_score(game), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
+  }, key(input.BTN1))
 end
 
 local function draw_result(game, title, color, prompt)
@@ -97,25 +103,38 @@ local function continue_run(game)
   return "playing"
 end
 
--- `prompt` says what the button does, and `go_on(game)` does it and returns the next scene.
-local function result_scene(title, color, prompt, go_on)
+-- `go_on(game)` does what the button is for and returns the next scene.
+local function result_scene(draw, go_on)
   return {
     enter = function(game)
-      game.wait = RESULT_PAUSE
+      game.shown = 0 -- for how long
       save_best(game)
     end,
     update = function(game, dt)
-      game.wait = game.wait - dt
-      if game.wait <= 0 and Controls.start_pressed() then return go_on(game) end
+      game.shown = game.shown + dt
+      if game.shown >= RESULT_PAUSE and Controls.pressed(input.BTN1) then return go_on(game) end
     end,
-    draw = function(game) draw_result(game, title, color, prompt) end,
+    draw = draw,
   }
+end
+
+local function card(title, color, prompt)
+  return function(game) draw_result(game, title, color, prompt) end
 end
 
 local scenes = util.state_machine({
   title = {
-    update = function(game) if Controls.start_pressed() then return start_run(game) end end,
-    draw = draw_title,
+    enter = function(game) game.title = game.title or Title.new() end, -- "help" comes back to it
+    update = function(game, dt)
+      Title.update(game.title, dt)
+      if Controls.pressed(input.BTN1) then return start_run(game) end
+      if Controls.pressed(input.BTN2) then return "help" end
+    end,
+    draw = function(game) Title.draw(game.title, key(input.BTN1), key(input.BTN2), best_score(game)) end,
+  },
+  help = {
+    update = function() if Controls.pressed(input.BTN1) or Controls.pressed(input.BTN2) then return "title" end end,
+    draw = draw_help,
   },
   playing = {
     enter = function(game) game.juice = Feedback.new() end,
@@ -126,9 +145,9 @@ local scenes = util.state_machine({
     end,
     draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
   },
-  board_cleared = result_scene("BOARD CLEARED", gfx.COLOR_GREEN, "continue", continue_run),
-  run_cleared = result_scene("WORLD 1 CLEARED", gfx.COLOR_GREEN, "play again", start_run),
-  lost = result_scene("GAME OVER", gfx.COLOR_RED, "play again", start_run),
+  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), continue_run),
+  run_cleared = result_scene(draw_victory, start_run),
+  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), start_run),
 }, { field = "scene" })
 
 function _init()

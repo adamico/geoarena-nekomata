@@ -19,7 +19,8 @@ World 1 with its Boss. Use the words in `GLOSSARY.md`.
   leave what happened in `round.events`.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
   and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
-  and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`.
+  and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
+  and `src/title.lua` and `src/victory.lua` draw the first and the last one.
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`.

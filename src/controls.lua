@@ -77,9 +77,10 @@ local function pressed(action)
   return check(action, input.pressed, input.key_pressed)
 end
 
-function Controls.start_pressed()
+-- For menus: did that action just go down?
+function Controls.pressed(action)
   see_bindings()
-  return pressed(input.BTN1)
+  return pressed(action)
 end
 
 -- The name of the control on the device in use, for prompts.
