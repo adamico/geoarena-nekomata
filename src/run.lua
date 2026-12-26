@@ -1,0 +1,37 @@
+-- One playthrough: Board after Board, until the last one is cleared or your last
+-- Life is lost. It only decides which Round comes next. The rules of play are
+-- all in round.lua.
+
+local Boards = require("src.boards")
+local Round = require("src.round")
+
+local Run = {}
+Run.__index = Run
+
+function Run.new()
+  return setmetatable({
+    place = 1,
+    round = Round.new(Boards[1]),
+    banked = 0, -- Points of the Boards before this one
+  }, Run)
+end
+
+function Run:score()
+  return self.banked + self.round.points
+end
+
+-- How things stand: nil while the Round is on, "board_cleared" when another
+-- Board follows, "run_cleared" after the last one, or "lost".
+function Run:outcome()
+  if self.round.outcome ~= "cleared" then return self.round.outcome end
+  return self.place < #Boards and "board_cleared" or "run_cleared"
+end
+
+-- Go on to the next Board, with the same player. What they keep is in player.lua.
+function Run:advance()
+  self.place = self.place + 1
+  self.banked = self:score()
+  self.round = Round.new(Boards[self.place], self.round.player)
+end
+
+return Run

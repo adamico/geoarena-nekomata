@@ -1,0 +1,241 @@
+-- The floor: where there is any, which cells are yours, how far along each
+-- capture is, which shard hides where, and the Door. Cells are addressed from 1.
+
+local Boards = require("src.boards")
+local Tuning = require("src.tuning")
+
+local Board = {}
+Board.__index = Board
+
+Board.COLS, Board.ROWS = 18, 10
+
+local function shuffle(list)
+  for i = #list, 2, -1 do
+    local j = math.random(i)
+    list[i], list[j] = list[j], list[i]
+  end
+  return list
+end
+
+-- `definition` is an entry of boards.lua, the first one if it is left out.
+function Board.new(start_x, start_y, definition)
+  definition = definition or Boards[1]
+  local board = setmetatable({
+    goal = definition.goal, -- nil on a board with a Boss
+    boss = definition.boss,
+    armor = definition.armor,
+    pressure = definition.pressure,
+    pits = {}, -- cell index -> true, where there is no floor
+    floor_count = Board.COLS * Board.ROWS,
+    cols = Board.COLS,
+    rows = Board.ROWS,
+    owned = {}, -- cell index -> true
+    owned_count = 0,
+    progress = {}, -- cell index -> 0..1, only while a capture is under way
+    linger = {}, -- cell index -> seconds until that progress is lost
+    shards = {}, -- cell index -> true, where one is hidden
+    door = nil, -- { x, y }, once it can be found
+    paid = {}, -- cell index -> true, once it was yours: it gives no more Points
+  }, Board)
+  if definition.floor then board:dig_pits(definition.floor) end
+  board:claim(start_x, start_y)
+  board:hide_first_shards(start_x, start_y)
+  return board
+end
+
+function Board:dig_pits(picture)
+  for y, row in ipairs(picture) do
+    for x = 1, #row do
+      if row:sub(x, x) == "#" then
+        self.pits[self:index(x, y)] = true
+        self.floor_count = self.floor_count - 1
+      end
+    end
+  end
+end
+
+function Board:index(x, y)
+  return (y - 1) * self.cols + x
+end
+
+-- Is (x, y) inside the edge of the board? There may be a pit there.
+function Board:has(x, y)
+  return x >= 1 and x <= self.cols and y >= 1 and y <= self.rows
+end
+
+function Board:is_pit(x, y)
+  return self:has(x, y) and self.pits[self:index(x, y)] == true
+end
+
+function Board:has_floor(x, y)
+  return self:has(x, y) and not self.pits[self:index(x, y)]
+end
+
+function Board:has_all(cells)
+  for _, cell in ipairs(cells) do
+    if not self:has(cell.x, cell.y) then return false end
+  end
+  return true
+end
+
+-- The cell nearest to the point (px, py), which may be over a pit.
+function Board:nearest_cell(px, py)
+  local nearest, best_x, best_y = math.huge, nil, nil
+  for y = 1, self.rows do
+    for x = 1, self.cols do
+      local distance = util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py })
+      if distance < nearest and self:has_floor(x, y) then nearest, best_x, best_y = distance, x, y end
+    end
+  end
+  return best_x, best_y
+end
+
+function Board:owns(x, y)
+  return self.owned[self:index(x, y)] == true
+end
+
+function Board:owns_all(cells)
+  for _, cell in ipairs(cells) do
+    if not self:owns(cell.x, cell.y) then return false end
+  end
+  return true
+end
+
+function Board:share()
+  return self.owned_count / self.floor_count
+end
+
+function Board:is_goal_reached()
+  return self.goal ~= nil and self:share() >= self.goal
+end
+
+-- Is there anything left to capture under these cells?
+function Board:can_capture(cells)
+  for _, cell in ipairs(cells) do
+    if self:has_floor(cell.x, cell.y) and not self:owns(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+-- The cells that aren't yours and hide no shard, if `test(x, y)` accepts them.
+function Board:hiding_places(test)
+  local places = {}
+  for y = 1, self.rows do
+    for x = 1, self.cols do
+      local i = self:index(x, y)
+      if self:has_floor(x, y) and not self.owned[i] and not self.shards[i] and test(x, y) then table.insert(places, i) end
+    end
+  end
+  return places
+end
+
+function Board:hide_first_shards(start_x, start_y)
+  local near = shuffle(self:hiding_places(function(x, y)
+    return math.abs(x - start_x) + math.abs(y - start_y) <= Tuning.first_shard_reach
+  end))
+  for i = 1, math.min(Tuning.first_shards, #near) do self.shards[near[i]] = true end
+end
+
+-- Hide the Door under a cell that isn't yours and that `test(x, y)` accepts. There may
+-- be a shard under it too.
+function Board:hide_door(test)
+  local places = {}
+  for y = 1, self.rows do
+    for x = 1, self.cols do
+      if self:has_floor(x, y) and not self:owns(x, y) and test(x, y) then table.insert(places, { x = x, y = y }) end
+    end
+  end
+  if #places == 0 then return false end
+  self.door = places[math.random(#places)]
+  return true
+end
+
+-- Capturing the Door's cell is what reveals it.
+function Board:is_door_found()
+  return self.door ~= nil and self:owns(self.door.x, self.door.y)
+end
+
+-- Hide one more shard, away from the point (px, py) if there is such a cell
+-- left, else in any other. With none at all it is lost.
+function Board:hide_shard(px, py)
+  local places = self:hiding_places(function(x, y)
+    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.shard_distance
+  end)
+  if #places == 0 then places = self:hiding_places(function() return true end) end
+  if #places > 0 then self.shards[places[math.random(#places)]] = true end
+end
+
+-- Take one cell. Returns true if it hid a shard.
+function Board:claim(x, y)
+  local i = self:index(x, y)
+  if self.owned[i] or not self:has_floor(x, y) then return false end
+  self.owned[i], self.paid[i] = true, true
+  self.owned_count = self.owned_count + 1
+  self.progress[i], self.linger[i] = nil, nil
+  local shard = self.shards[i] == true
+  self.shards[i] = nil
+  return shard
+end
+
+function Board:capture_progress(x, y)
+  return self.progress[self:index(x, y)] or 0
+end
+
+-- Push the capture of `cells` forward by `amount` (1 = a whole capture). The
+-- cells flip together, once the slowest is done. Those over a pit are left out.
+-- Returns the cells that flipped, with `shard` set on those that hid one and `pays`
+-- on those that were never yours, or nil while there is more to do.
+function Board:capture(cells, amount)
+  local fresh, done = {}, true
+  for _, cell in ipairs(cells) do
+    if self:has_floor(cell.x, cell.y) and not self:owns(cell.x, cell.y) then
+      local i = self:index(cell.x, cell.y)
+      self.progress[i] = math.min(1, (self.progress[i] or 0) + amount)
+      self.linger[i] = Tuning.linger
+      done = done and self.progress[i] >= 1
+      table.insert(fresh, { x = cell.x, y = cell.y })
+    end
+  end
+  if #fresh == 0 or not done then return nil end
+  for _, cell in ipairs(fresh) do
+    cell.pays = not self.paid[self:index(cell.x, cell.y)]
+    cell.shard = self:claim(cell.x, cell.y)
+  end
+  return fresh
+end
+
+-- Lose the progress made on `cells`.
+function Board:spoil(cells)
+  for _, cell in ipairs(cells) do
+    local i = self:index(cell.x, cell.y)
+    self.progress[i], self.linger[i] = nil, nil
+  end
+end
+
+-- Take `cells` away from you, with the progress made on them. Returns those that
+-- were your ground.
+function Board:erase(cells)
+  local lost = {}
+  for _, cell in ipairs(cells) do
+    if self:owns(cell.x, cell.y) then
+      self.owned[self:index(cell.x, cell.y)] = nil
+      self.owned_count = self.owned_count - 1
+      table.insert(lost, cell)
+    end
+  end
+  self:spoil(cells)
+  return lost
+end
+
+-- Forget captures that were left alone for too long.
+function Board:update(dt)
+  for i, left in pairs(self.linger) do
+    if left <= dt then
+      self.linger[i], self.progress[i] = nil, nil
+    else
+      self.linger[i] = left - dt
+    end
+  end
+end
+
+return Board

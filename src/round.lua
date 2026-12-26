@@ -1,0 +1,698 @@
+-- One play-through of a board: everything on the floor and the rules between
+-- them. It draws nothing and plays nothing. What happened during an update is
+-- left in `events`, for feedback.lua to turn into sound and effects.
+
+local Board = require("src.board")
+local Dasher = require("src.dasher")
+local Forms = require("src.forms")
+local Ghost = require("src.ghost")
+local Hunter = require("src.hunter")
+local Player = require("src.player")
+local Spree = require("src.spree")
+local Stomper = require("src.stomper")
+local Tuning = require("src.tuning")
+
+local Round = {}
+Round.__index = Round
+
+local START_X, START_Y = 1, 1
+local MONSTER_RADIUS = 0.3
+local BODY_INSET = 0.15 -- the body's hit area is a little smaller than its cells
+local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side by side
+
+-- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
+-- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
+-- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`.
+local KINDS = { Dasher, Hunter }
+
+-- A Boss isn't in the list of Monsters. It has `cells()`, `covers(x, y)`,
+-- `is_on_floor()`, `is_touched_by(point, radius)`, `struck(round)`, `damage()`,
+-- `toughness` and `update(dt, round)`.
+local BOSSES = { stomper = Stomper }
+
+-- Moods worth a warning sound when a Monster falls into them.
+local ALARMING = { angry = true, aiming = true }
+
+-- Moods of a Monster that is after you.
+local AFTER_YOU = { angry = true, lining_up = true, aiming = true, dashing = true }
+
+local CLEARANCE = 0.001 -- keeps rounding from leaving a bounced Monster in touch
+
+-- Is there room for a Monster at (x, y)?
+local function on_board(x, y)
+  return x >= MONSTER_RADIUS and x <= Board.COLS - MONSTER_RADIUS
+    and y >= MONSTER_RADIUS and y <= Board.ROWS - MONSTER_RADIUS
+end
+
+-- `definition` is an entry of boards.lua, the first one if it is left out.
+-- `player` comes from the round before; without one, a new player starts.
+function Round.new(definition, player)
+  local board = Board.new(START_X, START_Y, definition)
+  if player then player:enter(START_X, START_Y) end
+  return setmetatable({
+    board = board,
+    player = player or Player.new(START_X, START_Y),
+    monsters = {},
+    boss = board.boss and BOSSES[board.boss].new(),
+    was_armored = true, -- was the Boss's armor closed a moment ago?
+    calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
+    crater = {}, -- the cells of its last Stomp, where the Door is
+    was_door_found = false, -- a moment ago
+    overtime = nil, -- seconds since the Goal, or since you lost a Life after it
+    ghost = nil,
+    leaving = 0, -- how far along you are, from 0 to 1
+    has_let_go = true, -- of the capture button, since your last capture or Hit?
+    warnings = {}, -- where a Monster is about to appear
+    shots = {},
+    drops = {}, -- shards lying on the floor: { x, y }
+    uncounted = 0, -- captured cells that haven't brought a new shard yet
+    events = {},
+    spawn_wait = board.pressure[1].interval,
+    points = 0, -- earned on this board
+    spree = Spree.new(),
+    outcome = nil, -- "cleared" or "lost"
+    stats = { time = 0, hits = 0 },
+  }, Round)
+end
+
+function Round:emit(name, x, y, detail)
+  table.insert(self.events, { name = name, x = x, y = y, detail = detail })
+end
+
+-- How far the player can be heard right now, in cells. Zero is silent.
+function Round:noise()
+  return self.player.capturing and Tuning.noise[self.player.size] or 0
+end
+
+local function remove_where(list, test)
+  for i = #list, 1, -1 do
+    if test(list[i]) then table.remove(list, i) end
+  end
+end
+
+-- The hit area of each cell of the body, where it is drawn right now.
+function Round:body_rects()
+  local rects, tx, ty = {}, self.player:trail()
+  local size = 1 - 2 * BODY_INSET
+  for i, cell in ipairs(self.player:cells()) do
+    rects[i] = { x = cell.x - 1 + BODY_INSET + tx, y = cell.y - 1 + BODY_INSET + ty, w = size, h = size }
+  end
+  return rects
+end
+
+-- Would a Monster at (x, y) touch the body?
+function Round:touches_body(x, y)
+  for _, rect in ipairs(self:body_rects()) do
+    if util.circ_rect_overlap({ x = x, y = y, r = MONSTER_RADIUS }, rect) then return true end
+  end
+  return false
+end
+
+-- The nearest spot to the Monster where it is on the board, clear of the body and,
+-- unless it flies, not over a pit. It lies level with the Monster or along the side
+-- of a cell, so trying every pair of those lines finds it, also in a corner or in
+-- the crook of an Angle.
+function Round:nearest_free_spot(monster)
+  local x, y = monster.x, monster.y
+  local reach = MONSTER_RADIUS + CLEARANCE
+  local xs, ys = { x }, { y }
+  for _, rect in ipairs(self:body_rects()) do
+    table.insert(xs, rect.x - reach)
+    table.insert(xs, rect.x + rect.w + reach)
+    table.insert(ys, rect.y - reach)
+    table.insert(ys, rect.y + rect.h + reach)
+  end
+  local nearest, best_x, best_y = math.huge, x, y
+  for _, sx in ipairs(xs) do
+    for _, sy in ipairs(ys) do
+      local distance = util.vec_dist({ x = x, y = y }, { x = sx, y = sy })
+      if distance < nearest and on_board(sx, sy) and (monster.flies or self:is_open_at(sx, sy))
+        and not self:touches_body(sx, sy) then
+        nearest, best_x, best_y = distance, sx, sy
+      end
+    end
+  end
+  return best_x, best_y
+end
+
+function Round:fire(intent)
+  local player = self.player
+  local interval = Tuning.by_rank(Tuning.fire_interval, player:rank("laser"))
+  if not interval or (intent.aim_x == 0 and intent.aim_y == 0) then return false end
+  if player.reload <= 0 then
+    player.reload = interval
+    player.exposed = Tuning.exposed_by_firing
+    for _, muzzle in ipairs(player:muzzles(intent.aim_x, intent.aim_y)) do
+      muzzle.left = Tuning.shot_range
+      muzzle.struck = {} -- Monsters a piercing shot has already struck
+      table.insert(self.shots, muzzle)
+    end
+    self:emit("fired", player:centre())
+  end
+  return true
+end
+
+function Round:collect_shard(x, y)
+  local bar = self.player.bar
+  bar:advance()
+  self:emit("shard", x, y, bar:slot())
+end
+
+function Round:buy()
+  local player = self.player
+  local slot = player:buy(self.board)
+  local x, y = player:centre()
+  y = y - 1 -- above the body, so that the text can be read
+  if not slot then
+    self:emit("refused", x, y)
+  elseif slot == "piece" then
+    self:emit("grew", x, y, Forms.name(player.size))
+  elseif slot == "shield" then
+    self:emit("shielded", x, y)
+  else
+    self:emit("rank_up", x, y, slot)
+  end
+end
+
+-- Capturing is what brings new shards, so waiting earns nothing.
+function Round:hide_new_shards(captured)
+  self.uncounted = self.uncounted + captured
+  while self.uncounted >= Tuning.cells_per_shard do
+    self.uncounted = self.uncounted - Tuning.cells_per_shard
+    self.board:hide_shard(self.player:centre())
+  end
+end
+
+function Round:is_hunted()
+  if self.ghost then return true end
+  for _, monster in ipairs(self.monsters) do
+    if AFTER_YOU[monster.mood] then return true end
+  end
+  return false
+end
+
+-- Add Points, times the Multiplier. `detail` is for the text that shows them, which
+-- also gets to know how many there were.
+function Round:earn(points, x, y, detail)
+  detail.points = util.round(points * self.spree.multiplier)
+  self.points = self.points + detail.points
+  self:emit("scored", x, y, detail)
+end
+
+-- `fresh` is what the Capture took, out of the `cells` under your body.
+function Round:score_capture(cells, fresh)
+  local floor, paying = 0, 0
+  for _, cell in ipairs(cells) do
+    if self.board:has_floor(cell.x, cell.y) then floor = floor + 1 end
+  end
+  for _, cell in ipairs(fresh) do
+    if cell.pays then paying = paying + 1 end
+  end
+  if paying == 0 then return end
+  local daring = self:is_hunted()
+  local full = paying == floor and self.player.size > Forms.DOT
+  local worth = (daring and Tuning.daring or 1) * (full and Tuning.full or 1)
+  local x, y = self.player:centre()
+  self:earn(paying * Tuning.cell_points * worth, x, y, { daring = daring, full = full, cells = cells })
+  self.spree:refill()
+end
+
+function Round:update_capture(dt, intent, firing)
+  local player, board = self.player, self.board
+  local was_capturing = player.capturing
+  local cells = player:cells()
+  player.capturing = intent.capture and not firing and not player:is_moving() and board:can_capture(cells)
+  if not player.capturing then return nil end
+  self.has_let_go = false
+  if not was_capturing then
+    local x, y = player:centre()
+    self:emit("charging", x, y, player.size)
+  end
+  local time = Tuning.capture_seconds(player.size, player:rank("capture"))
+  local fresh = board:capture(cells, dt / time)
+  if not fresh then return nil end
+  player.capturing = false
+  for _, cell in ipairs(fresh) do
+    self:emit("captured", cell.x - 0.5, cell.y - 0.5, #fresh)
+    if cell.shard then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
+  end
+  self:score_capture(cells, fresh)
+  self:hide_new_shards(#fresh)
+  return fresh
+end
+
+-- Hold the capture button with any part of your body on the Door to leave: a Square's
+-- Pivot can't reach the outer cells. It takes a new press, or finding the Door would
+-- throw you out at once, and whatever is left to capture goes first.
+function Round:update_leaving(dt, intent, firing)
+  local player, board = self.player, self.board
+  if not intent.capture then self.has_let_go = true end
+  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_found()
+    and player:covers(board.door.x, board.door.y)
+    and not player:is_moving() and not board:can_capture(player:cells())
+  if not leaves then
+    self.leaving = 0
+    return
+  end
+  if self.leaving == 0 then self:emit("leaving", player:centre()) end
+  self.leaving = math.min(1, self.leaving + dt / Tuning.leave_time)
+  if self.leaving < 1 then return end
+  self.outcome = "cleared"
+  self:emit("cleared", player:centre())
+end
+
+-- At the Goal the Door hides, away from you if it can, and the clock starts.
+function Round:reach_goal()
+  local px, py = self.player:centre()
+  local hidden = self.board:hide_door(function(x, y)
+    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.door_distance
+  end)
+  if not hidden then self.board:hide_door(function() return true end) end
+  self.overtime = 0
+  self:emit("goal_reached", px, py)
+end
+
+-- How close to the Door the nearest of these cells is.
+function Round:warmth(cells)
+  local door, nearest = self.board.door, math.huge
+  for _, cell in ipairs(cells) do nearest = math.min(nearest, util.vec_dist(cell, door)) end
+  return nearest <= Tuning.door_hot and "hot" or nearest <= Tuning.door_warm and "warm" or "cold"
+end
+
+-- `fresh` are the cells you have just captured, or nil.
+function Round:update_door(fresh)
+  local board = self.board
+  if not board.door and board:is_goal_reached() then self:reach_goal() end
+  if not board.door then return end
+  local found = board:is_door_found()
+  if found and not self.was_door_found then
+    self:emit("door_found", board.door.x - 0.5, board.door.y - 0.5)
+  elseif fresh and not found then
+    local x, y = self.player:centre()
+    self:emit("searched", x, y, { warmth = self:warmth(fresh), cells = fresh, body = self.player:cells() })
+  end
+  self.was_door_found = found
+end
+
+function Round:update_player(dt, intent)
+  local player = self.player
+  player.exposed = math.max(0, player.exposed - dt)
+  player.invulnerable = math.max(0, player.invulnerable - dt)
+  player.reload = math.max(0, player.reload - dt)
+  if intent.turn ~= 0 and player:turn(self.board, intent.turn) then self:emit("turned", player:centre()) end
+  player:move(dt, self.board, intent)
+  if intent.buy then self:buy() end
+  local firing = self:fire(intent)
+  local fresh = self:update_capture(dt, intent, firing)
+  self:update_door(fresh)
+  self:update_leaving(dt, intent, firing)
+end
+
+function Round:update_drops()
+  local cells = self.player:cells()
+  remove_where(self.drops, function(drop)
+    for _, cell in ipairs(cells) do
+      if cell.x == drop.x and cell.y == drop.y then
+        self:collect_shard(drop.x - 0.5, drop.y - 0.5)
+        return true
+      end
+    end
+    return false
+  end)
+end
+
+-- `steps` is how far it raises the Multiplier, if not as far as a shot does.
+function Round:kill(monster, steps)
+  monster.dead = true
+  if self.spree:raise(steps or Tuning.shot_steps) then
+    self:emit("spree_up", monster.x, monster.y, self.spree.multiplier)
+  end
+  self.spawn_wait = math.max(self.spawn_wait, Tuning.respite)
+  self:emit("killed", monster.x, monster.y)
+  if math.random() < Tuning.drop_chance then
+    local x, y = self.board:nearest_cell(monster.x, monster.y)
+    table.insert(self.drops, { x = x, y = y })
+  end
+end
+
+function Round:update_shots(dt)
+  local step = Tuning.shot_speed * dt
+  local pierces = self.player:rank("laser") >= Tuning.pierce_rank
+  remove_where(self.shots, function(shot)
+    shot.x, shot.y = shot.x + shot.dx * step, shot.y + shot.dy * step
+    shot.left = shot.left - step
+    if shot.left <= 0 or shot.x < 0 or shot.y < 0 or shot.x > Board.COLS or shot.y > Board.ROWS then return true end
+    if self.boss and self.boss:is_touched_by(shot, SHOT_RADIUS) then
+      self.boss:struck(self)
+      return true
+    end
+    for _, monster in ipairs(self.monsters) do
+      if not monster.dead and not shot.struck[monster]
+        and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
+        shot.struck[monster] = true
+        monster.toughness = monster.toughness - 1
+        monster.flash = 0.1
+        if monster.toughness <= 0 then self:kill(monster) else self:emit("struck", monster.x, monster.y) end
+        if not pierces then return true end
+      end
+    end
+    return false
+  end)
+  remove_where(self.monsters, function(monster) return monster.dead end)
+end
+
+function Round:end_spree()
+  if self.spree.multiplier == 1 then return end
+  self.spree:finish()
+  self:emit("spree_over", self.player:centre())
+end
+
+-- A `deadly` Hit costs a Life, whatever you have to lose before it.
+function Round:hurt_player(deadly)
+  local player = self.player
+  local x, y = player:centre()
+  self:end_spree()
+  self.stats.hits = self.stats.hits + 1
+  self.board:spoil(player:cells())
+  self.leaving, self.has_let_go = 0, false
+  local cost = player:take_hit(self.board, START_X, START_Y, deadly)
+  if cost == "shield" then
+    self:emit("lost_shield", x, y)
+  elseif cost == "piece" then
+    self:emit("lost_piece", x, y)
+  else
+    self:emit("lost_life", x, y)
+    -- A Boss may have taken the cell you start again on.
+    if self.board:claim(START_X, START_Y) then self:collect_shard(START_X - 0.5, START_Y - 0.5) end
+    if self.overtime then self.overtime = 0 end
+    self.ghost = nil
+    if player.lives <= 0 then self.outcome = "lost" end
+  end
+end
+
+-- Keep Monsters from stacking into one another. One that is `on_grid` never
+-- gives way: the other moves the whole distance.
+local function push_apart(monsters)
+  for i = 1, #monsters do
+    for j = i + 1, #monsters do
+      local a, b = monsters[i], monsters[j]
+      local distance = util.vec_dist(a, b)
+      local overlap = 2 * MONSTER_RADIUS - distance
+      if overlap > 0 and distance > 0 then
+        local px, py = (a.x - b.x) / distance * overlap, (a.y - b.y) / distance * overlap
+        local a_part = a.on_grid and 0 or b.on_grid and 1 or 0.5
+        local b_part = b.on_grid and 0 or 1 - a_part
+        a.x, a.y = a.x + px * a_part, a.y + py * a_part
+        b.x, b.y = b.x - px * b_part, b.y - py * b_part
+      end
+    end
+  end
+end
+
+-- Is the spot (x, y) on your ground?
+function Round:is_ground_at(x, y)
+  return self.board:owns(math.floor(x) + 1, math.floor(y) + 1)
+end
+
+-- Is there floor at the spot (x, y)?
+function Round:is_floor_at(x, y)
+  return self.board:has_floor(math.floor(x) + 1, math.floor(y) + 1)
+end
+
+-- Can a Monster that walks be at the spot (x, y)? Not over a pit, nor under a Boss.
+function Round:is_open_at(x, y)
+  local boss = self.boss
+  if boss and boss:is_on_floor() and boss:covers(math.floor(x) + 1, math.floor(y) + 1) then return false end
+  return self:is_floor_at(x, y)
+end
+
+-- What your step does to the Monster it runs into on your own ground: "crushed"
+-- against the edge of the board, "dropped" into a pit unless it flies, or nil if
+-- it has room to be pushed.
+function Round:trap(monster)
+  local player = self.player
+  if not player:is_moving() or player.pushed then return nil end
+  if not self:is_ground_at(monster.x, monster.y) then return nil end
+  local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
+  local dx, dy = player.x - player.from_x, player.y - player.from_y
+  local fate
+  if not self.board:has(x + dx, y + dy) then
+    fate = "crushed"
+  elseif self.board:is_pit(x + dx, y + dy) and not monster.flies then
+    fate = "dropped"
+  end
+  for _, cell in ipairs(player:cells()) do
+    if cell.x == x and cell.y == y then return fate end
+  end
+  return nil
+end
+
+-- Your body is solid: move the Monster clear of it and throw it back.
+function Round:bounce(monster)
+  local x, y = self:nearest_free_spot(monster)
+  local away = util.vec_normalize({ x = x - monster.x, y = y - monster.y })
+  monster.x, monster.y = x, y
+  monster:bounce(away.x, away.y, self)
+end
+
+function Round:update_monsters(dt)
+  local player = self.player
+  for _, monster in ipairs(self.monsters) do
+    local mood = monster.mood
+    monster:update(dt, self)
+    if monster.mood ~= mood then
+      if ALARMING[monster.mood] then self:emit("spotted", monster.x, monster.y) end
+      if monster.mood == "dashing" then self:emit("dashed", monster.x, monster.y) end
+    end
+  end
+  push_apart(self.monsters)
+  for _, monster in ipairs(self.monsters) do
+    monster.x = util.clamp(monster.x, MONSTER_RADIUS, Board.COLS - MONSTER_RADIUS)
+    monster.y = util.clamp(monster.y, MONSTER_RADIUS, Board.ROWS - MONSTER_RADIUS)
+    if self:touches_body(monster.x, monster.y) then
+      local fate = self:trap(monster)
+      if fate then
+        self:emit(fate, monster.x, monster.y, {
+          dx = player.x - player.from_x,
+          dy = player.y - player.from_y,
+          angle = monster.angle,
+        })
+        self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+        goto continue
+      end
+      self:bounce(monster)
+      if player.invulnerable <= 0 and not player:is_safe(self.board) then self:hurt_player() end
+    end
+    ::continue::
+  end
+end
+
+-- Is any cell of your body under the Boss?
+function Round:is_under_boss()
+  for _, cell in ipairs(self.player:cells()) do
+    if self.boss:covers(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+-- Push you out from under the Boss, which hurts unless you are `safe`.
+function Round:leave_boss(safe)
+  local player = self.player
+  if player.invulnerable <= 0 and not safe then self:hurt_player() end
+  if self:is_under_boss() then -- a lost Piece or Life may have moved you already
+    player:push_out(self.board, function(x, y) return self.boss:covers(x, y) end)
+  end
+end
+
+-- Is your share too small to hurt the Boss?
+function Round:is_boss_armored()
+  return self.board:share() < self.board.armor
+end
+
+-- The Stomper comes down and destroys the Monsters below. If you had all the cells
+-- there, it is hurt, or with its armor closed it bounces off and you keep them.
+-- Otherwise, and when it is hurt, it takes them from you.
+function Round:stomp()
+  local boss, board = self.boss, self.board
+  local cells = boss:cells()
+  local safe, filled, armored = self.player:is_safe(board), board:owns_all(cells), self:is_boss_armored()
+  local hurts, blocked = filled and not armored, filled and armored
+  local x, y = boss:centre()
+  if hurts then
+    boss.toughness = boss.toughness - 1
+    self:earn(Tuning.stomp_points, x, y, { boss = true })
+  end
+  self:emit("stomped", x, y, { hurts = hurts, blocked = blocked, lost = blocked and {} or board:erase(cells) })
+  if boss.toughness <= 0 then
+    self:destroy_boss()
+    return
+  end
+  for _, monster in ipairs(self.monsters) do
+    if not monster.dead and not monster.flies and boss:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
+      self:kill(monster)
+    end
+  end
+  remove_where(self.monsters, function(monster) return monster.dead end)
+  for _, monster in ipairs(self.monsters) do
+    for _, cell in ipairs(cells) do
+      if monster:is_in_cell(cell.x, cell.y) then
+        monster:bounce(0, 0, self) -- it was on its way there
+        break
+      end
+    end
+  end
+  if self:is_under_boss() then self:leave_boss(safe) end
+end
+
+-- All other Monsters go with their Boss, and nothing can hurt you any more. The Door is
+-- where it came down.
+function Round:destroy_boss()
+  self.calm = true
+  self.crater = self.boss:cells()
+  self.board:hide_door(function(x, y) return self.boss:covers(x, y) end)
+  self:emit("destroyed", self.boss:centre())
+  for _, monster in ipairs(self.monsters) do self:emit("vanished", monster.x, monster.y) end
+  self.monsters, self.warnings = {}, {}
+end
+
+function Round:update_boss(dt)
+  local boss = self.boss
+  if not boss then return end
+  boss:update(dt, self)
+  if boss:is_on_floor() and self:is_under_boss() then self:leave_boss(self.player:is_safe(self.board)) end
+  local armored = self:is_boss_armored()
+  if armored ~= self.was_armored then self:emit(armored and "armor_closed" or "armor_opened", boss:centre()) end
+  self.was_armored = armored
+end
+
+-- How far the round is, from 0 to 1.
+function Round:progress()
+  return self.boss and self.boss:damage() or self.board:share()
+end
+
+-- The step of the board's `pressure` you are at: the most of each kind, by kind, and
+-- the `interval` between arrivals.
+function Round:pressure()
+  local progress, steps = self:progress(), self.board.pressure
+  for _, step in ipairs(steps) do
+    if progress < step.below then return step end
+  end
+  return steps[#steps]
+end
+
+-- How much of their full speed Hunters move at.
+function Round:hunter_speed()
+  return self:pressure().hunter_speed or 1
+end
+
+-- How many more Monsters than that can come, because you stay after the Goal.
+function Round:extra_monsters()
+  return math.min(Tuning.most_extra, (self.overtime or 0) // Tuning.extra_interval)
+end
+
+-- The most Monsters of the kind at that place of KINDS. They take turns to get the
+-- extra ones.
+function Round:most_of(place)
+  return self:pressure()[KINDS[place].kind] + (self:extra_monsters() + #KINDS - place) // #KINDS
+end
+
+-- A kind of Monster there is still room for, or nil.
+function Round:missing_kind()
+  local count, missing = {}, {}
+  for _, monster in ipairs(self.monsters) do count[monster.kind] = (count[monster.kind] or 0) + 1 end
+  for _, warning in ipairs(self.warnings) do count[warning.kind.kind] = (count[warning.kind.kind] or 0) + 1 end
+  for place, kind in ipairs(KINDS) do
+    if (count[kind.kind] or 0) < self:most_of(place) then table.insert(missing, kind) end
+  end
+  return missing[math.random(math.max(1, #missing))]
+end
+
+-- Monsters arrive away from you, never on your ground and never over a pit. With no
+-- such cell left, nothing comes until there is one.
+function Round:warn_of_monster(kind)
+  local px, py = self.player:centre()
+  local spots = {}
+  for y = 0.5, Board.ROWS do
+    for x = 0.5, Board.COLS do
+      local far = util.vec_dist({ x = x, y = y }, { x = px, y = py }) >= Tuning.spawn_distance
+      if far and self:is_open_at(x, y) and not self:is_ground_at(x, y) then
+        table.insert(spots, { x = x, y = y, left = Tuning.spawn_warning, kind = kind })
+      end
+    end
+  end
+  if #spots == 0 then return end
+  local spot = spots[math.random(#spots)]
+  table.insert(self.warnings, spot)
+  self:emit("warning", spot.x, spot.y)
+end
+
+function Round:update_spawns(dt)
+  remove_where(self.warnings, function(warning)
+    if self:is_ground_at(warning.x, warning.y) then return true end -- captured just in time
+    warning.left = warning.left - dt
+    if warning.left > 0 then return false end
+    if not self:is_open_at(warning.x, warning.y) then return true end -- the Boss is there
+    table.insert(self.monsters, warning.kind.new(warning.x, warning.y))
+    return true
+  end)
+  self.spawn_wait = self.spawn_wait - dt
+  if self.spawn_wait > 0 then return end
+  self.spawn_wait = self:pressure().interval
+  local kind = self:missing_kind()
+  if kind then self:warn_of_monster(kind) end
+end
+
+-- The cell at the edge of the board that is farthest from you.
+function Round:farthest_edge()
+  local px, py = self.player:centre()
+  local farthest, best_x, best_y = -1, nil, nil
+  for y = 0.5, Board.ROWS do
+    for x = 0.5, Board.COLS do
+      local at_edge = x < 1 or y < 1 or x > Board.COLS - 1 or y > Board.ROWS - 1
+      local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
+      if at_edge and distance > farthest then farthest, best_x, best_y = distance, x, y end
+    end
+  end
+  return best_x, best_y
+end
+
+-- The clock that runs from the Goal on, and the Ghost at its end. Its touch hurts you
+-- on your own ground too.
+function Round:update_overtime(dt)
+  if not self.overtime then return end
+  local before = self.overtime
+  self.overtime = before + dt
+  if before < Tuning.hurry_time and self.overtime >= Tuning.hurry_time then self:emit("hurry", self.player:centre()) end
+  if not self.ghost then
+    if self.overtime < Tuning.ghost_time then return end
+    self.ghost = Ghost.new(self:farthest_edge())
+    self:emit("ghost_came", self.ghost.x, self.ghost.y)
+  end
+  local player, ghost = self.player, self.ghost
+  ghost:update(dt, player.x - 0.5, player.y - 0.5)
+  if player.invulnerable <= 0 and self:touches_body(ghost.x, ghost.y) then self:hurt_player(true) end
+end
+
+function Round:update(dt, intent)
+  self.events = {}
+  if self.outcome then return end
+  self.stats.time = self.stats.time + dt
+  if self.spree:update(dt) then
+    self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over", self.player:centre())
+  end
+  self:update_player(dt, intent)
+  self.board:update(dt)
+  self:update_drops()
+  if self.outcome then return end
+  if self.calm then
+    self:update_shots(dt)
+    return
+  end
+  self:update_spawns(dt)
+  self:update_monsters(dt)
+  self:update_boss(dt)
+  self:update_overtime(dt)
+  self:update_shots(dt)
+end
+
+return Round

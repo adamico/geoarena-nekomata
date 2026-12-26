@@ -1,0 +1,219 @@
+# Geoarena
+
+A single-screen puzzle/shooter in which you capture a floor cell by cell while monsters hunt you. These are the words to use for it, in talk and in code.
+
+## Language
+
+### The floor
+
+**Board**:
+One floor of **Cells** to clear, and everything on it.
+_Avoid_: Arena, level, stage, map
+
+**World**:
+A group of **Boards** that share an outline and end in a **Boss**.
+_Avoid_: Level, stage
+
+**Cell**:
+One square of the floor, and the smallest thing you can own.
+_Avoid_: Tile, square (the **Square** is a **Form**)
+
+**Pit**:
+A gap in the floor that you and **Dashers** can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
+_Avoid_: Wall, hole, gap, void
+
+**Ground**:
+The **Cells** you own.
+_Avoid_: Territory, owned cells, captured cells, shelter
+
+**Share**:
+How much of the **Board** is your **Ground**.
+_Avoid_: Percent captured, territory
+
+**Goal**:
+The **Share** at which the **Door** can be found. A **Board** with a **Boss** has none: its **Door** can be found once the **Boss** is destroyed.
+
+**Door**:
+The way out of a **Board**, hidden under a **Cell** you don't own. Capturing that **Cell** reveals it, and leaving through it with any part of your body clears the **Board**, whenever you choose.
+_Avoid_: Gate, exit, portal
+
+**Round**:
+Your play on one **Board**. It ends when you clear the **Board** or when the **Run** ends, not when you lose a **Life**.
+_Avoid_: Attempt, level
+
+**Run**:
+One playthrough of the game, **Board** after **Board**, until you finish the last one or lose your last **Life**.
+_Avoid_: Game, session
+
+### You
+
+**Piece**:
+One unit of your body, bought on the **Power Bar**. A **Square** can't grow any further.
+_Avoid_: Dot (the **Dot** is a **Form**), grow pickup
+
+**Size**:
+How many **Pieces** your body is made of. It is also how many **Cells** you cover, except for the **Square**: made of five, it covers nine, three by three. **Shields** don't count.
+
+**Form**:
+The shape your body takes at a given **Size**: **Dot**, **Line**, **Angle**, **Zigzag** or **Square**.
+
+**Ladder**:
+The fixed order of the **Forms**, climbed one **Piece** at a time and descended one **Hit** at a time once your **Shields** are gone.
+
+**Shield**:
+A cover on one **Cell** of your body, which takes one **Hit** in place of your body and is destroyed by it. One purchase adds one, up to one for each **Cell** and four at most.
+_Avoid_: Armour, extra size
+
+**Pivot**:
+The **Cell** of your body with the white mark. Your body turns around it, and it is the only part that needs floor under it.
+_Avoid_: Centre, origin
+
+**Turn**:
+A quarter rotation of your body around its **Pivot**.
+
+**Safe**:
+Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you.
+_Avoid_: Invulnerable, sheltered, protected
+
+**Hidden**:
+**Safe**, and unseen by every **Monster** but the **Ghost** as well. Firing leaves you **Exposed** instead for a moment.
+_Avoid_: Sheltered, covered
+
+**Exposed**:
+**Safe**, but seen by **Monsters** because you have just fired. They come for you and still can't hurt you.
+_Avoid_: Vulnerable
+
+**Invulnerable**:
+Unable to be hurt for a moment after a **Hit**, wherever you stand.
+_Avoid_: Safe
+
+**Hit**:
+A **Monster** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s always costs a **Life**.
+_Avoid_: Hit for what your shots do to a **Monster**
+
+**Life**:
+One of the chances you have to go on, lost by a **Hit** as a **Dot** or by the **Ghost**'s touch. Your lives last the whole **Run**.
+
+### Capturing
+
+**Capture**:
+The act of holding still until the **Cells** under your body become your **Ground**, all at once.
+_Avoid_: Captured, for **Cells** you own
+
+**Linger**:
+The time an abandoned **Capture** keeps its progress.
+
+**Noise**:
+The distance your **Capture** carries. It grows with your **Size**, and a **Monster** within it hears you.
+_Avoid_: Hearing range, earshot
+
+### Powers
+
+**Shard**:
+What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Monster**.
+_Avoid_: Powerup, capsule, star, point
+
+**Power Bar**:
+The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**, and buying clears the bar.
+_Avoid_: Power meter, menu, wallet
+
+**Slot**:
+One entry of the **Power Bar**. Its place in the row is its price in **Shards**.
+
+**Power**:
+One of the three lasting abilities you buy on the **Power Bar**: capture, speed and laser.
+_Avoid_: Powerup, bonus
+
+**Rank**:
+How far a **Power** has been built up. One purchase is one **Rank**, up to three.
+_Avoid_: Level
+
+**Rare Power**:
+An ability that is found whole and wears off: Triple, God mode or Quad damage.
+_Avoid_: Powerup, bonus, **Power** on its own
+
+### Monsters
+
+**Monster**:
+Anything on the **Board** that is against you.
+_Avoid_: Enemy, mob
+
+**Hunter**:
+The hexagonal, flying **Monster** that goes to **Noise** and chases what it sees. It grows spikes while it chases.
+
+**Dasher**:
+The triangular **Monster** that moves from **Cell** to **Cell**, lines up with you when it hears **Noise** or sees you in front of it, then dashes along a row or a column until the **Board**'s edge or a **Pit** stops it.
+_Avoid_: Rusher, charger
+
+**Ghost**:
+The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
+_Avoid_: Baron, reaper, timer
+
+**Mood**:
+What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
+
+**Bounce**:
+A **Monster** being thrown back from your body when they touch, whether or not it is a **Hit**. It costs the **Monster** no **Toughness**, and your shots don't cause it.
+_Avoid_: Knockback, pushback, collision
+
+**Crush**:
+Destroying a **Monster** by stepping onto it at the edge of the **Board**, on your **Ground**, where it has nowhere to be pushed. Its **Toughness** doesn't matter.
+_Avoid_: Squash, smash
+
+**Drop**:
+Destroying a **Dasher** by stepping onto it on your **Ground**, with a **Pit** right behind it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+_Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
+
+**Toughness**:
+How many of your shots it takes to destroy a **Monster**. For the **Stomper** it counts **Stomps** on your **Ground** instead.
+_Avoid_: Hits, health, hit points
+
+**Pressure**:
+How many **Monsters** can be on the **Board** at once, and how fast its **Hunters** are. It rises with your **Share**, or with the damage done to a **Boss**, and from the **Goal** on it rises with time. The **Ghost** doesn't count.
+
+### Bosses
+
+**Boss**:
+The one big **Monster** that ends a **World**. It doesn't count towards the **Pressure**, and it can't be **Crushed** or **Dropped**.
+
+**Stomper**:
+The **Boss** of the first **World**: sixteen plates, four by four, that roam in small hops and then leap up to **Stomp**.
+_Avoid_: Tiler
+
+**Stomp**:
+The **Stomper** landing on sixteen **Cells**, where its shadow showed it would. It takes them from your **Ground**. If all of them were yours, it hurts the **Stomper**, or takes nothing while its **Armor** is closed.
+_Avoid_: Landing, slam, and Stomp for its small hops
+
+**Armor**:
+What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
+_Avoid_: Shield (that is yours), guard, Goal
+
+**Stun**:
+Your shots stopping the **Stomper** for a while, once between two **Stomps**. It delays the next **Stomp** and costs no **Toughness**.
+_Avoid_: Freeze, daze
+
+### Score
+
+**Score**:
+Your total for the **Run**. It is a number to beat and never makes you stronger.
+_Avoid_: Percent captured (that is your **Share**)
+
+**Points**:
+What a **Capture**, or a **Stomp** that hurts the **Stomper**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
+_Avoid_: Shards
+
+**Multiplier**:
+What your **Points** are multiplied by when you earn them, from one to five. Destroying **Monsters** raises it.
+_Avoid_: Bonus, rank
+
+**Spree**:
+The time during which your **Multiplier** is above one. Kills and **Captures** that give **Points** keep it going, and any **Hit** ends it.
+_Avoid_: Combo, chain, streak
+
+**Daring**:
+Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
+_Avoid_: Risky, brave
+
+**Full**:
+Said of a **Capture** in which every **Cell** under your body gives **Points**. A **Dot** is too small for it.
+_Avoid_: Perfect, clean

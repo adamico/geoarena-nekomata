@@ -1,0 +1,263 @@
+-- You: a body of one to five pieces, and its shields, that moves cell by cell.
+-- The pivot's cell (x, y) changes at once when a step starts; `glide` slides the
+-- body there from (from_x, from_y).
+
+local Forms = require("src.forms")
+local PowerBar = require("src.power_bar")
+local Tuning = require("src.tuning")
+
+local Player = {}
+Player.__index = Player
+
+function Player.new(x, y)
+  local player = setmetatable({
+    lives = Tuning.lives,
+    ranks = { speed = 0, capture = 0, laser = 0 },
+    bar = PowerBar.new(),
+  }, Player)
+  player:calm_down()
+  player:place(x, y)
+  return player
+end
+
+-- Start over as a Dot, standing still at (x, y).
+function Player:place(x, y)
+  self.size, self.rotation = Forms.DOT, 0
+  self.shields = 0
+  self:stand_at(x, y)
+end
+
+-- Start on another board, as a Dot at (x, y). Your Ranks, your Lives and the lit slot
+-- come along; your Form and your shields don't.
+function Player:enter(x, y)
+  self:calm_down()
+  self:place(x, y)
+end
+
+function Player:calm_down()
+  self.exposed = 0 -- seconds until your ground hides you again after firing
+  self.invulnerable = 0
+  self.reload = 0
+  self.capturing = false
+end
+
+function Player:stand_at(x, y)
+  self.x, self.y = x, y
+  self.from_x, self.from_y = x, y
+  self.glide = 1
+  self.pushed = false -- is the body sliding because something pushed it?
+  self.next_axis = "x"
+  self.queued = nil
+end
+
+function Player:rank(power)
+  return self.ranks[power]
+end
+
+function Player:cells()
+  return Forms.cells(self.size, self.rotation, self.x, self.y)
+end
+
+-- Is any part of your body on that cell?
+function Player:covers(x, y)
+  for _, cell in ipairs(self:cells()) do
+    if cell.x == x and cell.y == y then return true end
+  end
+  return false
+end
+
+-- One for each cell of the body, up to a limit.
+function Player:most_shields()
+  return math.min(#self:cells(), Tuning.max_shields)
+end
+
+function Player:is_moving()
+  return self.glide < 1
+end
+
+-- How far the drawn body still trails its cells, in cells.
+function Player:trail()
+  local behind = 1 - self.glide
+  return (self.from_x - self.x) * behind, (self.from_y - self.y) * behind
+end
+
+-- The middle of the body, in cells from the board's top left corner.
+function Player:centre()
+  local cells, tx, ty = self:cells(), self:trail()
+  local sx, sy = 0, 0
+  for _, cell in ipairs(cells) do
+    sx, sy = sx + cell.x - 0.5, sy + cell.y - 0.5
+  end
+  return sx / #cells + tx, sy / #cells + ty
+end
+
+-- Every cell of the body on your own ground, so none over a pit: nothing can hurt
+-- you there. It counts from the moment a step onto it starts.
+function Player:is_safe(board)
+  return board:owns_all(self:cells())
+end
+
+-- Safe and also unseen: not just after firing, nor halfway through a step.
+function Player:is_hidden(board)
+  if self.exposed > 0 or not self:is_safe(board) then return false end
+  return not self:is_moving()
+    or board:owns_all(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
+end
+
+-- Only the pivot needs floor under it: the rest of the body can lean over a pit.
+function Player:start_step(board, dx, dy)
+  if dx == 0 and dy == 0 then return false end
+  local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
+  if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  self.from_x, self.from_y = self.x, self.y
+  self.x, self.y = self.x + dx, self.y + dy
+  self.glide = 0
+  self.pushed = false
+  self.next_axis = dx ~= 0 and "y" or "x"
+  return true
+end
+
+-- Slide to the nearest place where no cell of the body is one that `is_taken(x, y)`.
+function Player:push_out(board, is_taken)
+  local tx, ty = self:trail()
+  local from = { x = self.x + tx, y = self.y + ty }
+  local nearest, best_x, best_y = math.huge, nil, nil
+  for y = 1, board.rows do
+    for x = 1, board.cols do
+      local distance = util.vec_dist(from, { x = x, y = y })
+      if distance < nearest and board:has_floor(x, y) then
+        local cells = Forms.cells(self.size, self.rotation, x, y)
+        local free = board:has_all(cells)
+        for _, cell in ipairs(cells) do free = free and not is_taken(cell.x, cell.y) end
+        if free then nearest, best_x, best_y = distance, x, y end
+      end
+    end
+  end
+  if not best_x then return end
+  self.from_x, self.from_y = from.x, from.y
+  self.x, self.y = best_x, best_y
+  self.glide = 0
+  self.pushed = true
+  self.queued = nil
+  self.capturing = false
+end
+
+-- Holding a diagonal alternates between its two directions.
+function Player:choose_step(board, dx, dy)
+  if self.next_axis == "x" then
+    return self:start_step(board, dx, 0) or self:start_step(board, 0, dy)
+  end
+  return self:start_step(board, 0, dy) or self:start_step(board, dx, 0)
+end
+
+function Player:move(dt, board, intent)
+  if self:is_moving() and (intent.tap_x ~= 0 or intent.tap_y ~= 0) then
+    self.queued = { x = intent.tap_x, y = intent.tap_y } -- a tap mid-step isn't lost
+  end
+  local travel = Tuning.by_rank(Tuning.speed, self:rank("speed")) * dt
+  if not self:is_moving() then
+    if not self:choose_step(board, intent.move_x, intent.move_y) then return end
+  end
+  self.glide = self.glide + travel
+  if self.glide < 1 then return end
+  -- Spend what is left of this frame on the next step, so speed stays even.
+  local left = self.glide - 1
+  self.glide = 1
+  local queued = self.queued
+  self.queued = nil
+  local stepped
+  if intent.move_x ~= 0 or intent.move_y ~= 0 then
+    stepped = self:choose_step(board, intent.move_x, intent.move_y)
+  elseif queued then
+    stepped = self:choose_step(board, queued.x, queued.y)
+  end
+  if stepped then self.glide = left end
+end
+
+-- A quarter turn, right (1) or left (-1), refused if it would leave the board.
+function Player:turn(board, direction)
+  if not Forms.can_turn(self.size) then return false end
+  local rotation = (self.rotation + direction) % 4
+  if not board:has_all(Forms.cells(self.size, rotation, self.x, self.y)) then return false end
+  self.rotation = rotation
+  return true
+end
+
+function Player:resize(board, size)
+  self.size = size
+  local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y)
+  self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
+  self.x, self.y, self.rotation = x, y, rotation
+end
+
+-- Is there nothing left to buy in this slot of the Power Bar?
+function Player:is_maxed(slot)
+  if slot == "piece" then return self.size >= Forms.SQUARE end
+  if slot == "shield" then return self.shields >= self:most_shields() end
+  return self:rank(slot) >= Tuning.max_rank
+end
+
+-- Buy what the Power Bar has lit and clear the bar. Returns the slot, or nil,
+-- with the bar as it was, if nothing is lit or the slot is maxed.
+function Player:buy(board)
+  local slot = self.bar:slot()
+  if not slot or self:is_maxed(slot) then return nil end
+  self.bar:clear()
+  if slot == "piece" then
+    self:resize(board, self.size + 1)
+  elseif slot == "shield" then
+    self.shields = self.shields + 1
+  else
+    self.ranks[slot] = self.ranks[slot] + 1
+  end
+  return slot
+end
+
+-- Take a hit. A `deadly` one takes a Life at once. Returns what it cost: "shield",
+-- "piece" or "life".
+function Player:take_hit(board, start_x, start_y, deadly)
+  self.invulnerable = Tuning.invulnerable
+  self.capturing = false
+  if self.shields > 0 and not deadly then
+    self.shields = self.shields - 1
+    return "shield"
+  end
+  if self.size > Forms.DOT and not deadly then
+    self:resize(board, self.size - 1)
+    return "piece"
+  end
+  self.lives = self.lives - 1
+  for power, rank in pairs(self.ranks) do
+    self.ranks[power] = math.max(0, rank - 1)
+  end
+  self:place(start_x, start_y)
+  return "life"
+end
+
+-- Where shots leave from when aiming at (aim_x, aim_y): one per body cell with
+-- an open edge on that side. The Square fires on all four sides at once.
+function Player:muzzles(aim_x, aim_y)
+  local sides = { { aim_x, aim_y } }
+  if Forms.fires_all_sides(self.size) then sides = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } end
+  local cells, body = self:cells(), {}
+  for _, cell in ipairs(cells) do
+    body[cell.x .. "," .. cell.y] = true
+  end
+  local tx, ty = self:trail()
+  local muzzles = {}
+  for _, side in ipairs(sides) do
+    for _, cell in ipairs(cells) do
+      if not body[cell.x + side[1] .. "," .. cell.y + side[2]] then
+        table.insert(muzzles, {
+          x = cell.x - 0.5 + tx,
+          y = cell.y - 0.5 + ty,
+          dx = side[1],
+          dy = side[2],
+        })
+      end
+    end
+  end
+  return muzzles
+end
+
+return Player

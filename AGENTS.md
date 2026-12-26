@@ -1,0 +1,53 @@
+# Agent notes
+
+Read `NEKOMATA_AGENTS.md` first: how this engine's API, live reload and project
+files work. `nekomata refresh` keeps it current, so this file holds what is
+particular to this game.
+
+## Notes for this game
+
+Mode: code
+
+Geoarena is a single-screen arcade puzzle/shooter: capture 60% of the floor
+while Monsters come for the noise, then find the Door out, and end
+World 1 with its Boss. Use the words in `GLOSSARY.md`.
+
+- **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
+  them in order and carries the player over, who starts each one as a Dot. Board 1 is frozen: don't change its numbers.
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`, `ghost`, `forms`)
+  draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
+  leave what happened in `round.events`.
+- **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
+  and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
+  and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`.
+- **Numbers** to playtest with are in `src/tuning.lua`.
+- **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
+  buttons through it, never through `input`.
+- Rules measure in cells; only `src/view.lua` knows about pixels.
+- Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
+  score strip. Never PICO-8's 128x128.
+- Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
+  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster.
+
+### Test
+
+```bash
+./run_tests.sh        # the rules, inside the engine without a window or sound
+nekomata check .      # starts the game without a window
+```
+
+The oldest supported engine version is in `.nekomata-version`, and nowhere else but
+the README. Run `nekomata refresh` with that version, so that the manual and the API
+stubs describe what the game can use.
+
+### Skills
+
+The skills come from the `mattpocock-skills` plugin, enabled in `.claude/settings.json`.
+They rely on `docs/agents/`: `issue-tracker.md` (GitHub issues), `triage-labels.md` and
+`domain.md` (how to use `GLOSSARY.md`).
+
+### Releases
+
+Nekomata's community page plays one fixed commit on one engine version. To update it,
+tag a release here, then ask for the new version with
+[the form](https://github.com/nekomata-engine/nekomata/issues/new?template=community_game.yml).

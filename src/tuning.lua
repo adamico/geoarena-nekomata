@@ -1,0 +1,109 @@
+-- Every number worth changing while playtesting. Distances are in cells and
+-- times in seconds unless a name says otherwise. Per-size lists run from Dot
+-- (1) to Square (5); per-rank lists start at rank 0, so read them with
+-- `Tuning.by_rank`. What differs from Board to Board is in boards.lua.
+
+local Tuning = {
+  -- Capture
+  capture_time = { 1.6, 1.2, 0.9, 0.6 }, -- by C rank...
+  capture_slowness = { 1, 1, 1, 1, 1.5 }, -- ...times this, by size
+  linger = 2, -- how long an abandoned capture keeps its progress
+  noise = { 4, 5, 6, 7, 8 }, -- how far a capture is heard, by size
+
+  -- Player
+  speed = { 6, 7.5, 9, 10.5 }, -- cells per second, by S rank
+  lives = 3,
+  max_shields = 4, -- fewer on a body with fewer cells
+  invulnerable = 1.5,
+  exposed_by_firing = 1.5, -- your ground stops hiding you for this long after a shot
+
+  -- Laser
+  fire_interval = { false, 0.7, 0.5, 0.35 }, -- seconds between shots, by L rank; rank 0 is unarmed
+  pierce_rank = 3,
+  shot_speed = 14,
+  shot_range = 7,
+
+  -- Loot
+  max_rank = 3,
+  first_shards = 4, -- shards hidden near the start...
+  first_shard_reach = 3, -- ...within this many steps of it
+  cells_per_shard = 6, -- captured cells that bring one more shard...
+  shard_distance = 4, -- ...at least this far from you
+  glint_interval = 2.5, -- between two glints of cells that hide a shard
+  glint_time = 0.5,
+  drop_chance = 0.25, -- that a destroyed Monster drops a shard
+
+  -- Hunters
+  hunter_toughness = 3, -- shots to destroy one
+  hunter_sight = 4,
+  hunter_roam_speed = 1.9, -- both at full speed: see `hunter_speed` in boards.lua
+  hunter_chase_speed = 3.3,
+  hunter_turn = 14, -- how fast a Hunter changes velocity, cells per second²
+  hunter_search_time = 1,
+
+  -- Dashers
+  dasher_toughness = 1,
+  dasher_speed = 4, -- from cell to cell
+  dasher_pause = 0.5, -- between steps, until it notices you
+  dasher_sight = 5, -- how far it sees...
+  dasher_view = 90, -- ...in degrees, centred on where it faces
+  dasher_warning = 0.6, -- how long its line shows before it dashes
+  dasher_dash_speed = 13,
+  dasher_rest = 1.5, -- after a dash or a bounce, when it notices nothing
+  dasher_bounce_speed = 6,
+
+  -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (4).
+  stomper_toughness = 5, -- Stomps on cells that are all your ground to destroy it
+  stomper_side = 4, -- cells along each side of it
+  stomper_arrival = 3, -- before its first shadow
+  stomper_shadow = { 3.3, 3.1, 2.9, 2.7, 2.5 }, -- how long its shadow shows, never less than a Square's first capture time
+  stomper_landing = 0.5, -- after a Stomp, before it hops again
+  stomper_roam = 3, -- how long it hops around between two Stomps
+  stomper_hop_time = { 0.4, 0.36, 0.32, 0.28, 0.24 },
+  stomper_hop_pause = { 0.35, 0.3, 0.25, 0.2, 0.15 },
+  stomper_leap = 0.7, -- from the floor to off the screen
+  stomper_stun = { 0, 1, 2, 3 }, -- by L rank
+
+  -- The Door, and what comes for you if you stay after the Goal
+  door_distance = 4, -- it hides at least this far from you, if it can
+  door_hot = 3, -- a Capture within this many cells of it is hot...
+  door_warm = 6, -- ...or warm, and cold beyond
+  leave_time = 1, -- how long to hold on the Door
+  extra_interval = 10, -- after the Goal, one more Monster can come every so often...
+  most_extra = 4, -- ...up to this many
+  hurry_time = 50, -- after the Goal: the warning...
+  ghost_time = 60, -- ...and the Ghost
+  ghost_speed = 3, -- on its first slide...
+  ghost_speed_up = 0.5, -- ...and what each slide adds, without end
+  ghost_pause = 0.6, -- before its first slide...
+  ghost_pause_cut = 0.05, -- ...and what each slide takes off...
+  ghost_shortest_pause = 0.2, -- ...down to this
+
+  -- Score
+  cell_points = 10,
+  daring = 2, -- what a Capture is worth while a Monster is after you...
+  full = 1.5, -- ...and when it takes only new Cells
+  max_multiplier = 5,
+  shot_steps = 1, -- how far a kill raises the Multiplier, also one by a Stomp...
+  trap_steps = 2, -- ...by a Crush or a Drop...
+  dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
+  spree_time = 6, -- until the Multiplier drops a step, unless something refills it
+  stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
+
+  -- All Monsters
+  bounce_distance = 1, -- how far touching your body throws one back
+  spawn_distance = 6,
+  spawn_warning = 1,
+  respite = 3, -- no new warning for this long after you destroy a Monster
+}
+
+function Tuning.by_rank(list, rank)
+  return list[rank + 1]
+end
+
+-- How long a capture takes a body of that size.
+function Tuning.capture_seconds(size, rank)
+  return Tuning.by_rank(Tuning.capture_time, rank) * Tuning.capture_slowness[size]
+end
+
+return Tuning
