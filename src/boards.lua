@@ -10,7 +10,7 @@
 --             the most of each kind of Monster at once, and the seconds between
 --             two arrivals while there is room for more. `hunter_speed` is how much of
 --             their full speed Hunters move at, all of it if left out. After the Goal,
---             time adds to the last step
+--             time adds to the last step. Two players meet more: see tuning.lua
 --
 -- Every other number is shared by all Boards, in tuning.lua.
 

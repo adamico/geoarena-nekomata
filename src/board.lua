@@ -78,13 +78,16 @@ function Board:has_all(cells)
   return true
 end
 
--- The cell nearest to the point (px, py), which may be over a pit.
-function Board:nearest_cell(px, py)
+-- The cell nearest to the point (px, py), which may be over a pit. With a `test(x, y)`,
+-- only among those it accepts.
+function Board:nearest_cell(px, py, test)
   local nearest, best_x, best_y = math.huge, nil, nil
   for y = 1, self.rows do
     for x = 1, self.cols do
       local distance = util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py })
-      if distance < nearest and self:has_floor(x, y) then nearest, best_x, best_y = distance, x, y end
+      if distance < nearest and self:has_floor(x, y) and (not test or test(x, y)) then
+        nearest, best_x, best_y = distance, x, y
+      end
     end
   end
   return best_x, best_y

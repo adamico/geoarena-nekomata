@@ -161,7 +161,7 @@ A **Monster** being thrown back from your body when they touch, whether or not i
 _Avoid_: Knockback, pushback, collision
 
 **Crush**:
-Destroying a **Monster** by stepping onto it at the edge of the **Board**, on your **Ground**, where it has nowhere to be pushed. Its **Toughness** doesn't matter.
+Destroying a **Monster** by stepping onto it on your **Ground**, with the edge of the **Board** or your **Partner** right behind it, so that it has nowhere to be pushed. Its **Toughness** doesn't matter.
 _Avoid_: Squash, smash
 
 **Drop**:
@@ -215,7 +215,7 @@ The time during which your **Multiplier** is above one. Kills and **Captures** t
 _Avoid_: Combo, chain, streak
 
 **Daring**:
-Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
+Said of a **Capture** you finish while a **Monster** is after you or your **Partner**: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
 _Avoid_: Risky, brave
 
 **Full**:

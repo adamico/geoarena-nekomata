@@ -973,7 +973,7 @@ end
 
 local function run_until(round, dasher, mood, seconds, changes)
   for _ = 1, util.round(seconds / DT) do
-    round:update(DT, intent(changes))
+    round:update(DT, intent(changes), intent())
     if dasher.mood == mood then return end
   end
   error("never " .. mood .. ", still " .. dasher.mood, 2)
@@ -3124,6 +3124,278 @@ tests["what happens to the Round concerns no player"] = function()
   local round = quiet_round(2)
   round.spawn_wait = 0
   equal(who(round, 0.1, "warning"), nil, "a warning")
+end
+
+-- A quiet round for two with player 1 at (x1, y1) and player 2 at (x2, y2).
+local function round_for_two(x1, y1, x2, y2)
+  local round = quiet_round(2)
+  round.players[1]:place(x1, y1)
+  round.players[2]:place(x2, y2)
+  return round, round.players[1], round.players[2]
+end
+
+-- Does it get closer to that player than to the other while the two do that?
+local function goes_for(round, monster, player, seconds, changes, partner_changes)
+  local x, y = player:centre()
+  local before = util.vec_dist(monster, { x = x, y = y })
+  run(round, seconds, changes, partner_changes)
+  return util.vec_dist(monster, { x = x, y = y }) < before - 0.1
+end
+
+tests["a Hunter keeps the player it is after, though their Partner is nearer and louder"] = function()
+  local round, _, second = round_for_two(3, 5, 9, 5)
+  local hunter = add_hunter(round, 5.4, 4.5) -- 2.9 cells from the first, 3.1 from the second
+  round:update(DT, intent(), intent())
+  equal(hunter.mood, "angry", "mood")
+  second:place(7, 6) -- now 1.4 cells away
+  second.size = 4
+  equal(goes_for(round, hunter, round.players[1], 0.3, {}, { capture = true }), true, "still after the first")
+  equal(hunter.mood, "angry", "mood after the Noise")
+end
+
+tests["a Hunter that loses the player it is after can turn to their Partner"] = function()
+  local round, first, second = round_for_two(3, 5, 9, 5)
+  local hunter = add_hunter(round, 5.4, 4.5)
+  round:update(DT, intent(), intent())
+  own(round, { { x = 3, y = 5 } })
+  equal(first:is_hidden(round.board), true, "the first is Hidden")
+  equal(goes_for(round, hunter, second, 0.5), true, "after the second")
+  equal(hunter.mood, "angry", "mood")
+end
+
+tests["a Hunter without a target takes the nearest player it sees, though another is nearer but Hidden"] = function()
+  local round, first, second = round_for_two(3, 5, 9, 5)
+  equal(goes_for(round, add_hunter(round, 5.8, 4.5), second, 0.3), true, "after the nearest")
+  round, first, second = round_for_two(4, 5, 9, 5)
+  own(round, { { x = 4, y = 5 } })
+  equal(first:is_hidden(round.board), true, "the first is Hidden")
+  equal(goes_for(round, add_hunter(round, 5.2, 4.5), second, 0.3), true, "after the one it sees")
+end
+
+tests["a Hunter hears either player, also when the other is nearer and silent"] = function()
+  local round, _, second = round_for_two(4, 5, 13, 5)
+  own(round, { { x = 4, y = 5 } })
+  second.size = 4 -- heard 7 cells away
+  local hunter = add_hunter(round, 7.5, 4.5)
+  equal(goes_for(round, hunter, second, 0.3, {}, { capture = true }), true, "towards the Noise")
+  equal(hunter.mood, "curious", "mood")
+end
+
+tests["a curious Hunter that sees a player goes for them instead of the Noise"] = function()
+  local round, first, second = round_for_two(1, 5, 11, 5)
+  second.size = 4
+  local hunter = add_hunter(round, 5.5, 4.5)
+  run(round, 0.1, {}, { capture = true })
+  equal(hunter.mood, "curious", "mood while it only hears")
+  first:place(3, 5)
+  equal(goes_for(round, hunter, first, 0.5, {}, { capture = true }), true, "towards the one it sees")
+  equal(hunter.mood, "angry", "mood")
+end
+
+tests["a Dasher takes the nearest player it notices and lines up with them only"] = function()
+  local round, _, second = round_for_two(8, 7, 11, 10)
+  local dasher = add_dasher(round, 5, 5)
+  dasher.dx = 1
+  round:update(DT, intent(), intent())
+  equal(dasher.mood, "lining_up", "mood")
+  second:place(6, 6) -- nearer, and heard
+  run_until(round, dasher, "aiming", 2)
+  equal(dasher.x == 7.5 or dasher.y == 6.5, true, "in line with the first")
+  equal(dasher.target_x .. "," .. dasher.target_y, "7.5,6.5", "the Cell it aims at")
+end
+
+tests["a Dasher hears a player though their Partner is nearer and silent"] = function()
+  local round, _, second = round_for_two(4, 5, 12, 6)
+  own(round, { { x = 4, y = 5 } })
+  second.size = 5
+  local dasher = add_dasher(round, 6, 6)
+  round:update(DT, intent(), intent({ capture = true }))
+  equal(dasher.mood, "lining_up", "mood")
+  equal(dasher.target_x > 10, true, "it lines up with the one it hears")
+end
+
+tests["a Dasher that aims never changes its line, whatever your Partner does"] = function()
+  local round, first, second = round_for_two(5, 5, 12, 9)
+  local dasher = add_dasher(round, 9, 5)
+  run_until(round, dasher, "aiming", 1, { capture = true })
+  first:place(5, 9)
+  second:place(10, 6)
+  second.size = 4
+  for _ = 1, util.round(2 / DT) do
+    round:update(DT, intent(), intent({ capture = true }))
+    if dasher.mood == "resting" then break end
+    equal(dasher.y, 4.5, "its row")
+  end
+  equal(dasher.x .. "," .. dasher.y, "0.5,4.5", "where it stops")
+end
+
+-- The most Dashers and Hunters at each step of Board 1's Pressure, for that many players.
+local function most_monsters(player_count)
+  local round, counts = quiet_round(player_count), {}
+  for _, share in ipairs({ 0, 0.2, 0.3, 0.4, 0.5 }) do
+    round.board.share = function() return share end
+    table.insert(counts, round:most_of(1) .. "+" .. round:most_of(2))
+  end
+  return table.concat(counts, " ")
+end
+
+tests["two players meet one more Dasher, and one more Hunter once those come"] = function()
+  equal(most_monsters(1), "2+0 2+1 3+1 3+2 4+3", "alone")
+  equal(most_monsters(2), "3+0 3+2 4+2 4+3 5+4", "for two")
+end
+
+tests["Monsters arrive away from both players"] = function()
+  local round, first, second = round_for_two(5, 5, 14, 6)
+  for _ = 1, 100 do
+    round.warnings, round.spawn_wait = {}, 0
+    round:update_spawns(DT)
+    local warning = round.warnings[1]
+    for number, player in ipairs({ first, second }) do
+      local x, y = player:centre()
+      equal(util.vec_dist(warning, { x = x, y = y }) >= 6, true, "far from player " .. number)
+    end
+  end
+end
+
+local function add_dasher_at(round, x, y) return add_dasher(round, x + 0.5, y + 0.5) end
+
+tests["you Crush a Monster against your Partner, but only on your Ground"] = function()
+  for _, add in ipairs({ add_hunter, add_dasher_at }) do
+    for number = 1, 2 do
+      for _, owned in ipairs({ true, false }) do
+        local round = round_for_two(5, 5, 7, 5)
+        own(round, { { x = 5, y = 5 }, { x = 7, y = 5 } })
+        if owned then own(round, { { x = 6, y = 5 } }) end
+        local monster = add(round, 5.5, 4.5)
+        monster.update = function() end
+        local crusher
+        for _ = 1, util.round(0.3 / DT) do
+          round:update(DT, intent(number == 1 and { move_x = 1 }), intent(number == 2 and { move_x = -1 }))
+          for _, event in ipairs(round.events) do
+            if event.name == "crushed" then crusher = event.player end
+          end
+        end
+        equal(crusher, owned and number or nil, "who Crushed the " .. monster.kind)
+        equal(#round.monsters, owned and 0 or 1, "Monsters left")
+        equal(round.spree.multiplier, owned and 3 or 1, "Multiplier")
+        if owned then equal(round.stats.hits, 0, "Hits") end
+      end
+    end
+  end
+end
+
+tests["a Monster with a Cell free between it and your Partner is only pushed"] = function()
+  local round = round_for_two(5, 5, 8, 5)
+  for x = 5, 8 do own(round, { { x = x, y = 5 } }) end
+  local hunter = add_hunter(round, 5.5, 4.5)
+  hunter.update = function() end
+  run(round, 0.1, { tap_x = 1 })
+  equal(#round.monsters, 1, "Monsters left")
+end
+
+tests["a Monster thrown back by one body never lands in the other"] = function()
+  for _, add in ipairs({ add_hunter, add_dasher_at }) do
+    for gap = 1, 2 do
+      for size = 1, 5 do
+        local round, first, second = round_for_two(5, 5, 6 + gap + (size == 5 and 1 or 0), 5)
+        second.size = size
+        first.invulnerable = math.huge -- so only the second can be hurt
+        local monster = add(round, 5.5, 4.5)
+        monster.mood = monster.kind == "dasher" and "dashing" or "angry"
+        monster.prey, monster.goal_x = first, 4.5
+        local thrown = false
+        for _ = 1, util.round(0.5 / DT) do
+          round:update(DT, intent(), intent())
+          equal(round:touches_body(monster.x, monster.y), false, "in a body")
+          if monster.kind == "dasher" then thrown = thrown or monster.mood == "resting" end
+          if monster.kind == "hunter" then thrown = thrown or monster.vx > 0 end
+        end
+        equal(thrown, true, "thrown back")
+        equal(round.stats.hits, 0, ("Hits by a %s with a gap of %d and size %d"):format(monster.kind, gap, size))
+      end
+    end
+  end
+end
+
+tests["two players share five Lives, and one alone has three"] = function()
+  equal(Run.new(1).round.lives, 3, "Lives alone")
+  equal(Run.new(2).round.lives, 5, "Lives for two")
+end
+
+tests["a Run for two ends with the fifth Life, whoever loses it"] = function()
+  local round, first, second = round_for_two(5, 5, 12, 5)
+  for hit = 1, 5 do
+    equal(round.outcome, nil, "outcome before Life " .. hit .. " is lost")
+    local player = hit % 2 == 0 and second or first
+    player:place(9, 5)
+    player.invulnerable = 0
+    local x, y = player:centre()
+    round.monsters = {}
+    add_hunter(round, x, y)
+    round:update(DT, intent(), intent())
+  end
+  equal(round.outcome .. " " .. round.lives, "lost 0", "outcome and Lives")
+end
+
+tests["the last Life is lost only once, even if both are hurt at the same time"] = function()
+  local round = round_for_two(5, 5, 6, 5)
+  round.lives = 1
+  add_hunter(round, 5, 4.5) -- between the two
+  round:update(DT, intent(), intent())
+  equal(round.outcome .. " " .. round.lives, "lost 0", "outcome and Lives")
+  equal(round.stats.hits, 1, "Hits")
+end
+
+tests["a lost Life puts you on the nearest free spot if your Partner is in your corner"] = function()
+  for number, corner in ipairs({ { 1, 1 }, { 18, 10 } }) do
+    for size = 1, 5 do
+      local round = quiet_round(2)
+      local player, partner = round.players[number], round.players[3 - number]
+      player:place(9, 5)
+      local inward = number == 1 and 1 or -1
+      partner:place(corner[1] + (size == 5 and inward or 0), corner[2] + (size == 5 and inward or 0))
+      partner.size, partner.rotation = size == 4 and 3 or size, number == 1 and 0 or 2
+      round:hurt_player(player)
+      equal(partner:covers(player.x, player.y), false, "on top of the Partner")
+      equal(math.abs(player.x - corner[1]) + math.abs(player.y - corner[2]),
+        ({ 1, 1, 2, 2, 3 })[size], "steps from the corner with a Partner of size " .. size)
+      equal(player.size, 1, "size")
+      equal(player.invulnerable > 0, true, "Invulnerable")
+    end
+  end
+end
+
+tests["a Hit on either player ends the Spree, and kills and Captures by either feed it"] = function()
+  for number = 1, 2 do
+    local round = round_for_two(5, 5, 12, 5)
+    local player = round.players[number]
+    local function both(changes) return intent(number == 1 and changes), intent(number == 2 and changes) end
+    player.ranks.laser = 1
+    local dasher = add_dasher(round, player.x + 2, player.y)
+    dasher.update = function() end
+    for _ = 1, util.round(0.5 / DT) do round:update(DT, both({ aim_x = 1 })) end
+    equal(round.spree.multiplier, 2, "Multiplier after a kill by player " .. number)
+    round.spree.left = 2
+    for _ = 1, util.round(1.7 / DT) do round:update(DT, both({ capture = true })) end
+    equal(round.points, 20, "Points of the Capture")
+    equal(round.spree.left > 5, true, "the Capture refills the Spree")
+    round.players[3 - number].shields = 1
+    round:hurt_player(round.players[3 - number])
+    equal(round.spree.multiplier, 1, "Multiplier after a Hit on the other")
+  end
+end
+
+tests["a Capture is Daring while a Monster is after either player"] = function()
+  for number = 1, 2 do
+    local round = round_for_two(3, 5, 15, 5)
+    local prey = round.players[number]
+    prey.invulnerable = math.huge
+    local hunter = add_hunter(round, prey.x + 1, 4.5)
+    run(round, 1, { capture = true })
+    equal(hunter.mood, "angry", "mood")
+    run(round, 0.7, { capture = true })
+    equal(round.points, 20, "Points of a Dot while it is after player " .. number)
+  end
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

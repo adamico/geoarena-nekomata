@@ -12,7 +12,7 @@ local Tuning = {
 
   -- Player
   speed = { 6, 7.5, 9, 10.5 }, -- cells per second, by S rank
-  lives = 3,
+  lives = { 3, 5 }, -- of a Run, by number of players, who share them
   max_shields = 4, -- fewer on a body with fewer cells
   invulnerable = 1.5,
   exposed_by_firing = 1.5, -- your ground stops hiding you for this long after a shot
@@ -96,6 +96,7 @@ local Tuning = {
   bounce_distance = 1, -- how far touching your body throws one back
   spawn_distance = 6,
   spawn_warning = 1,
+  more_for_two = 1, -- Monsters of each kind that can come, with two players
   respite = 3, -- no new warning for this long after you destroy a Monster
 }
 

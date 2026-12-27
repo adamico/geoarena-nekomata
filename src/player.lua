@@ -68,6 +68,11 @@ function Player:noise()
   return self.capturing and Tuning.noise[self.size] or 0
 end
 
+function Player:is_heard_at(distance)
+  local noise = self:noise()
+  return noise > 0 and distance <= noise
+end
+
 -- Is any part of your body on that cell?
 function Player:covers(x, y)
   for _, cell in ipairs(self:cells()) do
@@ -258,7 +263,9 @@ function Player:take_hit(board, deadly)
   for power, rank in pairs(self.ranks) do
     self.ranks[power] = math.max(0, rank - 1)
   end
-  self:place(self.start_x, self.start_y)
+  self:place(board:nearest_cell(self.start_x - 0.5, self.start_y - 0.5, function(x, y)
+    return self:has_room(board, { { x = x, y = y } }) -- your Partner may be in your corner
+  end))
   return "life"
 end
 
