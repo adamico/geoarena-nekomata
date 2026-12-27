@@ -24,6 +24,7 @@ function Board.new(start_x, start_y, definition)
     goal = definition.goal, -- nil on a board with a Boss
     boss = definition.boss,
     armor = definition.armor,
+    scarce = definition.scarce,
     pressure = definition.pressure,
     pits = {}, -- cell index -> true, where there is no floor
     floor_count = Board.COLS * Board.ROWS,
@@ -33,13 +34,14 @@ function Board.new(start_x, start_y, definition)
     owned_count = 0,
     progress = {}, -- cell index -> 0..1, only while a capture is under way
     linger = {}, -- cell index -> seconds until that progress is lost
+    cracks = {}, -- cell index -> seconds until that cell can be captured again
     shards = {}, -- cell index -> true, where one is hidden
     door = nil, -- { x, y }, once it can be found
     paid = {}, -- cell index -> true, once it was yours: it gives no more Points
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
   board:claim(start_x, start_y)
-  board:hide_first_shards(start_x, start_y)
+  if not board.scarce then board:hide_first_shards(start_x, start_y) end
   return board
 end
 
@@ -109,10 +111,18 @@ function Board:is_goal_reached()
   return self.goal ~= nil and self:share() >= self.goal
 end
 
+function Board:is_cracked(x, y)
+  return self.cracks[self:index(x, y)] ~= nil
+end
+
+local function is_free(board, x, y)
+  return board:has_floor(x, y) and not board:owns(x, y) and not board:is_cracked(x, y)
+end
+
 -- Is there anything left to capture under these cells?
 function Board:can_capture(cells)
   for _, cell in ipairs(cells) do
-    if self:has_floor(cell.x, cell.y) and not self:owns(cell.x, cell.y) then return true end
+    if is_free(self, cell.x, cell.y) then return true end
   end
   return false
 end
@@ -171,7 +181,7 @@ function Board:claim(x, y)
   if self.owned[i] or not self:has_floor(x, y) then return false end
   self.owned[i], self.paid[i] = true, true
   self.owned_count = self.owned_count + 1
-  self.progress[i], self.linger[i] = nil, nil
+  self.progress[i], self.linger[i], self.cracks[i] = nil, nil, nil
   local shard = self.shards[i] == true
   self.shards[i] = nil
   return shard
@@ -182,13 +192,13 @@ function Board:capture_progress(x, y)
 end
 
 -- Push the capture of `cells` forward by `amount` (1 = a whole capture). The
--- cells flip together, once the slowest is done. Those over a pit are left out.
+-- cells flip together, once the slowest is done. Those over a pit or cracked are left out.
 -- Returns the cells that flipped, with `shard` set on those that hid one and `pays`
 -- on those that were never yours, or nil while there is more to do.
 function Board:capture(cells, amount)
   local fresh, done = {}, true
   for _, cell in ipairs(cells) do
-    if self:has_floor(cell.x, cell.y) and not self:owns(cell.x, cell.y) then
+    if is_free(self, cell.x, cell.y) then
       local i = self:index(cell.x, cell.y)
       self.progress[i] = math.min(1, (self.progress[i] or 0) + amount)
       self.linger[i] = Tuning.linger
@@ -227,8 +237,22 @@ function Board:erase(cells)
   return lost
 end
 
--- Forget captures that were left alone for too long.
+-- Break these cells: they can't be captured until they have mended.
+function Board:crack(cells)
+  for _, cell in ipairs(cells) do
+    if self:has_floor(cell.x, cell.y) then self.cracks[self:index(cell.x, cell.y)] = Tuning.crack_time end
+  end
+end
+
+function Board:mend_all()
+  self.cracks = {}
+end
+
+-- Forget captures that were left alone for too long, and mend cracks.
 function Board:update(dt)
+  for i, left in pairs(self.cracks) do
+    self.cracks[i] = left > dt and left - dt or nil
+  end
   for i, left in pairs(self.linger) do
     if left <= dt then
       self.linger[i], self.progress[i] = nil, nil

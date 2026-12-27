@@ -4,6 +4,7 @@
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
+local Keep = require("src.keep")
 local Music = require("src.music")
 local Run = require("src.run")
 local Title = require("src.title")
@@ -129,8 +130,9 @@ local function start_run(game)
   return "playing"
 end
 
-local function continue_run(game)
-  game.run:advance()
+-- `kept` is the Power whose Ranks you chose to keep, if there was a choice.
+local function continue_run(game, kept)
+  game.run:advance(kept)
   Music.play(game.music, { Music.ROUND })
   return "playing"
 end
@@ -165,6 +167,11 @@ local function lost_jingles(is_best)
   return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
 end
 
+local function leave_board(game)
+  if game.run.round.player:has_choice() then return "keeping" end
+  return continue_run(game)
+end
+
 local scenes = util.state_machine({
   title = {
     enter = function(game)
@@ -196,7 +203,19 @@ local scenes = util.state_machine({
     end,
     draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
   },
-  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
+  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, leave_board),
+  keeping = {
+    enter = function(game) game.keep = Keep.new(game.run.round.player.ranks) end,
+    update = function(game, dt)
+      if Controls.pressed(input.LEFT) then game.keep:move(-1) end
+      if Controls.pressed(input.RIGHT) then game.keep:move(1) end
+      if game.keep:update(dt) and Controls.pressed(input.BTN1) then return continue_run(game, game.keep:power()) end
+    end,
+    draw = function(game)
+      View.draw(game.run.round, game.juice, game.run:score())
+      game.keep:draw(key(input.BTN1))
+    end,
+  },
   run_cleared = result_scene(draw_victory, victory_jingles, start_run),
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, start_run),
 }, { field = "scene" })

@@ -8,6 +8,7 @@ local Forms = require("src.forms")
 local Outlines = require("src.outlines")
 local Plates = require("src.plates")
 local PowerBar = require("src.power_bar")
+local Shockwave = require("src.shockwave")
 local Tuning = require("src.tuning")
 
 local View = {}
@@ -22,6 +23,7 @@ local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
 local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
 local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
+local CRACKED = gfx.COLOR_RED
 local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
 local DANGER, LOOT = gfx.COLOR_RED, gfx.COLOR_YELLOW
 local SHIELD_ALPHA = 0.85 -- much lower and the blue underneath turns it green
@@ -117,6 +119,18 @@ local function draw_pit_cell(board, x, y)
   if not board:is_pit(x + 1, y) then gfx.rect_fill(left + CELL - 1, top, 1, CELL, PIT_RIM) end
 end
 
+local STRIPE_GAP = 4 -- pixels, a part of CELL so that the stripes go on from cell to cell
+
+-- Red stripes over a cracked cell. They drain to the bottom as it mends.
+local function draw_cracks(board, x, y, left, top)
+  local height = math.ceil(CELL * board.cracks[board:index(x, y)] / Tuning.crack_time)
+  for row = CELL - height, CELL - 1 do
+    for column = (STRIPE_GAP - 1 - row) % STRIPE_GAP, CELL - 1, STRIPE_GAP do
+      gfx.rect_fill(left + column, top + row, 1, 1, CRACKED, 0.7)
+    end
+  end
+end
+
 local function draw_floor(board)
   gfx.rect_fill(BOARD_X, BOARD_Y, BOARD_W, BOARD_H, FLOOR)
   for y = 1, board.rows do
@@ -129,6 +143,7 @@ local function draw_floor(board)
         gfx.rect(left, top, CELL, CELL, GROUND_GRID, 0.25)
       else
         gfx.rect(left, top, CELL, CELL, GRID, 0.35)
+        if board:is_cracked(x, y) then draw_cracks(board, x, y, left, top) end
         local progress = board:capture_progress(x, y)
         if progress > 0 then
           -- The cell fills from the bottom, and fades as the progress runs out.
@@ -280,13 +295,19 @@ local function draw_eye(x, y, size, angle, alpha)
   gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
 end
 
+local HUNTER_EDGE = 1.4 -- how much wider than a Hunter its dark edge is
+
 -- It sees all around, so its body never turns: only its eye says where it goes.
-local function draw_hunter(hunter, outline)
+-- `edged` gives it a dark edge, to stand out from the plates of a Boss as red as it is.
+local function draw_hunter(hunter, outline, edged)
   local x, y = px(hunter.x), py(hunter.y)
+  if edged then draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 1, HUNTER_EDGE) end
   draw_outline(outline, x, y, 0, hunter.flash > 0 and TEXT or MONSTER_COLORS.hunter)
   draw_eye(x, y, 6, hunter.angle)
   local sign = MOOD_SIGNS[hunter.mood]
-  if sign then gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT) end
+  if not sign then return end
+  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
+  gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT)
 end
 
 -- The line an aiming Dasher will take, as far as it will go.
@@ -404,6 +425,44 @@ local function draw_stomp_zone(round)
   for _, cell in ipairs(missing) do gfx.rect(px(cell.x - 1), py(cell.y - 1), CELL, CELL, DANGER, bright and 1 or 0.7) end
   local side = Tuning.stomper_side * CELL
   gfx.rect(px(boss.x - 1), py(boss.y - 1), side, side, DANGER)
+end
+
+local function fill_cell(x, y, color, alpha)
+  gfx.rect_fill(px(x - 1), py(y - 1), CELL, CELL, color, alpha)
+end
+
+local PATH_GAP, PATH_SPEED = 6, 8 -- cells between two lights that run along a path, and cells per second
+
+-- Where the Shockwave will go, under its shadow: gone once you have filled all of it.
+local function draw_wave_paths(round)
+  local boss = round.boss
+  if not boss or boss.mood ~= "aloft" or round.board:owns_all(boss:cells()) then return end
+  local alpha = boss.wait < 0.8 and util.flash(boss.wait, 12) and 0.32 or 0.14
+  local light = math.floor(round.stats.time * PATH_SPEED) % PATH_GAP
+  for _, lane in ipairs(Shockwave.lanes_from(boss)) do
+    for step = 1, lane.length do
+      local lit = step % PATH_GAP == light
+      fill_cell(lane.x + lane.dx * step, lane.y + lane.dy * step, DANGER, lit and alpha + 0.14 or alpha)
+    end
+  end
+end
+
+local FRONT_WIDTH = 3 -- pixels
+
+-- The Shockwave: a white front, then cells that glow less and less.
+local function draw_wave(wave)
+  if not wave then return end
+  for _, lane in ipairs(wave.lanes) do
+    for step = math.max(1, wave.front - Shockwave.TAIL), math.min(wave.front, lane.length) do
+      local x, y = lane.x + lane.dx * step, lane.y + lane.dy * step
+      fill_cell(x, y, DANGER, 1 - (wave.front - step) / (Shockwave.TAIL + 1))
+      if step == wave.front then
+        local left = px(x - 1) + (lane.dx > 0 and CELL - FRONT_WIDTH or 0)
+        local top = py(y - 1) + (lane.dy > 0 and CELL - FRONT_WIDTH or 0)
+        gfx.rect_fill(left, top, lane.dx ~= 0 and FRONT_WIDTH or CELL, lane.dy ~= 0 and FRONT_WIDTH or CELL, TEXT)
+      end
+    end
+  end
 end
 
 local function draw_plate(x, y, size, color, edge)
@@ -580,9 +639,9 @@ local function draw_hurry(hurry)
   text_centred("HURRY UP", 160, y - 5, DANGER, 2)
 end
 
-local NAME_TIME, NAME_FADE = 2, 0.4 -- seconds, over before the Boss's first shadow
+local NAME_TIME, NAME_FADE = 2.8, 0.4 -- seconds, over before the Boss's first shadow
 
--- The Boss's name, as its board begins.
+-- The Boss's name and a warning, as its board begins.
 local function draw_boss_name(round)
   local left = NAME_TIME - round.stats.time
   if not round.boss or left <= 0 then return end
@@ -592,6 +651,8 @@ local function draw_boss_name(round)
   gfx.rect_fill(BOARD_X, y, BOARD_W, 1, BOSS, alpha)
   gfx.rect_fill(BOARD_X, y + 43, BOARD_W, 1, BOSS, alpha)
   text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
+  gfx.rect_fill(BOARD_X, y + 44, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
+  text_centred("ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
 end
 
 local TYPING_SPEED = 30 -- letters per second
@@ -637,6 +698,16 @@ local function draw_strip(round, score)
   draw_score(score, round.spree)
 end
 
+-- The Monsters that fly, or those that walk. A Boss is drawn between the two.
+local function draw_monsters(round, juice, flying)
+  local edged = flying and round.boss ~= nil
+  for _, monster in ipairs(round.monsters) do
+    if (monster.flies or false) == flying then
+      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged)
+    end
+  end
+end
+
 -- `score` is the Run's: the round only knows the Points of its own board.
 function View.draw(round, juice, score)
   gfx.clear(gfx.COLOR_BLACK)
@@ -651,12 +722,15 @@ function View.draw(round, juice, score)
   for _, monster in ipairs(round.monsters) do
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
+  draw_wave_paths(round)
+  draw_wave(round.wave)
   draw_player(round)
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)
-  for _, monster in ipairs(round.monsters) do DRAW_MONSTER[monster.kind](monster, juice.outlines[monster]) end
+  draw_monsters(round, juice, false)
   if round.boss then draw_stomper(round.boss, round.stats.time, juice.opened) end
+  draw_monsters(round, juice, true)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_debris(juice.debris)
   draw_hurry(juice.hurry)

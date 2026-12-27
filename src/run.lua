@@ -34,8 +34,10 @@ function Run:outcome()
   return self.place < #Boards and "board_cleared" or "run_cleared"
 end
 
--- Go on to the next Board, with the same player. What they keep is in player.lua.
-function Run:advance()
+-- Go on to the next Board, with the same player, who keeps all Ranks of one Power:
+-- `kept`, or nil if there was nothing to choose. The rest of what they keep is in player.lua.
+function Run:advance(kept)
+  self.round.player:keep(kept)
   self.place = self.place + 1
   self.banked, self.earlier = self:score(), self:totals()
   self.round = Round.new(Boards[self.place], self.round.player)
