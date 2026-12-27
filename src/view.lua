@@ -522,25 +522,48 @@ local function slot_fill(player, slot)
   return player:rank(slot), Tuning.max_rank
 end
 
-local BAR_X, SLOT_W, SLOT_H = 142, 24, 15
+-- The two shapes of a slot, in pixels: with its pips beside its sign for a bar that lies
+-- in the strip, or below it for one that stands in a margin.
+local LYING = { w = 24, h = 15, sign_y = 3, pip_x = 14, pip_w = 7 }
+local UPRIGHT = { w = 14, h = 30, sign_y = 4, pip_x = 3, pip_w = 8 }
 
 -- Each slot is a box with its sign and a pip for each thing bought. The lit one
 -- is filled, or only outlined when it is maxed and can't be bought.
+local function draw_slot(player, place, x, y, shape)
+  local slot = PowerBar.SLOTS[place]
+  local lit, maxed = player.bar.lit == place, player:is_maxed(slot)
+  local filled = lit and not maxed
+  if filled then gfx.rect_fill(x, y, shape.w, shape.h, LOOT) end
+  gfx.rect(x, y, shape.w, shape.h, lit and LOOT or gfx.COLOR_DARK_GRAY)
+  local have, most = slot_fill(player, slot)
+  local ink = filled and gfx.COLOR_BLACK or maxed and gfx.COLOR_DARK_GRAY or have > 0 and LOOT or DIM
+  draw_slot_sign(slot, x + 4, y + shape.sign_y, ink)
+  for pip = 1, most do
+    local pip_y = y + shape.h - 1 - pip * 3
+    local color = filled and (pip <= have and gfx.COLOR_BLACK or gfx.COLOR_ORANGE) or pip <= have and LOOT or DIM
+    gfx.rect_fill(x + shape.pip_x, pip_y, shape.pip_w, 2, color, pip <= have and 1 or 0.6)
+  end
+end
+
+local BAR_X = 142
+
+-- For someone who plays alone, in the strip.
 local function draw_power_bar(player)
-  for place, slot in ipairs(PowerBar.SLOTS) do
-    local x, y = BAR_X + (place - 1) * (SLOT_W + 1), 2
-    local lit, maxed = player.bar.lit == place, player:is_maxed(slot)
-    local filled = lit and not maxed
-    if filled then gfx.rect_fill(x, y, SLOT_W, SLOT_H, LOOT) end
-    gfx.rect(x, y, SLOT_W, SLOT_H, lit and LOOT or gfx.COLOR_DARK_GRAY)
-    local have, most = slot_fill(player, slot)
-    local ink = filled and gfx.COLOR_BLACK or maxed and gfx.COLOR_DARK_GRAY or have > 0 and LOOT or DIM
-    draw_slot_sign(slot, x + 4, y + 3, ink)
-    for pip = 1, most do
-      local pip_y = y + SLOT_H - 1 - pip * 3
-      local color = filled and (pip <= have and gfx.COLOR_BLACK or gfx.COLOR_ORANGE) or pip <= have and LOOT or DIM
-      gfx.rect_fill(x + 14, pip_y, 7, 2, color, pip <= have and 1 or 0.6)
-    end
+  for place in ipairs(PowerBar.SLOTS) do draw_slot(player, place, BAR_X + (place - 1) * (LYING.w + 1), 2, LYING) end
+end
+
+local MARGIN_W = BOARD_X - 1 -- up to the line around the board
+local MARGIN_BARS = { 0, neko.GAME_W - UPRIGHT.w } -- the left side of each player's bar
+
+-- For each of two players, in the margin on their side and under a line in their color.
+local function draw_margins(players)
+  local top = BOARD_Y - 1
+  for number, player in ipairs(players) do
+    local x = MARGIN_BARS[number]
+    -- Over the part of the noise ring that spills onto it.
+    gfx.rect_fill(number == 1 and 0 or neko.GAME_W - MARGIN_W, top, MARGIN_W, neko.GAME_H - top, gfx.COLOR_BLACK)
+    gfx.rect_fill(x, top, UPRIGHT.w, 3, BODY_COLORS[number])
+    for place in ipairs(PowerBar.SLOTS) do draw_slot(player, place, x, top + 5 + (place - 1) * (UPRIGHT.h + 1), UPRIGHT) end
   end
 end
 
@@ -651,6 +674,11 @@ local function draw_lives(lives)
   for life = 1, lives do gfx.rect_fill(4, BOARD_Y - 9 + life * 11, 8, 8, BODY) end
 end
 
+-- The Lives of two players, in the color of neither, where the Power Bar is for one.
+local function draw_shared_lives(lives)
+  for life = 1, lives do gfx.rect_fill(BAR_X + (life - 1) * 11, 5, 8, 8, TEXT) end
+end
+
 local function draw_strip(round, score)
   if round.board.door then
     draw_door_state(round.board)
@@ -659,7 +687,7 @@ local function draw_strip(round, score)
   else
     draw_share(round.board)
   end
-  draw_power_bar(round.players[1])
+  if #round.players == 1 then draw_power_bar(round.players[1]) else draw_shared_lives(round.lives) end
   draw_score(score, round.spree)
 end
 
@@ -692,7 +720,7 @@ function View.draw(round, juice, score)
   -- The strip goes last, over the part of the noise ring that spills onto it.
   gfx.rect_fill(0, 0, neko.GAME_W, BOARD_Y - 1, gfx.COLOR_BLACK)
   draw_strip(round, score)
-  draw_lives(round.lives)
+  if #round.players == 1 then draw_lives(round.lives) else draw_margins(round.players) end
 end
 
 -- A Monster with its middle at (x, y) in pixels, outside of any round.

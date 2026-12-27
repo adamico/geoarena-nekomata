@@ -46,7 +46,11 @@ end
 
 local function start(definition, players, lives)
   local board = Board.new(STARTS[1].x, STARTS[1].y, definition)
-  for _, player in ipairs(players) do board:claim(player.start_x, player.start_y) end
+  for number = 2, #players do
+    local player = players[number]
+    board:claim(player.start_x, player.start_y)
+    board:hide_first_shards(player.start_x, player.start_y)
+  end
   return setmetatable({
     board = board,
     players = players, -- one or two, who play on the same Ground
@@ -215,12 +219,18 @@ function Round:buy(player)
   end
 end
 
--- Capturing is what brings new shards, so waiting earns nothing.
-function Round:hide_new_shards(player, captured)
+-- Capturing is what brings new shards, so waiting earns nothing. Two players count
+-- their cells together.
+function Round:hide_new_shards(captured)
+  local price, centres = Tuning.cells_per_shard[#self.players], {}
+  for i, player in ipairs(self.players) do
+    local x, y = player:centre()
+    centres[i] = { x = x, y = y }
+  end
   self.uncounted = self.uncounted + captured
-  while self.uncounted >= Tuning.cells_per_shard do
-    self.uncounted = self.uncounted - Tuning.cells_per_shard
-    self.board:hide_shard(player:centre())
+  while self.uncounted >= price do
+    self.uncounted = self.uncounted - price
+    self.board:hide_shard(centres)
   end
 end
 
@@ -275,7 +285,7 @@ function Round:update_capture(dt, player, intent, firing)
     if cell.shard then self:collect_shard(player, cell.x - 0.5, cell.y - 0.5) end
   end
   self:score_capture(player, cells, fresh)
-  self:hide_new_shards(player, #fresh)
+  self:hide_new_shards(#fresh)
   return fresh
 end
 

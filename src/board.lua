@@ -155,11 +155,14 @@ function Board:is_door_found()
   return self.door ~= nil and self:owns(self.door.x, self.door.y)
 end
 
--- Hide one more shard, away from the point (px, py) if there is such a cell
+-- Hide one more shard, away from all these `points` if there is such a cell
 -- left, else in any other. With none at all it is lost.
-function Board:hide_shard(px, py)
+function Board:hide_shard(points)
   local places = self:hiding_places(function(x, y)
-    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.shard_distance
+    for _, point in ipairs(points) do
+      if util.vec_dist({ x = x - 0.5, y = y - 0.5 }, point) < Tuning.shard_distance then return false end
+    end
+    return true
   end)
   if #places == 0 then places = self:hiding_places(function() return true end) end
   if #places > 0 then self.shards[places[math.random(#places)]] = true end

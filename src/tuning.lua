@@ -25,10 +25,10 @@ local Tuning = {
 
   -- Loot
   max_rank = 3,
-  first_shards = 4, -- shards hidden near the start...
+  first_shards = 4, -- shards hidden near each player's start...
   first_shard_reach = 3, -- ...within this many steps of it
-  cells_per_shard = 6, -- captured cells that bring one more shard...
-  shard_distance = 4, -- ...at least this far from you
+  cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
+  shard_distance = 4, -- ...at least this far from everybody
   glint_interval = 2.5, -- between two glints of cells that hide a shard
   glint_time = 0.5,
   drop_chance = 0.25, -- that a destroyed Monster drops a shard

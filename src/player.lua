@@ -204,11 +204,17 @@ function Player:turn(board, direction)
   return true
 end
 
+-- Take the Form of that size, shifted if it doesn't fit here. Returns false, with nothing
+-- changed, if your Partner leaves no room for it. A smaller one always fits.
 function Player:resize(board, size)
+  local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y, function(cell_x, cell_y)
+    return self.partner ~= nil and self.partner:covers(cell_x, cell_y)
+  end)
+  if not x then return false end
   self.size = size
-  local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y)
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
+  return true
 end
 
 -- Is there nothing left to buy in this slot of the Power Bar?
@@ -219,18 +225,19 @@ function Player:is_maxed(slot)
 end
 
 -- Buy what the Power Bar has lit and clear the bar. Returns the slot, or nil,
--- with the bar as it was, if nothing is lit or the slot is maxed.
+-- with the bar as it was, if nothing is lit, the slot is maxed or there is no room
+-- for one more Piece.
 function Player:buy(board)
   local slot = self.bar:slot()
   if not slot or self:is_maxed(slot) then return nil end
-  self.bar:clear()
   if slot == "piece" then
-    self:resize(board, self.size + 1)
+    if not self:resize(board, self.size + 1) then return nil end
   elseif slot == "shield" then
     self.shields = self.shields + 1
   else
     self.ranks[slot] = self.ranks[slot] + 1
   end
+  self.bar:clear()
   return slot
 end
 

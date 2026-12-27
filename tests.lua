@@ -652,7 +652,7 @@ end
 local function buy(round, slot)
   round.players[1].bar:clear()
   repeat round.players[1].bar:advance() until round.players[1].bar:slot() == slot
-  round:update(DT, intent({ buy = true }))
+  round:update(DT, intent({ buy = true }), intent())
 end
 
 tests["shards light piece, speed, capture, laser, shield, then piece again"] = function()
@@ -865,7 +865,7 @@ end
 tests["a new shard only hides in a cell that is free, near if need be"] = function()
   local board = quiet_round().board
   for i = 0, 177 do board:claim(i % 18 + 1, i // 18 + 1) end
-  for _ = 1, 3 do board:hide_shard(17, 9.5) end
+  for _ = 1, 3 do board:hide_shard({ { x = 17, y = 9.5 } }) end
   equal(#hidden_cells(board), 2, "shards in the last two cells")
 end
 
@@ -1373,7 +1373,7 @@ end
 
 tests["no Shard hides in a pit, and no Monster arrives over one"] = function()
   local round = pit_round()
-  for _ = 1, 163 do round.board:hide_shard(0.5, 0.5) end
+  for _ = 1, 163 do round.board:hide_shard({ { x = 0.5, y = 0.5 } }) end
   local cells = hidden_cells(round.board)
   equal(#cells, 163, "a shard in every cell but yours")
   for _, cell in ipairs(cells) do equal(round.board:has_floor(cell.x, cell.y), true, "floor under a shard") end
@@ -2948,6 +2948,128 @@ tests["a shot pierces by the Rank of the player who fired it"] = function()
     equal(near.toughness, 2, "Toughness of the near one")
     equal(far.toughness, shooter == 1 and 2 or 3, "Toughness of the far one, shot by player " .. shooter)
   end
+end
+
+tests["a Shard lights the next Slot only for the player who captures its Cell or picks it up"] = function()
+  for number = 1, 2 do
+    local round = quiet_round(2)
+    round.players[1]:place(5, 5)
+    round.players[2]:place(12, 5)
+    local player, partner = round.players[number], round.players[3 - number]
+    round.board.shards[round.board:index(player.x, player.y)] = true
+    run(round, 1.7, { capture = true }, { capture = true })
+    equal(player.bar:slot(), "piece", "lit by the Capture of player " .. number)
+    equal(partner.bar:slot(), nil, "lit for the Partner")
+    round.drops = { { x = player.x + 1, y = 5 } }
+    run(round, 0.2, number == 1 and { move_x = 1 }, number == 2 and { move_x = 1 })
+    equal(#round.drops, 0, "Shards on the floor")
+    equal(player.bar:slot(), "speed", "lit by the Shard player " .. number .. " picks up")
+    equal(partner.bar:slot(), nil, "lit for the Partner")
+  end
+end
+
+tests["buying changes only the player who does it"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(5, 5)
+  second:place(12, 5)
+  for lit, slot in ipairs({ "piece", "speed", "capture", "laser", "shield" }) do
+    first.bar.lit, second.bar.lit = lit, lit
+    round:update(DT, intent(), intent({ buy = true }))
+    equal(first.bar:slot(), slot, "lit for the first")
+    equal(second.bar:slot(), nil, "lit for the second")
+  end
+  local function has(player)
+    return table.concat({ player.size, player:rank("speed"), player:rank("capture"), player:rank("laser"), player.shields }, ",")
+  end
+  equal(has(first), "1,0,0,0,0", "what the first has")
+  equal(has(second), "2,1,1,1,1", "what the second has")
+end
+
+-- How many hidden Shards are within that many steps of the Cell (x, y).
+local function shards_near(board, x, y, reach)
+  local count = 0
+  for _, cell in ipairs(hidden_cells(board)) do
+    if math.abs(cell.x - x) + math.abs(cell.y - y) <= reach then count = count + 1 end
+  end
+  return count
+end
+
+tests["for two, four shards start hidden near each corner"] = function()
+  for _ = 1, 50 do
+    local board = Round.new(Boards[1], 2).board
+    equal(#hidden_cells(board), 8, "shards")
+    equal(shards_near(board, 1, 1, 3), 4, "near player 1")
+    equal(shards_near(board, 18, 10, 3), 4, "near player 2")
+  end
+end
+
+tests["for two, every four Cells captured by either hide a new shard, away from both"] = function()
+  for seed = 1, 30 do
+    math.randomseed(seed)
+    local round = quiet_round(2)
+    local first, second = round.players[1], round.players[2]
+    first:place(4, 5)
+    second:place(14, 5)
+    first.size = 2
+    run(round, 1.7, { capture = true })
+    equal(#hidden_cells(round.board), 0, "shards after two Cells")
+    second.size = 2
+    run(round, 1.7, {}, { capture = true })
+    local cells = hidden_cells(round.board)
+    equal(#cells, 1, "shards after four Cells")
+    for number, player in ipairs(round.players) do
+      local x, y = player:centre()
+      local distance = util.vec_dist({ x = cells[1].x - 0.5, y = cells[1].y - 0.5 }, { x = x, y = y })
+      equal(distance >= 4, true, "far from player " .. number)
+    end
+  end
+end
+
+-- Do any two bodies share a Cell?
+local function bodies_overlap(round)
+  for _, cell in ipairs(round.players[1]:cells()) do
+    if round.players[2]:covers(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+tests["growing beside your Partner shifts you to a place that fits, and never them"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(1, 1)
+  second:place(2, 1)
+  buy(round, "piece")
+  equal(first.size, 2, "size in the corner")
+  equal(first:covers(1, 1) and first:covers(1, 2), true, "a Line down the wall")
+  first:place(8, 5)
+  first.size = 4
+  second:place(9, 4)
+  buy(round, "piece")
+  equal(first.size, 5, "size of the Square")
+  equal(cell_of(first), "7,5", "Pivot, one step away from the Partner")
+  equal(cell_of(second), "9,4", "the Partner")
+  equal(bodies_overlap(round), false, "a Cell under both")
+end
+
+tests["with no room beside your Partner the purchase is refused and the lit Slot stays"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(1, 1)
+  first.size, first.rotation = 4, 1 -- a Zigzag down the left wall
+  first.x, first.y = 2, 2
+  second:place(3, 3)
+  equal(bodies_overlap(round), false, "a Cell under both")
+  local before = cell_of(first) .. "," .. first.rotation
+  buy(round, "piece")
+  equal(round.events[1].name, "refused", "event")
+  equal(round.events[1].player, 1, "who is refused")
+  equal(first.bar:slot(), "piece", "lit")
+  equal(first.size, 4, "size")
+  equal(cell_of(first) .. "," .. first.rotation, before, "place")
+  second:place(12, 5)
+  round:update(DT, intent({ buy = true }), intent())
+  equal(first.size, 5, "size once the Partner is gone")
 end
 
 -- Who the first event of that name concerns, while the two do that.
