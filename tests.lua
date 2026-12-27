@@ -1602,8 +1602,8 @@ local function hurt_boss_round(stomps)
   return round, boss
 end
 
-tests["each Stomp that hurts the Stomper brings more Monsters, Dashers first"] = function()
-  for i, expected in ipairs({ "2,0", "2,1", "3,1", "3,2", "4,3" }) do
+tests["the first two Stomps that hurt the Stomper bring more Monsters"] = function()
+  for i, expected in ipairs({ "3,1", "4,2", "5,4", "5,4", "5,4" }) do
     local stomps = i - 1
     local round = hurt_boss_round(stomps)
     run(round, 30)
@@ -1612,23 +1612,23 @@ tests["each Stomp that hurts the Stomper brings more Monsters, Dashers first"] =
 end
 
 tests["losing Ground to the Stomper doesn't thin out the Monsters"] = function()
-  local round, boss = hurt_boss_round(2)
+  local round, boss = hurt_boss_round(1)
   own_first(round, 110) -- 61% of the floor, then 54%
   run(round, 30)
-  equal(count_monsters(round), "3,1", "Dashers and Hunters with 110 Cells")
+  equal(count_monsters(round), "4,2", "Dashers and Hunters with 110 Cells")
   round.board:erase(boss:cells())
   round.monsters = {}
   run(round, 30)
-  equal(count_monsters(round), "3,1", "Dashers and Hunters with fewer")
+  equal(count_monsters(round), "4,2", "Dashers and Hunters with fewer")
 end
 
-tests["the first Monster is announced with the Stomper's first shadow"] = function()
+tests["the first Monster is announced just before the Stomper's first shadow"] = function()
   local round = Round.new(Boards[3])
-  run(round, 2.9)
-  equal(#round.warnings, 0, "arrivals announced before it")
+  run(round, 2.4)
+  equal(#round.warnings, 0, "arrivals announced at first")
   run(round, 0.2)
-  equal(#round.warnings, 1, "arrivals announced with it")
-  equal(round.boss.mood, "aloft", "mood")
+  equal(#round.warnings, 1, "arrivals announced half a second before it")
+  equal(round.boss.mood, "arriving", "mood")
 end
 
 tests["a Stomp takes the Cells below, and hurts the Stomper only if all were yours"] = function()
