@@ -181,11 +181,15 @@ The **Boss** of the first **World**: sixteen plates, four by four, that roam in 
 _Avoid_: Tiler
 
 **Stomp**:
-The **Stomper** landing on sixteen **Cells**, where its shadow showed it would. It takes them from your **Ground**. If all of them were yours, it hurts the **Stomper**, or takes nothing while its **Armor** is closed.
+The **Stomper** landing on sixteen **Cells**, where its shadow showed it would. It takes them from your **Ground**. If all of them were yours, it hurts the **Stomper**, or takes nothing while its **Armor** is closed. If not, they are left **Cracked**.
 _Avoid_: Landing, slam, and Stomp for its small hops
 
+**Cracked**:
+A **Cell** you can't **Capture** for a while, because a **Stomp** landed there before you had filled its shadow. It mends by itself.
+_Avoid_: Broken, burnt, blocked
+
 **Armor**:
-What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
+What keeps a **Boss** from being hurt while your **Share** is too small. The more it has been hurt, the larger that **Share** has to be. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
 _Avoid_: Shield (that is yours), guard, Goal
 
 **Stun**:

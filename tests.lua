@@ -86,6 +86,11 @@ local function count_monsters(round)
   return count.dasher .. "," .. count.hunter
 end
 
+-- An Armor that opens at the same Share however much the Boss is hurt.
+local function flat_armor(share)
+  return { share, share, share, share, share }
+end
+
 local tests = {}
 
 tests["each form contains the one before"] = function()
@@ -1104,7 +1109,7 @@ end
 
 -- Stomp on your ground until the Boss is destroyed, and leave.
 local function beat_boss(round)
-  round.board.armor = 0
+  round.board.armor = flat_armor(0)
   while not round.calm do
     own(round, round.boss:cells())
     round:stomp()
@@ -1560,9 +1565,10 @@ local function boss_round(x, y)
   local round = Round.new(Boards[3])
   round.spawn_wait = math.huge
   round.board.shards = {}
-  round.board.armor = 0 -- open
+  round.board.armor = flat_armor(0) -- open
   local boss = round.boss
   while boss.mood ~= "roaming" do round:update(DT, intent()) end
+  round.board:mend_all() -- after its first Stomp
   boss.x, boss.y, boss.from_x, boss.from_y = x or 8, y or 4, x or 8, y or 4
   boss.wait = math.huge
   return round, boss
@@ -1733,8 +1739,77 @@ tests["each line of the Boss's tutorial shows once"] = function()
     if juice.hint and juice.hint ~= last then table.insert(shown, juice.hint.text) end
     last = juice.hint or last
   end
-  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN THE STOMPER'S ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS!", "lines shown")
+  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN THE STOMPER'S ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS! CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!", "lines shown")
   equal(juice.hint, nil, "line still there")
+end
+
+tests["the Stomper's armor needs more of the floor after each Stomp that hurts it"] = function()
+  local round, boss = boss_round()
+  round.board.armor = Boards[3].armor
+  for i, cells in ipairs({ 54, 63, 72, 81, 90 }) do
+    boss.toughness = 6 - i
+    round.board:erase(all_cells())
+    own_first(round, cells - 1)
+    equal(round:is_boss_armored(), true, "closed at " .. cells - 1 .. " Cells")
+    own_first(round, cells)
+    equal(round:is_boss_armored(), false, "open at " .. cells .. " Cells")
+  end
+end
+
+tests["the Cells of a missed Stomp crack, and can't be captured for ten seconds"] = function()
+  local round, boss = boss_round(12, 5)
+  boss.roam_left = math.huge
+  local first = boss:cells()[1]
+  own(round, boss:cells())
+  round.board:erase({ first })
+  round:stomp()
+  boss.x, boss.from_x = 1, 1
+  stand(round, 13, 6)
+  equal(saw(round, 9.8, { capture = true }, "charging"), false, "a Capture on cracks")
+  equal(saw(round, 2.5, { capture = true }, "captured"), true, "a Capture once they mended")
+end
+
+tests["a Form partly on cracks captures its other Cells"] = function()
+  local round, boss = boss_round(12, 5)
+  boss.roam_left = math.huge
+  round:stomp()
+  boss.x, boss.from_x = 1, 1
+  stand(round, 11, 6, 2)
+  equal(saw(round, 2, { capture = true }, "captured"), true, "captured")
+  equal(round.board:owns(11, 6), true, "the Cell beside the cracks")
+  equal(round.board:owns(12, 6), false, "the cracked one")
+end
+
+tests["Cells you had all filled don't crack, whether the Stomp hurt or not"] = function()
+  for _, armor in ipairs({ 0, 1 }) do
+    local round, boss = boss_round()
+    round.board.armor = flat_armor(armor)
+    own(round, boss:cells())
+    round:stomp()
+    equal(next(round.board.cracks), nil, "cracks with the armor at " .. armor)
+  end
+end
+
+tests["the Stomper leaves cracked Cells alone while there is another choice"] = function()
+  local round, boss = boss_round()
+  own_first(round, 80)
+  round.board:crack(cells_of_area(1, 1))
+  boss.heard = { x = 5, y = 2 }
+  until_mood(round, "aloft")
+  for _, cell in ipairs(boss:cells()) do
+    equal(round.board:is_cracked(cell.x, cell.y), false, "cracked under its shadow")
+  end
+end
+
+tests["the cracks mend when the Stomper is destroyed"] = function()
+  local round, boss = boss_round()
+  round:stomp()
+  boss.toughness = 1
+  own(round, boss:cells())
+  round.board:crack(cells_of_area(1, 1))
+  round:stomp()
+  equal(round.calm, true, "destroyed")
+  equal(next(round.board.cracks), nil, "cracks left")
 end
 
 tests["a Stomp wipes a Capture under way in its Cells"] = function()
@@ -2555,10 +2630,10 @@ tests["score: a Stomp that hurts the Stomper gives as much as 16 Cells, times th
   round:stomp()
   equal(round.points, 0, "Points of a Stomp on floor")
   own(round, boss:cells())
-  round.board.armor = 1
+  round.board.armor = flat_armor(1)
   round:stomp()
   equal(round.points, 0, "Points while its armor is closed")
-  round.board.armor = 0
+  round.board.armor = flat_armor(0)
   own(round, boss:cells())
   round:stomp()
   equal(round.points, 160, "Points of a Stomp that hurt it")

@@ -5,7 +5,7 @@
 --   goal      the Share at which its Door can be found. A Board with a Boss has none:
 --             destroying the Boss does the same
 --   boss      the kind of Boss to destroy, if there is one
---   armor     the Share below which nothing hurts that Boss
+--   armor     the Share below which nothing hurts that Boss: a list, from unhurt on
 --   scarce    if true, no Shards start near you, and Cells you take back bring none
 --   pressure  by your Share, or by the damage done to the Boss, both from 0 to 1:
 --             the most of each kind of Monster at once, and the seconds between
@@ -48,7 +48,7 @@ return {
   },
   {
     boss = "stomper",
-    armor = 0.3,
+    armor = { 0.3, 0.35, 0.4, 0.45, 0.5 },
     scarce = true,
     -- Board 2's build-up. The last step comes with the second Stomp that hurts the Stomper.
     pressure = {

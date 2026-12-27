@@ -27,7 +27,7 @@ local KINDS = { Dasher, Hunter }
 
 -- A Boss isn't in the list of Monsters. It has `cells()`, `covers(x, y)`,
 -- `is_on_floor()`, `is_touched_by(point, radius)`, `struck(round)`, `damage()`,
--- `toughness` and `update(dt, round)`.
+-- `by_damage(list)`, `toughness` and `update(dt, round)`.
 local BOSSES = { stomper = Stomper }
 
 -- Moods worth a warning sound when a Monster falls into them.
@@ -507,14 +507,19 @@ function Round:leave_boss(safe)
   end
 end
 
+-- The share it takes to hurt the Boss now. It rises with the damage done.
+function Round:boss_armor()
+  return self.boss:by_damage(self.board.armor)
+end
+
 -- Is your share too small to hurt the Boss?
 function Round:is_boss_armored()
-  return self.board:share() < self.board.armor
+  return not self.calm and self.board:share() < self:boss_armor()
 end
 
 -- The Stomper comes down and destroys the Monsters below. If you had all the cells
 -- there, it is hurt, or with its armor closed it bounces off and you keep them.
--- Otherwise, and when it is hurt, it takes them from you.
+-- Otherwise, and when it is hurt, it takes them from you. If you missed one, they crack.
 function Round:stomp()
   local boss, board = self.boss, self.board
   local cells = boss:cells()
@@ -525,11 +530,14 @@ function Round:stomp()
     boss.toughness = boss.toughness - 1
     self:earn(Tuning.stomp_points, x, y, { boss = true })
   end
-  self:emit("stomped", x, y, { hurts = hurts, blocked = blocked, lost = blocked and {} or board:erase(cells) })
+  self:emit("stomped", x, y, {
+    hurts = hurts, blocked = blocked, cracks = not filled, lost = blocked and {} or board:erase(cells),
+  })
   if boss.toughness <= 0 then
     self:destroy_boss()
     return
   end
+  if not filled then board:crack(cells) end
   for _, monster in ipairs(self.monsters) do
     if not monster.dead and not monster.flies and boss:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
       self:kill(monster)
@@ -552,6 +560,7 @@ end
 function Round:destroy_boss()
   self.calm = true
   self.crater = self.boss:cells()
+  self.board:mend_all()
   self.board:hide_door(function(x, y) return self.boss:covers(x, y) end)
   self:emit("destroyed", self.boss:centre())
   for _, monster in ipairs(self.monsters) do self:emit("vanished", monster.x, monster.y) end

@@ -54,3 +54,12 @@ there were at most two dashers. Board 1's build-up was tried first and was still
 easy. Their pressure follows the damage done to the boss, and not the share as on the
 other boards. A stomp takes ground, so with the share the monsters would thin out right
 after a mistake. Hunters fly, so a stomp spares them.
+
+Changed by Andrea on 2026-12-27, still being tuned: a stomp on cells you hadn't filled
+leaves them cracked for ten seconds, and the armor needs more of the floor after each
+stomp that hurts, from 30 to 50%. A player with every rank and shields won without
+effort, because missing a shadow cost nothing: a Square wins sixteen cells back in about
+four seconds. A shorter shadow would have been too hard, and more monsters or stomps
+through shields only threaten hits, of which that player has plenty. Cracks take away
+the quick repair, and barely matter to a Dot, who couldn't refill the cells in that time
+anyway. The rising armor makes the lost ground count.

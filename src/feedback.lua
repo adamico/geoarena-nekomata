@@ -89,6 +89,7 @@ end
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   armor = "CAPTURE %d%% TO OPEN THE STOMPER'S ARMOR!",
+  cracks = "CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!",
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
 }
 local HINT_TIME = 6
@@ -219,7 +220,8 @@ local reactions = {
   leapt = function() synth.sfx(blip(165, 420, 24, 0.4)) end,
   loomed = function() synth.sfx(blip(392, 500, -8, 0.25)) end,
   stomped = function(juice, event, round)
-    if round:is_boss_armored() then hint(juice, "armor", util.round(round.board.armor * 100)) end
+    if juice.hinted.armor and event.detail.cracks then hint(juice, "cracks") end
+    if round:is_boss_armored() then hint(juice, "armor", util.round(round:boss_armor() * 100)) end
     local hurts = event.detail.hurts
     for _, cell in ipairs(event.detail.lost) do
       table.insert(juice.flashes, {

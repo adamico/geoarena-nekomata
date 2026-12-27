@@ -22,6 +22,7 @@ local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
 local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
 local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
+local CRACKED = gfx.COLOR_DARK_GRAY
 local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
 local DANGER, LOOT = gfx.COLOR_RED, gfx.COLOR_YELLOW
 local SHIELD_ALPHA = 0.85 -- much lower and the blue underneath turns it green
@@ -117,6 +118,27 @@ local function draw_pit_cell(board, x, y)
   if not board:is_pit(x + 1, y) then gfx.rect_fill(left + CELL - 1, top, 1, CELL, PIT_RIM) end
 end
 
+-- Lines from corner to corner of a cracked cell, in pixels from its top left.
+local CRACKS = { { 1, 3, 6, 7 }, { 6, 7, 5, 13 }, { 6, 7, 11, 5 }, { 11, 5, 14, 1 }, { 11, 5, 14, 12 } }
+
+-- They close one by one as the cell mends.
+local function draw_cracks(board, x, y, left, top)
+  local open = math.ceil(#CRACKS * board.cracks[board:index(x, y)] / Tuning.crack_time)
+  gfx.rect_fill(left + 1, top + 1, CELL - 2, CELL - 2, CRACKED, 0.35)
+  for i = 1, open do
+    local line = CRACKS[i]
+    -- Turned from cell to cell, so that they don't look like tiles.
+    local function place(a, b)
+      if (x + y) % 2 == 0 then a = CELL - a end
+      if y % 2 == 0 then b = CELL - b end
+      return left + a, top + b
+    end
+    local x1, y1 = place(line[1], line[2])
+    local x2, y2 = place(line[3], line[4])
+    gfx.line(x1, y1, x2, y2, CRACKED)
+  end
+end
+
 local function draw_floor(board)
   gfx.rect_fill(BOARD_X, BOARD_Y, BOARD_W, BOARD_H, FLOOR)
   for y = 1, board.rows do
@@ -129,6 +151,7 @@ local function draw_floor(board)
         gfx.rect(left, top, CELL, CELL, GROUND_GRID, 0.25)
       else
         gfx.rect(left, top, CELL, CELL, GRID, 0.35)
+        if board:is_cracked(x, y) then draw_cracks(board, x, y, left, top) end
         local progress = board:capture_progress(x, y)
         if progress > 0 then
           -- The cell fills from the bottom, and fades as the progress runs out.
@@ -564,7 +587,7 @@ local function draw_boss_state(round)
       gfx.rect(left, 2, 14, 6, gfx.COLOR_DARK_GRAY)
     end
   end
-  local share, armor = round.board:share(), round.board.armor
+  local share, armor = round.board:share(), round:boss_armor()
   gfx.rect(16, 10, 82, 7, DIM)
   gfx.rect_fill(17, 11, util.round(80 * math.min(1, share / (2 * armor))), 5, BODY)
   gfx.rect_fill(57, 9, 1, 9, TEXT)
