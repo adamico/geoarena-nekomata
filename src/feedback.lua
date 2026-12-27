@@ -8,11 +8,14 @@ local Tuning = require("src.tuning")
 
 local Feedback = {}
 
--- A capture lands on a note; more cells add the next ones of a chord.
+-- Every sound that has a pitch stays in A, like the music: on A, B, C#, D, E, F# or G.
+
+-- A capture lands on a note; more cells add the next ones of a chord. Its C# is the note
+-- that the music of the Boards leaves out.
 local CHORD = { 440, 554.37, 659.25, 880 }
 
 -- A capture starts with one short rising note, deeper for a bigger body.
-local CHARGE_FREQ = { 294, 247, 208, 175, 147 }
+local CHARGE_FREQ = { 294, 247, 220, 185, 147 }
 
 -- Each slot of the Power Bar lights with its own note, so you can hear where you are.
 local SLOT_FREQ = { piece = 659, speed = 784, capture = 880, laser = 988, shield = 1175 }
@@ -67,9 +70,7 @@ local function beside_cells(x, cells)
 end
 
 -- Each step of the Multiplier has its own note.
-local function step_note(multiplier)
-  return 440 * 2 ^ (multiplier * 2 / 12)
-end
+local STEP_FREQ = { [2] = 554, [3] = 659, [4] = 740, [5] = 880 }
 
 -- The plate at that place of the Stomper breaks off and flies away from its middle.
 local function break_off(juice, event, column, row, time)
@@ -96,7 +97,7 @@ local function hint(juice, name, ...)
   if juice.hinted[name] then return end
   juice.hinted[name] = true
   juice.hint = { text = HINTS[name]:format(...), left = HINT_TIME, duration = HINT_TIME }
-  synth.sfx(blip(1047, 60, 0, 0.25))
+  synth.sfx(blip(1109, 60, 0, 0.25))
 end
 
 -- The closer the Door, the greener the cells you capture and the higher the note.
@@ -127,10 +128,10 @@ local reactions = {
   end,
   door_found = function(juice, event)
     float(juice, event, "DOOR", gfx.COLOR_GREEN)
-    for i, freq in ipairs({ 523, 659, 784 }) do synth.sfx(blip(freq, 300 + 150 * i, 0, 0.35)) end
+    for i, freq in ipairs({ 659, 880, 1109 }) do synth.sfx(blip(freq, 300 + 150 * i, 0, 0.35)) end
     effect.flash(0.15, gfx.COLOR_GREEN)
   end,
-  leaving = function() synth.sfx(blip(262, 1000, 12, 0.3)) end,
+  leaving = function() synth.sfx(blip(220, 1000, 12, 0.3)) end,
   hurry = function(juice)
     juice.hurry = HURRY_TIME
     synth.sfx(blip(880, 700, -5, 0.5))
@@ -150,7 +151,7 @@ local reactions = {
   end,
   shard = function(juice, event)
     float(juice, event, event.detail:upper() .. "?", gfx.COLOR_YELLOW)
-    synth.sfx(blip(SLOT_FREQ[event.detail], 120, 5))
+    synth.sfx(blip(SLOT_FREQ[event.detail], 120, 7))
   end,
   rank_up = function(juice, event)
     float(juice, event, event.detail:upper() .. " UP", gfx.COLOR_YELLOW)
@@ -162,11 +163,11 @@ local reactions = {
   end,
   shielded = function(juice, event)
     float(juice, event, "SHIELD", gfx.COLOR_YELLOW)
-    synth.sfx(blip(523, 300, 7, 0.45))
+    synth.sfx(blip(587, 300, 7, 0.45))
   end,
-  refused = function() synth.sfx(blip(140, 90, 0, 0.3)) end,
-  turned = function() synth.sfx(blip(520, 40, 0, 0.15)) end,
-  fired = function() synth.sfx(blip(900, 90, -18, 0.2)) end,
+  refused = function() synth.sfx(blip(139, 90, 0, 0.3)) end,
+  turned = function() synth.sfx(blip(494, 40, 0, 0.15)) end,
+  fired = function() synth.sfx(blip(880, 90, -19, 0.2)) end,
   struck = function() synth.sfx(noise(2500, 50, 0.3)) end,
   killed = function(juice, event)
     table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.15, duration = 0.15 })
@@ -181,7 +182,7 @@ local reactions = {
   end,
   spree_up = function(juice, event)
     float(juice, clear_of(event.x, event.y - 0.5, event.y + 0.5), "x" .. event.detail, gfx.COLOR_GREEN)
-    synth.sfx(blip(step_note(event.detail), 240, 5, 0.35))
+    synth.sfx(blip(STEP_FREQ[event.detail], 240, 5, 0.35))
   end,
   spree_down = function() synth.sfx(blip(330, 120, -5, 0.2)) end,
   spree_over = function() synth.sfx(blip(440, 380, -19, 0.35)) end,
@@ -196,17 +197,17 @@ local reactions = {
       x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle,
       left = FALL_TIME, duration = FALL_TIME,
     })
-    synth.sfx(blip(880, 420, -30, 0.45)) -- a long whistle down, where a Crush is a thud
+    synth.sfx(blip(880, 420, -31, 0.45)) -- a long whistle down, where a Crush is a thud
   end,
-  spotted = function() synth.sfx(blip(740, 90, 4, 0.25)) end,
+  spotted = function() synth.sfx(blip(740, 90, 5, 0.25)) end,
   dashed = function() synth.sfx(noise(1600, 160, 0.35)) end,
   warning = function() synth.sfx(blip(196, 160, 0, 0.2)) end,
   lost_shield = function()
-    synth.sfx(blip(620, 200, -10, 0.45))
+    synth.sfx(blip(587, 200, -10, 0.45))
     effect.screen_shake(0.12, 2)
   end,
   lost_piece = function()
-    synth.sfx(blip(300, 260, -14, 0.5))
+    synth.sfx(blip(294, 260, -15, 0.5))
     effect.screen_shake(0.2, 3)
   end,
   lost_life = function()
@@ -225,11 +226,11 @@ local reactions = {
         x = cell.x - 0.5, y = cell.y - 0.5, color = hurts and gfx.COLOR_WHITE or gfx.COLOR_RED, left = 0.4, duration = 0.4,
       })
     end
-    synth.sfx(blip(65, 400, -10, 0.65))
+    synth.sfx(blip(73, 400, -10, 0.65))
     effect.screen_shake(0.3, hurts and 5 or 3)
     if event.detail.blocked then
       float(juice, above_boss(event), "ARMORED", gfx.COLOR_WHITE)
-      synth.sfx(blip(1175, 300, -2, 0.4))
+      synth.sfx(blip(1175, 300, -3, 0.4))
     end
     if not hurts then return end
     juice.broken = (juice.broken or 0) + 1
@@ -246,7 +247,7 @@ local reactions = {
   armor_closed = function() synth.sfx(blip(392, 300, -12, 0.35)) end,
   stunned = function(juice, event)
     float(juice, above_boss(event), "STUNNED", gfx.COLOR_YELLOW)
-    synth.sfx(blip(587, 350, -9, 0.4))
+    synth.sfx(blip(587, 350, -10, 0.4))
   end,
   deflected = function() synth.sfx(blip(1500, 30, 0, 0.12)) end,
   vanished = function(juice, event)
@@ -258,14 +259,11 @@ local reactions = {
       if not Plates.is_corner(column, row) then break_off(juice, event, column, row, 1.3) end -- those are gone already
     end)
     synth.sfx(noise(700, 1200, 0.6))
-    synth.sfx(blip(131, 1200, -20, 0.6))
+    synth.sfx(blip(147, 1200, -20, 0.6))
     effect.flash(0.25, gfx.COLOR_WHITE)
     effect.slow_mo(1.6, 0.35)
   end,
-  cleared = function()
-    synth.sfx(blip(523.25, 700, 12, 0.5))
-    effect.flash(0.2, gfx.COLOR_WHITE)
-  end,
+  cleared = function() effect.flash(0.2, gfx.COLOR_WHITE) end, -- its jingle plays with the card
 }
 
 local function fade(list, dt)

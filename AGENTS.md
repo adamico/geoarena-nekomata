@@ -23,6 +23,9 @@ engines are not maintained.
   and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
   and `src/title.lua` and `src/victory.lua` draw the first and the last one.
+- **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
+  song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
+  you are asked to, and never write one again from scratch. Keep C# out of the Boards' songs (ADR 0011).
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`.

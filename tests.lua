@@ -13,6 +13,7 @@ local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
+local Music = require("src.music")
 local Outlines = require("src.outlines")
 local Round = require("src.round")
 local Run = require("src.run")
@@ -2600,6 +2601,94 @@ tests["victory: every form comes to the Door, waits and leaves"] = function()
     equal(last > waiting and last - width > 230, true, "in the light at the end")
     equal(Victory.front(Victory.GONE, width), nil, "gone")
   end
+end
+
+-- Which section of its song a row is in.
+local function section_at(sections, row)
+  for name, section in pairs(sections) do
+    if row >= section.enter and row <= section.last then return name end
+  end
+end
+
+tests["every song can be played, and has the sections the game asks for"] = function()
+  for _, name in ipairs({ "title", "board", "stomper", "jingle_start", "jingle_board", "jingle_world", "jingle_over", "jingle_record" }) do
+    song.compile(require("songs." .. name))
+  end
+  local board, stomper = Music.sections("board"), Music.sections("stomper")
+  for _, name in ipairs({ "layer_1", "layer_2", "layer_3", "layer_4", "search", "hurry", "ghost" }) do
+    equal(board[name] ~= nil, true, "board has " .. name)
+  end
+  equal(stomper.closed ~= nil and stomper.open ~= nil, true, "stomper has both")
+  equal(stomper.open.enter < stomper.open.first, true, "the armor opens on a row of its own")
+end
+
+tests["the music loops in its section, and changes section on the next bar"] = function()
+  local sections = {
+    a = { enter = 0, first = 0, last = 3 },
+    b = { enter = 4, first = 4, last = 7 },
+    c = { enter = 8, first = 9, last = 10 },
+  }
+  for _, case in ipairs({
+    { 0, "a", 1 }, { 3, "a", 0 }, -- on and around
+    { 1, "b", 6 }, { 3, "b", 4 }, { 7, "a", 0 }, -- at the same bar
+    { 2, "c", 8 }, { 8, "c", 9 }, { 10, "c", 9 }, -- in on its own row, once
+    { 8, "a", 0 }, { 10, "a", 2 }, -- and out again
+  }) do
+    equal(Music.next_row(sections, case[1], case[2]), case[3], ("from row %d to %s"):format(case[1], case[2]))
+  end
+end
+
+tests["whatever section is wanted, the song gets there and stays"] = function()
+  for _, name in ipairs({ "board", "stomper" }) do
+    local sections = Music.sections(name)
+    for from in pairs(sections) do
+      for to, target in pairs(sections) do
+        local row = Music.next_row(sections, sections[from].last, to)
+        for _ = 1, 10 do
+          equal(section_at(sections, row), to, ("%s from %s"):format(name, from))
+          row = Music.next_row(sections, row, to)
+        end
+        equal(row >= target.first, true, "past its way in")
+      end
+    end
+  end
+end
+
+tests["the music of a board follows your share, then the clock after the goal"] = function()
+  local round = Round.new(Boards[1])
+  local share = 0
+  round.board.share = function() return share end
+  local function expect(section, what)
+    local name, actual = Music.of(round)
+    equal(name, "board", what)
+    equal(actual, section, what)
+  end
+  for _, case in ipairs({ { 0, 1 }, { 0.19, 1 }, { 0.2, 2 }, { 0.4, 3 }, { 0.49, 3 }, { 0.5, 4 } }) do
+    share = case[1]
+    expect("layer_" .. case[2], "at a share of " .. share)
+  end
+  round.overtime = 0
+  expect("search", "after the goal")
+  round.overtime = Tuning.hurry_time
+  expect("hurry", "at the warning")
+  round.ghost = {}
+  expect("ghost", "with the ghost")
+  round.ghost, round.overtime = nil, 0
+  expect("search", "once it took a life")
+end
+
+tests["the Stomper has its own music until it is destroyed"] = function()
+  local round = Round.new(Boards[3])
+  local armored = true
+  round.is_boss_armored = function() return armored end
+  local name, section = Music.of(round)
+  equal(name .. " " .. section, "stomper closed", "armor closed")
+  armored = false
+  name, section = Music.of(round)
+  equal(name .. " " .. section, "stomper open", "armor open")
+  round.calm = true
+  name, section = Music.of(round)
+  equal(name .. " " .. section, "board layer_1", "destroyed")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

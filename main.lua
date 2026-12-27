@@ -4,6 +4,7 @@
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
+local Music = require("src.music")
 local Run = require("src.run")
 local Title = require("src.title")
 local Victory = require("src.victory")
@@ -124,20 +125,24 @@ local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the 
 local function start_run(game)
   game.run = Run.new()
   game.best_before = best_score(game) -- the one to beat, all through this Run
+  Music.play(game.music, { "jingle_start", Music.ROUND })
   return "playing"
 end
 
 local function continue_run(game)
   game.run:advance()
+  Music.play(game.music, { Music.ROUND })
   return "playing"
 end
 
--- `go_on(game)` does what the button is for and returns the next scene.
-local function result_scene(draw, go_on)
+-- `jingles(is_best)` lists what to play, and `go_on(game)` does what the button is for and
+-- returns the next scene.
+local function result_scene(draw, jingles, go_on)
   return {
     enter = function(game)
       game.shown = 0 -- for how long
       save_best(game)
+      Music.play(game.music, jingles(game.run:score() > game.best_before))
     end,
     update = function(game, dt)
       game.shown = game.shown + dt
@@ -151,9 +156,22 @@ local function card(title, color, prompt)
   return function(game) draw_result(game, title, color, prompt) end
 end
 
+-- A new record only counts once the Run is over: until then it can still grow.
+local function board_jingles() return { "jingle_board" } end
+local function victory_jingles(is_best)
+  return is_best and { "jingle_world", "jingle_record", "title" } or { "jingle_world", "title" }
+end
+local function lost_jingles(is_best)
+  return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
+end
+
 local scenes = util.state_machine({
   title = {
-    enter = function(game) game.title = game.title or Title.new() end, -- "help" comes back to it
+    enter = function(game)
+      if game.title then return end -- "help" comes back to it, and the tune goes on
+      game.title = Title.new()
+      Music.play(game.music, { "title" })
+    end,
     update = function(game, dt)
       Title.update(game.title, dt)
       if Controls.pressed(input.BTN1) then return start_run(game) end
@@ -178,18 +196,19 @@ local scenes = util.state_machine({
     end,
     draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
   },
-  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), continue_run),
-  run_cleared = result_scene(draw_victory, start_run),
-  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), start_run),
+  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
+  run_cleared = result_scene(draw_victory, victory_jingles, start_run),
+  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, start_run),
 }, { field = "scene" })
 
 function _init()
-  State = {}
+  State = { music = Music.new() }
   scenes:change(State, "title")
 end
 
 function _update(dt)
   scenes:update(State, math.min(dt, 1 / 20)) -- a slow frame mustn't skip through things
+  Music.update(State.music, State.run and State.run.round)
 end
 
 function _draw()
