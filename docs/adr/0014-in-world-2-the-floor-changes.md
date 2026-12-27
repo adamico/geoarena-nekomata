@@ -1,0 +1,34 @@
+# In World 2 the floor changes
+
+World 1 is about crossing the floor and capturing it. World 2 needs one idea of its own, so that
+its boards, its new monster and its boss all teach and test the same thing. That idea is a floor
+you can't rely on: in a collapse, a bridge or a patch of a hall shakes, falls, and comes back later.
+
+Each board has one kind of event, always announced. Only its place and its exact moment vary, so
+you can learn it and still be surprised. Like crushing and dropping, a collapse is a danger you can
+turn against monsters: dashers ignore the shaking and fall, and you can call them there.
+
+Your ground comes back still yours, and counts towards your share while it is gone. You lose the
+shelter for a while and not the work. A fall costs a hit even on your ground: being safe protects
+you from monsters, not from the floor.
+
+Only one patch falls at a time, so one of the two bridges always stands and you are never cut off.
+The bridges are three cells wide, because a Square on a narrower one always leans over the rim and
+could never be safe there.
+
+World 2 follows the Stomper in the same run, and its first board brings the collapse alone.
+
+## Considered Options
+
+- Ground under attack, by a corruption that spreads or a monster that erases. It can undo a lot of
+  work and make boards longer. Kept as an idea for World 3.
+- Monsters that shoot, so that you look for cover. That needs solid walls first.
+- Captures that set off their neighbours. They make you stronger and bring no danger.
+- A random event from a pool. More variety, but harder to learn and to balance.
+- Only bridges that fall. Easier to read, but after crossing once you could ignore them.
+- Losing the ground that falls, or ground that never falls. The first is the attack kept for
+  World 3, the second makes collapses harmless late in a board.
+- Dashers that walk onto the patch by themselves will die for free, which ADR 0005 avoids for pits.
+  Accepted for now. If playing shows too many, only those that had noticed you will pay.
+
+Decided by Andrea on 2026-12-27.
