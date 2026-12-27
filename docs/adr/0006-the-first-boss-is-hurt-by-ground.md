@@ -55,14 +55,30 @@ easy. Their pressure follows the damage done to the boss, and not the share as o
 other boards. A stomp takes ground, so with the share the monsters would thin out right
 after a mistake. Hunters fly, so a stomp spares them.
 
-Changed by Andrea on 2026-12-27, still being tuned: a stomp on cells you hadn't filled
-leaves them cracked for ten seconds, and the armor needs more of the floor after each
-stomp that hurts, from 30 to 50%. A player with every rank and shields won without
+Changed by Andrea on 2026-12-27: a stomp on cells you hadn't filled leaves them cracked
+for ten seconds. A player with every rank and shields won without
 effort, because missing a shadow cost nothing: a Square wins sixteen cells back in about
 four seconds. A shorter shadow would have been too hard, and more monsters or stomps
 through shields only threaten hits, of which that player has plenty. Cracks take away
 the quick repair, and barely matter to a Dot, who couldn't refill the cells in that time
-anyway. The rising armor makes the lost ground count.
+anyway.
 
 Changed by Andrea on 2026-12-27, after playing it: only the cells that weren't yours
 crack. The stomp still takes the others, but you can win those back at once.
+
+Changed by Andrea on 2026-12-27, after a day of recorded runs: the boss kills. A stomp
+that misses sends a shockwave along its rows and columns, and the wave, the stomp and
+its touch each cost a life, whatever your form and shields. Three stomps destroy it
+instead of five. Until then it cost only time: "the boss isn't dangerous... it's just a
+nuisance". More than twenty missed stomps in a fight took ground, and shields paid for
+the few hits. Red paths show under the shadow where the wave will go, so its long warning
+stays, and what a miss costs is what changed.
+
+Your ground doesn't stop the wave, and being safe doesn't help against it. That breaks the
+rule above that being safe means no monster can hurt you, on purpose: with ground as a
+shelter, the wave hit nobody. On your ground under a missed stomp you are still only
+pushed out, but then the wave gets you.
+
+Also played, and dropped: an armor that rose from 30 to 50% with each stomp that hurt. It
+made the fight longer, nearly two minutes of it stuck under one step, and no more
+dangerous.

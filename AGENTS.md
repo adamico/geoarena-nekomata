@@ -15,14 +15,17 @@ changing a rule. This repository is the game's only home: older versions for oth
 engines are not maintained.
 
 - **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
-  them in order and carries the player over, who starts each one as a Dot. Board 1 is frozen: don't change its numbers.
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`, `ghost`, `forms`)
+  them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
+  Board 1 is frozen: don't change its numbers.
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`,
+  `shockwave`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
   and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
-  and `src/title.lua` and `src/victory.lua` draw the first and the last one.
+  `src/title.lua` and `src/victory.lua` draw the first and the last one, and `src/keep.lua`
+  the card between two Boards.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
   you are asked to, and never write one again from scratch. Keep C# out of the Boards' songs (ADR 0011).

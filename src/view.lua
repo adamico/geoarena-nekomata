@@ -8,6 +8,7 @@ local Forms = require("src.forms")
 local Outlines = require("src.outlines")
 local Plates = require("src.plates")
 local PowerBar = require("src.power_bar")
+local Shockwave = require("src.shockwave")
 local Tuning = require("src.tuning")
 
 local View = {}
@@ -426,6 +427,44 @@ local function draw_stomp_zone(round)
   gfx.rect(px(boss.x - 1), py(boss.y - 1), side, side, DANGER)
 end
 
+local function fill_cell(x, y, color, alpha)
+  gfx.rect_fill(px(x - 1), py(y - 1), CELL, CELL, color, alpha)
+end
+
+local PATH_GAP, PATH_SPEED = 6, 8 -- cells between two lights that run along a path, and cells per second
+
+-- Where the Shockwave will go, under its shadow: gone once you have filled all of it.
+local function draw_wave_paths(round)
+  local boss = round.boss
+  if not boss or boss.mood ~= "aloft" or round.board:owns_all(boss:cells()) then return end
+  local alpha = boss.wait < 0.8 and util.flash(boss.wait, 12) and 0.32 or 0.14
+  local light = math.floor(round.stats.time * PATH_SPEED) % PATH_GAP
+  for _, lane in ipairs(Shockwave.lanes_from(boss)) do
+    for step = 1, lane.length do
+      local lit = step % PATH_GAP == light
+      fill_cell(lane.x + lane.dx * step, lane.y + lane.dy * step, DANGER, lit and alpha + 0.14 or alpha)
+    end
+  end
+end
+
+local FRONT_WIDTH = 3 -- pixels
+
+-- The Shockwave: a white front, then cells that glow less and less.
+local function draw_wave(wave)
+  if not wave then return end
+  for _, lane in ipairs(wave.lanes) do
+    for step = math.max(1, wave.front - Shockwave.TAIL), math.min(wave.front, lane.length) do
+      local x, y = lane.x + lane.dx * step, lane.y + lane.dy * step
+      fill_cell(x, y, DANGER, 1 - (wave.front - step) / (Shockwave.TAIL + 1))
+      if step == wave.front then
+        local left = px(x - 1) + (lane.dx > 0 and CELL - FRONT_WIDTH or 0)
+        local top = py(y - 1) + (lane.dy > 0 and CELL - FRONT_WIDTH or 0)
+        gfx.rect_fill(left, top, lane.dx ~= 0 and FRONT_WIDTH or CELL, lane.dy ~= 0 and FRONT_WIDTH or CELL, TEXT)
+      end
+    end
+  end
+end
+
 local function draw_plate(x, y, size, color, edge)
   local half = size // 2
   gfx.rect_fill(x - half, y - half, size, size, color)
@@ -578,7 +617,7 @@ local function draw_boss_state(round)
       gfx.rect(left, 2, 14, 6, gfx.COLOR_DARK_GRAY)
     end
   end
-  local share, armor = round.board:share(), round:boss_armor()
+  local share, armor = round.board:share(), round.board.armor
   gfx.rect(16, 10, 82, 7, DIM)
   gfx.rect_fill(17, 11, util.round(80 * math.min(1, share / (2 * armor))), 5, BODY)
   gfx.rect_fill(57, 9, 1, 9, TEXT)
@@ -600,9 +639,9 @@ local function draw_hurry(hurry)
   text_centred("HURRY UP", 160, y - 5, DANGER, 2)
 end
 
-local NAME_TIME, NAME_FADE = 2, 0.4 -- seconds, over before the Boss's first shadow
+local NAME_TIME, NAME_FADE = 2.8, 0.4 -- seconds, over before the Boss's first shadow
 
--- The Boss's name, as its board begins.
+-- The Boss's name and a warning, as its board begins.
 local function draw_boss_name(round)
   local left = NAME_TIME - round.stats.time
   if not round.boss or left <= 0 then return end
@@ -612,6 +651,8 @@ local function draw_boss_name(round)
   gfx.rect_fill(BOARD_X, y, BOARD_W, 1, BOSS, alpha)
   gfx.rect_fill(BOARD_X, y + 43, BOARD_W, 1, BOSS, alpha)
   text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
+  gfx.rect_fill(BOARD_X, y + 44, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
+  text_centred("ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
 end
 
 local TYPING_SPEED = 30 -- letters per second
@@ -681,6 +722,8 @@ function View.draw(round, juice, score)
   for _, monster in ipairs(round.monsters) do
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
+  draw_wave_paths(round)
+  draw_wave(round.wave)
   draw_player(round)
   draw_door(round)
   draw_shots(round.shots)

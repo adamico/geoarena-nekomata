@@ -72,7 +72,7 @@ _Avoid_: Centre, origin
 A quarter rotation of your body around its **Pivot**.
 
 **Safe**:
-Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you.
+Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave**.
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
@@ -88,11 +88,11 @@ Unable to be hurt for a moment after a **Hit**, wherever you stand.
 _Avoid_: Safe
 
 **Hit**:
-A **Monster** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s always costs a **Life**.
+A **Monster** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s and the **Boss**'s always cost a **Life**.
 _Avoid_: Hit for what your shots do to a **Monster**
 
 **Life**:
-One of the chances you have to go on, lost by a **Hit** as a **Dot** or by the **Ghost**'s touch. Your lives last the whole **Run**.
+One of the chances you have to go on, lost by a **Hit** as a **Dot**, or by any **Hit** from the **Ghost** or a **Boss**. Your lives last the whole **Run**.
 
 ### Capturing
 
@@ -114,7 +114,7 @@ What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by
 _Avoid_: Powerup, capsule, star, point
 
 **Power Bar**:
-The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**, and buying clears the bar.
+The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**. Buying clears the bar, and so does leaving the **Board**.
 _Avoid_: Power meter, menu, wallet
 
 **Slot**:
@@ -125,7 +125,7 @@ One of the three lasting abilities you buy on the **Power Bar**: capture, speed 
 _Avoid_: Powerup, bonus
 
 **Rank**:
-How far a **Power** has been built up. One purchase is one **Rank**, up to three.
+How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to **Rank** one.
 _Avoid_: Level
 
 **Rare Power**:
@@ -181,15 +181,19 @@ The **Boss** of the first **World**: sixteen plates, four by four, that roam in 
 _Avoid_: Tiler
 
 **Stomp**:
-The **Stomper** landing on sixteen **Cells**, where its shadow showed it would. It takes them from your **Ground**. If all of them were yours, it hurts the **Stomper**, or takes nothing while its **Armor** is closed. Those that weren't yours are left **Cracked**.
+The **Stomper** landing on sixteen **Cells**, where its shadow showed it would. It takes them from your **Ground**. If all of them were yours, it hurts the **Stomper**, or takes nothing while its **Armor** is closed. Those that weren't yours are left **Cracked**, and a **Shockwave** runs out from it.
 _Avoid_: Landing, slam, and Stomp for its small hops
+
+**Shockwave**:
+What a **Stomp** sends out if any of its **Cells** wasn't yours: a front as wide as the **Stomper** that runs from each of its four sides to the edge of the **Board**. It hurts you on your **Ground** too, and takes none of it. Red paths show where it will go.
+_Avoid_: Blast, ripple, laser
 
 **Cracked**:
 A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it before it was your **Ground**. It mends by itself.
 _Avoid_: Broken, burnt, blocked
 
 **Armor**:
-What keeps a **Boss** from being hurt while your **Share** is too small. The more it has been hurt, the larger that **Share** has to be. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
+What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
 _Avoid_: Shield (that is yours), guard, Goal
 
 **Stun**:

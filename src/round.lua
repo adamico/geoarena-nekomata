@@ -8,6 +8,7 @@ local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
 local Player = require("src.player")
+local Shockwave = require("src.shockwave")
 local Spree = require("src.spree")
 local Stomper = require("src.stomper")
 local Tuning = require("src.tuning")
@@ -56,6 +57,7 @@ function Round.new(definition, player)
     boss = board.boss and BOSSES[board.boss].new(),
     was_armored = true, -- was the Boss's armor closed a moment ago?
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
+    wave = nil, -- the Shockwave of its last Stomp, while it runs
     crater = {}, -- the cells of its last Stomp, where the Door is
     was_door_found = false, -- a moment ago
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
@@ -370,25 +372,27 @@ function Round:end_spree()
   self:emit("spree_over", self.player:centre())
 end
 
--- A `deadly` Hit costs a Life, whatever you have to lose before it.
-function Round:hurt_player(deadly)
+-- A Hit by a `killer` costs a Life, whatever you have to lose before it: "ghost", or
+-- "stomp", "touch" and "shockwave" for the Boss.
+function Round:hurt_player(killer)
   local player = self.player
   local x, y = player:centre()
   self:end_spree()
   self.stats.hits = self.stats.hits + 1
   self.board:spoil(player:cells())
   self.leaving, self.has_let_go = 0, false
-  local cost = player:take_hit(self.board, START_X, START_Y, deadly)
+  local cost = player:take_hit(self.board, START_X, START_Y, killer ~= nil)
   if cost == "shield" then
     self:emit("lost_shield", x, y)
   elseif cost == "piece" then
     self:emit("lost_piece", x, y)
   else
-    self:emit("lost_life", x, y)
+    self:emit("lost_life", x, y, killer)
     -- A Boss may have taken the cell you start again on.
     if self.board:claim(START_X, START_Y) then self:collect_shard(START_X - 0.5, START_Y - 0.5) end
     if self.overtime then self.overtime = 0 end
     self.ghost = nil
+    if self.wave then self.wave.spent = true end -- it could still reach the cell you start again on
     if player.lives <= 0 then self.outcome = "lost" end
   end
 end
@@ -498,28 +502,24 @@ function Round:is_under_boss()
   return false
 end
 
--- Push you out from under the Boss, which hurts unless you are `safe`.
-function Round:leave_boss(safe)
+-- Push you out from under the Boss, whose `killer` costs a Life unless you are `safe`.
+function Round:leave_boss(safe, killer)
   local player = self.player
-  if player.invulnerable <= 0 and not safe then self:hurt_player() end
-  if self:is_under_boss() then -- a lost Piece or Life may have moved you already
+  if player.invulnerable <= 0 and not safe then self:hurt_player(killer) end
+  if self:is_under_boss() then -- a lost Life may have moved you already
     player:push_out(self.board, function(x, y) return self.boss:covers(x, y) end)
   end
 end
 
--- The share it takes to hurt the Boss now. It rises with the damage done.
-function Round:boss_armor()
-  return self.boss:by_damage(self.board.armor)
-end
-
 -- Is your share too small to hurt the Boss?
 function Round:is_boss_armored()
-  return not self.calm and self.board:share() < self:boss_armor()
+  return not self.calm and self.board:share() < self.board.armor
 end
 
 -- The Stomper comes down and destroys the Monsters below. If you had all the cells
 -- there, it is hurt, or with its armor closed it bounces off and you keep them.
--- Otherwise, and when it is hurt, it takes them from you. Those you didn't have crack.
+-- Otherwise, and when it is hurt, it takes them from you. Those you didn't have crack, and
+-- a Shockwave runs out from it.
 function Round:stomp()
   local boss, board = self.boss, self.board
   local cells = boss:cells()
@@ -542,6 +542,7 @@ function Round:stomp()
     return
   end
   board:crack(missing)
+  self.wave = not filled and Shockwave.new(boss) or nil
   for _, monster in ipairs(self.monsters) do
     if not monster.dead and not monster.flies and boss:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
       self:kill(monster)
@@ -556,13 +557,14 @@ function Round:stomp()
       end
     end
   end
-  if self:is_under_boss() then self:leave_boss(safe) end
+  if self:is_under_boss() then self:leave_boss(safe, "stomp") end
 end
 
 -- All other Monsters go with their Boss, and nothing can hurt you any more. The Door is
 -- where it came down.
 function Round:destroy_boss()
   self.calm = true
+  self.wave = nil
   self.crater = self.boss:cells()
   self.board:mend_all()
   self.board:hide_door(function(x, y) return self.boss:covers(x, y) end)
@@ -571,11 +573,23 @@ function Round:destroy_boss()
   self.monsters, self.warnings = {}, {}
 end
 
+-- The front of the Shockwave hurts you wherever you are, also on your ground.
+function Round:update_wave(dt)
+  local wave = self.wave
+  if not wave then return end
+  wave:update(dt)
+  if not wave.spent and self.player.invulnerable <= 0 and wave:hits(self.player) then
+    self:hurt_player("shockwave")
+  end
+  if wave:is_over() then self.wave = nil end
+end
+
 function Round:update_boss(dt)
   local boss = self.boss
   if not boss then return end
   boss:update(dt, self)
-  if boss:is_on_floor() and self:is_under_boss() then self:leave_boss(self.player:is_safe(self.board)) end
+  if boss:is_on_floor() and self:is_under_boss() then self:leave_boss(self.player:is_safe(self.board), "touch") end
+  self:update_wave(dt)
   local armored = self:is_boss_armored()
   if armored ~= self.was_armored then self:emit(armored and "armor_closed" or "armor_opened", boss:centre()) end
   self.was_armored = armored
@@ -686,7 +700,7 @@ function Round:update_overtime(dt)
   end
   local player, ghost = self.player, self.ghost
   ghost:update(dt, player.x - 0.5, player.y - 0.5)
-  if player.invulnerable <= 0 and self:touches_body(ghost.x, ghost.y) then self:hurt_player(true) end
+  if player.invulnerable <= 0 and self:touches_body(ghost.x, ghost.y) then self:hurt_player("ghost") end
 end
 
 function Round:update(dt, intent)
