@@ -519,12 +519,16 @@ end
 
 -- The Stomper comes down and destroys the Monsters below. If you had all the cells
 -- there, it is hurt, or with its armor closed it bounces off and you keep them.
--- Otherwise, and when it is hurt, it takes them from you. If you missed one, they crack.
+-- Otherwise, and when it is hurt, it takes them from you. Those you didn't have crack.
 function Round:stomp()
   local boss, board = self.boss, self.board
   local cells = boss:cells()
   local safe, filled, armored = self.player:is_safe(board), board:owns_all(cells), self:is_boss_armored()
   local hurts, blocked = filled and not armored, filled and armored
+  local missing = {}
+  for _, cell in ipairs(cells) do
+    if not board:owns(cell.x, cell.y) then table.insert(missing, cell) end
+  end
   local x, y = boss:centre()
   if hurts then
     boss.toughness = boss.toughness - 1
@@ -537,7 +541,7 @@ function Round:stomp()
     self:destroy_boss()
     return
   end
-  if not filled then board:crack(cells) end
+  board:crack(missing)
   for _, monster in ipairs(self.monsters) do
     if not monster.dead and not monster.flies and boss:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
       self:kill(monster)

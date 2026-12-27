@@ -63,3 +63,6 @@ four seconds. A shorter shadow would have been too hard, and more monsters or st
 through shields only threaten hits, of which that player has plenty. Cracks take away
 the quick repair, and barely matter to a Dot, who couldn't refill the cells in that time
 anyway. The rising armor makes the lost ground count.
+
+Changed by Andrea on 2026-12-27, after playing it: only the cells that weren't yours
+crack. The stomp still takes the others, but you can win those back at once.

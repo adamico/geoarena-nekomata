@@ -1756,7 +1756,7 @@ tests["the Stomper's armor needs more of the floor after each Stomp that hurts i
   end
 end
 
-tests["the Cells of a missed Stomp crack, and can't be captured for ten seconds"] = function()
+tests["a missed Stomp cracks the Cells you hadn't filled for ten seconds, and only those"] = function()
   local round, boss = boss_round(12, 5)
   boss.roam_left = math.huge
   local first = boss:cells()[1]
@@ -1764,8 +1764,11 @@ tests["the Cells of a missed Stomp crack, and can't be captured for ten seconds"
   round.board:erase({ first })
   round:stomp()
   boss.x, boss.from_x = 1, 1
+  equal(owned_at(round, cells_of_area(12, 5)), 0, "Cells left under it")
   stand(round, 13, 6)
-  equal(saw(round, 9.8, { capture = true }, "charging"), false, "a Capture on cracks")
+  equal(saw(round, 2, { capture = true }, "captured"), true, "a Capture of a Cell it took")
+  stand(round, first.x, first.y)
+  equal(saw(round, 7.8, { capture = true }, "charging"), false, "a Capture on cracks")
   equal(saw(round, 2.5, { capture = true }, "captured"), true, "a Capture once they mended")
 end
 
