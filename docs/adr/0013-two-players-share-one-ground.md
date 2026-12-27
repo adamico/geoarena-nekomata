@@ -15,6 +15,9 @@ one body would hide the other's form, shields and outline, and a cell captured t
 no clear way to show its progress. The cost is that a partner can stand in your way. It
 also gives a new move: on your ground, you can crush a monster against your partner.
 
+A capture silences only your own laser (ADR 0012), so your partner can cover you while you
+hold still.
+
 The ghost is the exception to keeping a target. It goes for whoever is nearest at each
 pause, or the other player could capture in peace for ever.
 

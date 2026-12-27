@@ -100,9 +100,17 @@ local function count_yours(round, x, y)
   return count
 end
 
+local function has_cracks(round, x, y)
+  for _, cell in ipairs(cells_from(x, y)) do
+    if round.board:is_cracked(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
 -- Where to Stomp. It knows what hurts it, so it only picks cells that are all
--- yours when there is nowhere else. It goes for the last Noise it heard, where it
--- takes most from you, else for any part of your ground, else for you.
+-- yours, or some you can't capture for their cracks, when there is nowhere else. It
+-- goes for the last Noise it heard, where it takes most from you, else for any part of
+-- your ground, else for you.
 local function choose_target(stomper, round)
   local px, py = round:nearest_player(stomper:centre()):centre()
   local from = stomper.heard or { x = px, y = py }
@@ -112,7 +120,7 @@ local function choose_target(stomper, round)
       local yours = count_yours(round, x, y)
       local target = { x = x, y = y }
       table.insert(anywhere, target)
-      if yours < SIDE * SIDE then
+      if yours < SIDE * SIDE and not has_cracks(round, x, y) then
         if yours > 0 then table.insert(on_ground, target) end
         local dx, dy = math.abs(x - 1 + HALF - from.x), math.abs(y - 1 + HALF - from.y)
         local score = yours - 0.1 * (dx + dy) -- the nearest of those with as much ground

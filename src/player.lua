@@ -30,10 +30,26 @@ function Player:place(x, y)
   self:stand_at(x, y)
 end
 
--- Start on a board, as a Dot in your corner. Your Ranks and the lit slot come along from
--- the one before; your Form and your shields don't.
+-- Is there a Rank to lose between two boards, and so a Power to choose?
+function Player:has_choice()
+  for _, rank in pairs(self.ranks) do
+    if rank > Tuning.kept_rank then return true end
+  end
+  return false
+end
+
+-- Keep every Rank of that Power, one of `ranks`, and little of the others.
+function Player:keep(power)
+  for other, rank in pairs(self.ranks) do
+    if other ~= power then self.ranks[other] = math.min(rank, Tuning.kept_rank) end
+  end
+end
+
+-- Start on a board, as a Dot in your corner. Your Ranks come along from the one before;
+-- your Form, your shields and the shards you haven't spent don't.
 function Player:enter()
   self.is_out = false -- have you left through the Door, before your Partner?
+  self.bar:clear()
   self:calm_down()
   self:place(self.start_x, self.start_y)
 end

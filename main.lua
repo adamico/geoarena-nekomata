@@ -5,6 +5,7 @@ local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Join = require("src.join")
+local Keep = require("src.keep")
 local Music = require("src.music")
 local Run = require("src.run")
 local Title = require("src.title")
@@ -147,8 +148,9 @@ end
 -- With the same players.
 local function play_again(game) return start_run(game, player_count(game)) end
 
-local function continue_run(game)
-  game.run:advance()
+-- `kept` is the Power whose Ranks you chose to keep, if there was a choice.
+local function continue_run(game, kept)
+  game.run:advance(kept)
   Music.play(game.music, { Music.ROUND })
   return "playing"
 end
@@ -186,6 +188,12 @@ local function test_jingles(is_best)
 end
 local function lost_jingles(is_best)
   return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
+end
+
+-- Only someone who plays alone goes on to another Board.
+local function leave_board(game)
+  if game.run.round.players[1]:has_choice() then return "keeping" end
+  return continue_run(game)
 end
 
 -- An intent for each player. Someone alone can use any device.
@@ -253,7 +261,19 @@ local scenes = util.state_machine({
       if #game.missing > 0 then Join.draw_missing(game.missing) end
     end,
   },
-  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
+  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, leave_board),
+  keeping = {
+    enter = function(game) game.keep = Keep.new(game.run.round.players[1].ranks) end,
+    update = function(game, dt)
+      if Controls.pressed(input.LEFT) then game.keep:move(-1) end
+      if Controls.pressed(input.RIGHT) then game.keep:move(1) end
+      if game.keep:update(dt) and Controls.pressed(input.BTN1) then return continue_run(game, game.keep:power()) end
+    end,
+    draw = function(game)
+      View.draw(game.run.round, game.juice, game.run:score())
+      game.keep:draw(key(input.BTN1))
+    end,
+  },
   run_cleared = result_scene(draw_victory, victory_jingles, play_again),
   -- For two:
   test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again),

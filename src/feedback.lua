@@ -89,7 +89,10 @@ end
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   armor = "CAPTURE %d%% TO OPEN THE STOMPER'S ARMOR!",
+  cracks = "CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!",
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
+  paths = "STAY OUT OF THE RED PATHS OR LOSE A LIFE!",
+  spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
 local HINT_TIME = 6
 
@@ -109,6 +112,10 @@ local WARMTH = {
 local SEARCH_FLASH, WARMTH_TIME = 0.8, 1.5
 
 local HURRY_TIME = 3
+
+-- What the Boss took a Life with.
+local KILLERS = { stomp = "STOMPED!", touch = "TOUCHED IT!", shockwave = "SHOCKWAVE!" }
+local KILLER_TIME = 2
 
 local reactions = {
   goal_reached = function(juice)
@@ -210,7 +217,9 @@ local reactions = {
     synth.sfx(blip(294, 260, -15, 0.5))
     effect.screen_shake(0.2, 3)
   end,
-  lost_life = function()
+  lost_life = function(juice, event)
+    local killer = KILLERS[event.detail]
+    if killer then float(juice, event, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME) end
     synth.sfx(blip(220, 600, -24, 0.6))
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
@@ -219,6 +228,7 @@ local reactions = {
   leapt = function() synth.sfx(blip(165, 420, 24, 0.4)) end,
   loomed = function() synth.sfx(blip(392, 500, -8, 0.25)) end,
   stomped = function(juice, event, round)
+    if juice.hinted.armor and event.detail.cracks then hint(juice, "cracks") end
     if round:is_boss_armored() then hint(juice, "armor", util.round(round.board.armor * 100)) end
     local hurts = event.detail.hurts
     for _, cell in ipairs(event.detail.lost) do
@@ -303,6 +313,13 @@ local function update_glint(juice, board, dt)
   juice.last_glint = board:index(cell.x, cell.y)
 end
 
+-- Lines of the tutorial that come with how things stand, and not with an event.
+local function hint_at_state(juice, round)
+  if round.boss and round.boss.mood == "aloft" then hint(juice, "paths") end
+  local goes_on = #round.players == 1 and not round.boss -- to another Board
+  if goes_on and round.board:is_door_found() and round.players[1].bar:slot() then hint(juice, "spend") end
+end
+
 function Feedback.update(juice, round, dt)
   fade(juice.flashes, dt)
   fade(juice.floats, dt)
@@ -318,6 +335,7 @@ function Feedback.update(juice, round, dt)
   juice.outlines = Outlines.update(juice.outlines, round.monsters, dt)
   juice.landed = 0
   for _, event in ipairs(round.events) do reactions[event.name](juice, event, round) end
+  hint_at_state(juice, round)
 end
 
 return Feedback

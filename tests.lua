@@ -13,6 +13,7 @@ local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
+local Keep = require("src.keep")
 local Music = require("src.music")
 local Outlines = require("src.outlines")
 local Round = require("src.round")
@@ -79,6 +80,13 @@ local function add_dasher(round, x, y)
   local dasher = Dasher.new(x - 0.5, y - 0.5)
   table.insert(round.monsters, dasher)
   return dasher
+end
+
+-- How many "Dashers,Hunters" there are.
+local function count_monsters(round)
+  local count = { dasher = 0, hunter = 0 }
+  for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
+  return count.dasher .. "," .. count.hunter
 end
 
 local tests = {}
@@ -854,6 +862,28 @@ tests["you start unarmed"] = function()
   equal(#round.shots, 0, "shots")
 end
 
+tests["no shot leaves during a Capture, and pressing fire doesn't slow it"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    local round = quiet_round()
+    stand(round, 5, 5, size)
+    round.players[1].ranks.laser = Tuning.max_rank
+    local time = Tuning.capture_seconds(size, 0)
+    equal(saw(round, time - 0.1, { capture = true, aim_x = 1 }, "fired"), false, "a shot from a " .. Forms.name(size))
+    equal(round.board:owns(5, 5), false, "Ground before the end")
+    equal(saw(round, 0.2, { capture = true, aim_x = 1 }, "captured"), true, "Capture of a " .. Forms.name(size))
+  end
+end
+
+tests["you can shoot once you let go of a Capture, or when there is nothing to capture"] = function()
+  local round = quiet_round()
+  stand(round, 5, 5)
+  round.players[1].ranks.laser = 1
+  run(round, 0.5, { capture = true, aim_x = 1 })
+  equal(saw(round, DT, { aim_x = 1 }, "fired"), true, "a shot after letting go")
+  own(round, { { x = 5, y = 5 } })
+  equal(saw(round, 1, { capture = true, aim_x = 1 }, "fired"), true, "a shot on your Ground")
+end
+
 tests["shots kill a Hunter"] = function()
   local round = quiet_round()
   round.players[1].ranks.laser = 1
@@ -997,10 +1027,7 @@ tests["more Monsters come as your share grows, Dashers first"] = function()
     local round = Round.new()
     for i = 0, case[1] - 1 do round.board:claim(i % 18 + 1, i // 18 + 1) end
     run(round, 30)
-    local count = { dasher = 0, hunter = 0 }
-    for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
-    equal(count.dasher, case[2], "Dashers at " .. case[1] .. " cells")
-    equal(count.hunter, case[3], "Hunters at " .. case[1] .. " cells")
+    equal(count_monsters(round), case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
   end
 end
 
@@ -1256,7 +1283,7 @@ tests["losing the last Life ends the Run on any Board"] = function()
   equal(game:outcome(), "lost", "outcome on board 2")
 end
 
-tests["your Ranks, Lives and lit Slot come to the next Board, and nothing else does"] = function()
+tests["one Power's Ranks and your Lives come to the next Board, and little else does"] = function()
   local game = Run.new()
   local player = game.round.players[1]
   clear(game)
@@ -1270,15 +1297,15 @@ tests["your Ranks, Lives and lit Slot come to the next Board, and nothing else d
   player.queued = { x = 0, y = 1 }
   add_hunter(game.round, 15, 9)
   table.insert(game.round.drops, { x = 3, y = 3 })
-  game:advance()
+  game:advance("laser")
 
   local round = game.round
   player = round.players[1]
   equal(player.size .. "," .. player.rotation, "1,0", "size and rotation")
   equal(player.shields, 0, "shields")
   equal(round.lives, 2, "lives")
-  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "123", "ranks")
-  equal(player.bar:slot(), "speed", "lit slot")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "113", "ranks")
+  equal(player.bar:slot(), nil, "lit slot")
   equal(#round.monsters + #round.shots + #round.drops + #round.warnings, 0, "things on the floor")
   equal(next(round.board.progress), nil, "capture progress")
   equal(player.exposed + player.invulnerable + player.reload, 0, "times left to run")
@@ -1287,6 +1314,28 @@ tests["your Ranks, Lives and lit Slot come to the next Board, and nothing else d
   round.spawn_wait = math.huge
   run(round, 1)
   equal(player.x .. "," .. player.y, x .. "," .. y, "cell a second later")
+end
+
+tests["there is a Power to choose only if one is above Rank 1, and a Power you never bought stays at none"] = function()
+  local player = quiet_round().players[1]
+  player.ranks = { speed = 1, capture = 0, laser = 1 }
+  equal(player:has_choice(), false, "a choice at Rank 1")
+  player.ranks.speed = 2
+  equal(player:has_choice(), true, "a choice at Rank 2")
+  player:keep("capture")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "101", "ranks")
+end
+
+tests["the card starts on your best Power, goes round, and waits a moment"] = function()
+  local card = Keep.new({ speed = 1, capture = 2, laser = 3 })
+  equal(card:power(), "laser", "at first")
+  card:move(1)
+  equal(card:power(), "speed", "after the last one")
+  card:move(-1)
+  card:move(-1)
+  equal(card:power(), "capture", "two back")
+  equal(card:update(0.2), false, "ready at once")
+  equal(card:update(0.2), true, "ready after a moment")
 end
 
 tests["a new Run starts with nothing bought"] = function()
@@ -1330,9 +1379,7 @@ tests["board 2 starts harder than board 1 and peaks higher"] = function()
     local round = Round.new(Boards[2])
     own_first(round, case[1])
     run(round, 40)
-    local count = { dasher = 0, hunter = 0 }
-    for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
-    equal(count.dasher .. "," .. count.hunter, case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
+    equal(count_monsters(round), case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
   end
 end
 
@@ -1677,6 +1724,8 @@ local function boss_round(x, y)
   round.board.armor = 0 -- open
   local boss = round.boss
   while boss.mood ~= "roaming" do round:update(DT, intent()) end
+  round.board:mend_all() -- after its first Stomp...
+  round.wave = nil -- ...and its Shockwave
   boss.x, boss.y, boss.from_x, boss.from_y = x or 8, y or 4, x or 8, y or 4
   boss.wait = math.huge
   return round, boss
@@ -1729,6 +1778,64 @@ tests["board 3 opens with a shadow in the middle, then the Stomper"] = function(
   equal(round.boss.mood, "landing", "mood once down")
 end
 
+-- A Stomper that so many Stomps have hurt, and that never leaps again.
+local function hurt_boss_round(stomps)
+  local round, boss = boss_round()
+  boss.toughness = boss.toughness - stomps
+  boss.roam_left = math.huge
+  round.spawn_wait = 0
+  return round, boss
+end
+
+tests["the first two Stomps that hurt the Stomper bring more Monsters"] = function()
+  for i, expected in ipairs({ "3,1", "4,2", "5,4" }) do
+    local stomps = i - 1
+    local round = hurt_boss_round(stomps)
+    run(round, 30)
+    equal(count_monsters(round), expected, "Dashers and Hunters after " .. stomps .. " of them")
+  end
+end
+
+tests["losing Ground to the Stomper doesn't thin out the Monsters"] = function()
+  local round, boss = hurt_boss_round(1)
+  own_first(round, 110) -- 61% of the floor, then 54%
+  run(round, 30)
+  equal(count_monsters(round), "4,2", "Dashers and Hunters with 110 Cells")
+  round.board:erase(boss:cells())
+  round.monsters = {}
+  run(round, 30)
+  equal(count_monsters(round), "4,2", "Dashers and Hunters with fewer")
+end
+
+tests["the first Monster is announced just before the Stomper's first shadow"] = function()
+  local round = Round.new(Boards[3])
+  run(round, 2.4)
+  equal(#round.warnings, 0, "arrivals announced at first")
+  run(round, 0.2)
+  equal(#round.warnings, 1, "arrivals announced half a second before it")
+  equal(round.boss.mood, "arriving", "mood")
+end
+
+tests["against the Boss Shards come only from new Cells, and none lie near the start"] = function()
+  local round = Round.new(Boards[3])
+  equal(next(round.board.shards), nil, "a Shard at the start")
+  round = boss_round(12, 5)
+  local function capture_six()
+    for x = 1, 2 do
+      for y = 5, 7 do
+        stand(round, x, y)
+        equal(saw(round, 2, { capture = true }, "captured"), true, "captured")
+      end
+    end
+  end
+  round.boss.roam_left = math.huge
+  capture_six()
+  equal(#hidden_cells(round.board), 1, "Shards after six Cells")
+  round.board:erase({ { x = 1, y = 5 }, { x = 1, y = 6 }, { x = 1, y = 7 }, { x = 2, y = 5 }, { x = 2, y = 6 }, { x = 2, y = 7 } })
+  capture_six()
+  equal(#hidden_cells(round.board), 1, "Shards after taking them back")
+end
+
 tests["a Stomp takes the Cells below, and hurts the Stomper only if all were yours"] = function()
   local round, boss = boss_round()
   local cells = boss:cells()
@@ -1736,12 +1843,12 @@ tests["a Stomp takes the Cells below, and hurts the Stomper only if all were you
   own(round, { { x = 12, y = 5 } })
   round.board:erase({ cells[1] })
   round:stomp()
-  equal(boss.toughness, 5, "toughness with one Cell missing")
+  equal(boss.toughness, 3, "toughness with one Cell missing")
   equal(owned_at(round, cells), 0, "Cells left under it")
   equal(round.board:owns(12, 5), true, "a Cell beside it")
   own(round, cells)
   round:stomp()
-  equal(boss.toughness, 4, "toughness with all of them")
+  equal(boss.toughness, 2, "toughness with all of them")
   equal(owned_at(round, cells), 0, "Cells left under it when it is hurt")
 end
 
@@ -1751,16 +1858,16 @@ tests["below 30% of the floor nothing hurts the Stomper, but sixteen Cells of yo
   own(round, boss:cells())
   own_first(round, 53)
   round:stomp()
-  equal(boss.toughness, 5, "toughness at 53 Cells")
+  equal(boss.toughness, 3, "toughness at 53 Cells")
   equal(owned_at(round, boss:cells()), 16, "Cells left under it")
   round.board:erase({ boss:cells()[1] })
   round:stomp()
-  equal(boss.toughness, 5, "toughness with one missing")
+  equal(boss.toughness, 3, "toughness with one missing")
   equal(owned_at(round, boss:cells()), 0, "Cells left with one missing")
   own(round, boss:cells())
   own_first(round, 54)
   round:stomp()
-  equal(boss.toughness, 4, "toughness at 54 Cells")
+  equal(boss.toughness, 2, "toughness at 54 Cells")
   equal(round:is_boss_armored(), true, "armored again, for want of the Cells it took")
 end
 
@@ -1780,7 +1887,7 @@ tests["each line of the Boss's tutorial shows once"] = function()
   round.board.armor, round.was_armored = Boards[3].armor, true
   local juice, shown, last = Feedback.new(), {}, nil
   for i = 1, 90 * 60 do
-    boss.toughness = 5
+    boss.toughness = 3
     round.players[1].invulnerable = 1
     if i % 1200 == 600 then own_first(round, 100) end
     if i % 1200 == 0 then round.board:erase(all_cells()) end
@@ -1789,8 +1896,69 @@ tests["each line of the Boss's tutorial shows once"] = function()
     if juice.hint and juice.hint ~= last then table.insert(shown, juice.hint.text) end
     last = juice.hint or last
   end
-  equal(table.concat(shown, " "), "CAPTURE 30% TO OPEN THE STOMPER'S ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS!", "lines shown")
+  equal(table.concat(shown, " "), "STAY OUT OF THE RED PATHS OR LOSE A LIFE! CAPTURE 30% TO OPEN THE STOMPER'S ARMOR! ARMOR OPEN! CAPTURE THE RED CELLS! CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!", "lines shown")
   equal(juice.hint, nil, "line still there")
+end
+
+tests["a missed Stomp cracks the Cells you hadn't filled for ten seconds, and only those"] = function()
+  local round, boss = boss_round(12, 5)
+  boss.roam_left = math.huge
+  local first = boss:cells()[1]
+  own(round, boss:cells())
+  round.board:erase({ first })
+  round:stomp()
+  round.wave = nil
+  boss.x, boss.from_x = 1, 1
+  equal(owned_at(round, cells_of_area(12, 5)), 0, "Cells left under it")
+  stand(round, 13, 6)
+  equal(saw(round, 2, { capture = true }, "captured"), true, "a Capture of a Cell it took")
+  stand(round, first.x, first.y)
+  equal(saw(round, 7.8, { capture = true }, "charging"), false, "a Capture on cracks")
+  equal(saw(round, 2.5, { capture = true }, "captured"), true, "a Capture once they mended")
+end
+
+tests["a Form partly on cracks captures its other Cells"] = function()
+  local round, boss = boss_round(12, 5)
+  boss.roam_left = math.huge
+  round:stomp()
+  round.wave = nil
+  boss.x, boss.from_x = 1, 1
+  stand(round, 11, 6, 2)
+  equal(saw(round, 2, { capture = true }, "captured"), true, "captured")
+  equal(round.board:owns(11, 6), true, "the Cell beside the cracks")
+  equal(round.board:owns(12, 6), false, "the cracked one")
+end
+
+tests["Cells you had all filled don't crack, whether the Stomp hurt or not"] = function()
+  for _, armor in ipairs({ 0, 1 }) do
+    local round, boss = boss_round()
+    round.board.armor = armor
+    own(round, boss:cells())
+    round:stomp()
+    equal(next(round.board.cracks), nil, "cracks with the armor at " .. armor)
+  end
+end
+
+tests["the Stomper leaves cracked Cells alone while there is another choice"] = function()
+  local round, boss = boss_round()
+  own_first(round, 80)
+  round.board:crack(cells_of_area(1, 1))
+  boss.heard = { x = 5, y = 2 }
+  until_mood(round, "aloft")
+  for _, cell in ipairs(boss:cells()) do
+    equal(round.board:is_cracked(cell.x, cell.y), false, "cracked under its shadow")
+  end
+end
+
+tests["the cracks mend when the Stomper is destroyed"] = function()
+  local round, boss = boss_round()
+  round:stomp()
+  boss.toughness = 1
+  own(round, boss:cells())
+  round.board:crack(cells_of_area(1, 1))
+  round:stomp()
+  equal(round.calm, true, "destroyed")
+  equal(next(round.board.cracks), nil, "cracks left")
 end
 
 tests["a Stomp wipes a Capture under way in its Cells"] = function()
@@ -1800,11 +1968,12 @@ tests["a Stomp wipes a Capture under way in its Cells"] = function()
   equal(round.board:capture_progress(9, 5), 0, "progress")
 end
 
-tests["under a Stomp you are hit unless your whole body is on your Ground, and pushed out"] = function()
+tests["under a Stomp you lose a Life unless your whole body is on your Ground, and are pushed out"] = function()
   for _, case in ipairs({ { true, 3 }, { false, 2 } }) do
     local round, boss = boss_round()
     boss.mood = "aloft"
     stand(round, 9, 5)
+    round.players[1].shields = 1
     if case[1] then own(round, { { x = 9, y = 5 } }) end
     round:stomp()
     equal(round.lives, case[2], "lives")
@@ -1815,19 +1984,142 @@ tests["under a Stomp you are hit unless your whole body is on your Ground, and p
   stand(round, 11, 5, 2) -- one Cell of the Line sticks out
   own(round, { { x = 11, y = 5 } })
   round:stomp()
-  equal(round.players[1].size, 1, "size of a Line that was only half on its Ground")
+  equal(round.lives, 2, "lives of a Line that was only half on its Ground")
 end
 
-tests["walking into the Stomper is a Hit and never gets you under it"] = function()
+tests["walking into the Stomper costs a Life and never gets you under it"] = function()
   for size = Forms.DOT, Forms.SQUARE do
     local round = boss_round()
     stand(round, 5, 5, size)
-    equal(saw(round, 1, { move_x = 1 }, size > 1 and "lost_piece" or "lost_life"), true, Forms.name(size) .. " is hit")
+    round.players[1].shields = 1
+    equal(saw(round, 1, { move_x = 1 }, "lost_life"), true, Forms.name(size) .. " loses a Life")
+    stand(round, 5, 5, size)
+    round.players[1].invulnerable = math.huge
     for _ = 1, 60 do
       round:update(DT, intent({ move_x = 1 }))
       equal(round:is_under_boss(round.players[1]), false, Forms.name(size) .. " under it")
     end
   end
+end
+
+-- A missed Stomp from cell (8, 4), and then all of its Shockwave. Returns your Lives.
+local function lives_after_wave(round)
+  round:stomp()
+  round.boss.mood, round.boss.wait = "landing", math.huge
+  run(round, 2.5)
+  equal(round.wave, nil, "Shockwave left")
+  return round.lives
+end
+
+tests["the Shockwave of a missed Stomp costs a Life in the Stomper's rows and columns, also on your Ground"] = function()
+  local cases = {
+    { 1, 5, false, 2 }, { 18, 7, false, 2 }, { 9, 1, false, 2 }, { 11, 10, false, 2 },
+    { 16, 5, true, 2 }, { 16, 3, false, 3 }, { 16, 8, false, 3 }, { 7, 2, false, 3 }, { 12, 9, false, 3 },
+  }
+  for _, case in ipairs(cases) do
+    local x, y, owned, lives = table.unpack(case)
+    local round = boss_round()
+    own(round, { { x = 13, y = 5 } }) -- your Ground doesn't stop it
+    stand(round, x, y)
+    round.players[1].shields = 1
+    if owned then own(round, { { x = x, y = y } }) end
+    equal(lives_after_wave(round), lives, "Lives at " .. x .. "," .. y)
+    equal(owned_at(round, { { x = 13, y = 5 } }), 1, "a Cell of yours that it crossed")
+  end
+end
+
+tests["your Ground under a missed Stomp saves you from it, but not from its Shockwave"] = function()
+  local round, boss = boss_round()
+  boss.mood = "aloft"
+  stand(round, 9, 5)
+  own(round, { { x = 9, y = 5 } })
+  round:stomp()
+  equal(round.lives, 3, "Lives after the Stomp")
+  boss.mood, boss.wait = "landing", math.huge
+  equal(saw(round, 0.5, {}, "lost_life"), true, "a Life lost once pushed out")
+end
+
+tests["a Stomp you filled sends out no Shockwave, whether it hurt or not"] = function()
+  for _, armor in ipairs({ 0, 1 }) do
+    local round, boss = boss_round()
+    round.board.armor = armor
+    stand(round, 16, 5)
+    own(round, boss:cells())
+    round:stomp()
+    equal(round.wave, nil, "Shockwave with the armor at " .. armor)
+  end
+end
+
+tests["the Shockwave can be outrun, and stepping into its front hurts"] = function()
+  local round = boss_round()
+  stand(round, 16, 4)
+  round:stomp()
+  run(round, 0.3, { move_y = -1 })
+  equal(lives_after_wave(round), 3, "Lives after leaving its path")
+  round = boss_round()
+  stand(round, 18, 5)
+  round:stomp()
+  equal(saw(round, 1, { move_x = -1 }, "lost_life"), true, "a Life lost by running at it")
+end
+
+tests["one Stomp never costs two Lives"] = function()
+  local round, boss = boss_round(3, 1) -- the first Cell is in the path of its Shockwave
+  boss.mood = "aloft"
+  stand(round, 4, 2)
+  round:stomp()
+  equal(round.lives, 2, "Lives after the Stomp")
+  round.players[1].invulnerable = 0
+  boss.mood, boss.wait = "landing", math.huge
+  run(round, 2.5)
+  equal(round.lives, 2, "Lives after its Shockwave")
+end
+
+tests["Hunters and Dashers still take a Shield first on the Boss's Board"] = function()
+  local round = boss_round()
+  stand(round, 3, 9)
+  round.players[1].shields = 1
+  add_hunter(round, 2.5, 8.5)
+  round:update(DT, intent())
+  equal(round.players[1].shields .. "," .. round.lives, "0,3", "Shields and Lives")
+end
+
+tests["when the Boss takes a Life, the screen says with what"] = function()
+  local function texts(round, seconds)
+    local juice, said = Feedback.new(), {}
+    for _ = 1, util.round(seconds / DT) do
+      round:update(DT, intent({ move_x = round.walks and 1 or 0 }))
+      Feedback.update(juice, round, DT)
+      for _, float in ipairs(juice.floats) do said[float.text] = true end
+    end
+    return said
+  end
+  for text, spot in pairs({ ["STOMPED! -1 LIFE"] = { 9, 5 }, ["SHOCKWAVE! -1 LIFE"] = { 16, 5 } }) do
+    local round, boss = boss_round()
+    boss.mood, boss.wait = "aloft", 0.01
+    stand(round, spot[1], spot[2])
+    equal(texts(round, 2)[text], true, text)
+  end
+  local round = boss_round()
+  round.walks = true
+  stand(round, 5, 5)
+  equal(texts(round, 1)["TOUCHED IT! -1 LIFE"], true, "by touch")
+end
+
+tests["you are told to spend your Shards once the Door is found, but not after the Boss or for two"] = function()
+  local function is_told(definition, shards, player_count)
+    local round, juice = Round.new(definition, player_count), Feedback.new()
+    round.spawn_wait, round.calm = math.huge, true
+    for _ = 1, shards do round.players[1].bar:advance() end
+    round.board:hide_door(function(x, y) return x == 9 and y == 9 end)
+    round.board:claim(9, 9)
+    round:update(DT, intent(), intent())
+    Feedback.update(juice, round, DT)
+    return juice.hinted.spend or false
+  end
+  equal(is_told(Boards[1], 1), true, "with a Shard")
+  equal(is_told(Boards[1], 0), false, "with none")
+  equal(is_told(Boards[3], 1), false, "on the last Board")
+  equal(is_told(Boards[1], 1, 2), false, "for two, who keep nothing")
 end
 
 tests["being pushed off by the Stomper never Crushes a Dasher"] = function()
@@ -1891,8 +2183,7 @@ tests["the Stomper goes for the Noise it hears, but not onto a finished area"] =
   equal(boss:covers(6, 4), true, "its shadow is on the Noise")
   equal(owned_at(round, boss:cells()), 12, "Cells of yours under it")
   run(round, 3.4)
-  equal(boss.toughness, 5, "toughness")
-  equal(round.lives, 3, "lives")
+  equal(boss.toughness, 3, "toughness")
 end
 
 tests["the Stomper lands on Cells that are all yours only if you fill them in time or own it all"] = function()
@@ -1912,11 +2203,11 @@ tests["the Stomper lands on Cells that are all yours only if you fill them in ti
   equal(boss.x .. "," .. boss.y, "8,4", "cell of its shadow")
   own(round, boss:cells())
   until_mood(round, "landing")
-  equal(boss.toughness, 4, "toughness once you filled the gap")
+  equal(boss.toughness, 2, "toughness once you filled the gap")
   round, boss = boss_round()
   own_first(round, 180)
   until_mood(round, "landing")
-  equal(boss.toughness, 4, "toughness when you own it all")
+  equal(boss.toughness, 2, "toughness when you own it all")
 end
 
 tests["the Stomper's shadow avoids an area you finish while it leaps, or are about to finish"] = function()
@@ -1986,7 +2277,7 @@ tests["a shot Stuns the Stomper once between two Stomps, longer with each Rank"]
     run(round, 0.2, { aim_x = 1 })
     equal(boss.mood, "roaming", "mood after it at Rank " .. rank)
     equal(saw(round, 1, { aim_x = 1 }, "deflected"), true, "a later shot does nothing")
-    equal(boss.toughness, 5, "toughness")
+    equal(boss.toughness, 3, "toughness")
     until_mood(round, "landing")
     equal(boss.was_stunned, false, "can be stunned again after a Stomp")
   end
@@ -2000,6 +2291,16 @@ tests["shots pass under the Stomper while it is in the air"] = function()
   round.players[1].ranks.laser = 1
   run(round, 1, { aim_x = 1 })
   equal(boss.mood, "aloft", "mood")
+end
+
+tests["a Stomp spares the Hunters it lands on, because they fly"] = function()
+  local round, boss = boss_round()
+  boss.mood = "aloft"
+  local hunter, dasher = add_hunter(round, 8.5, 4.5), add_dasher(round, 11, 7)
+  round:stomp()
+  equal(dasher.dead, true, "the Dasher destroyed")
+  equal(#round.monsters, 1, "Monsters left")
+  equal(round.monsters[1], hunter, "the one left")
 end
 
 tests["a Stomp destroys Dashers below, and those on their way there stay out"] = function()
@@ -2037,30 +2338,33 @@ tests["the Stomper keeps its damage when you lose a Life, and your first Cell is
   equal(cell_of(round.players[1]), "1,1", "cell")
   equal(round.board:owns(1, 1), true, "first Cell")
   equal(round.board:owns(15, 9), true, "the rest of your Ground")
-  equal(boss.toughness, 4, "toughness")
+  equal(boss.toughness, 2, "toughness")
 end
 
-tests["the fifth Stomp on your Ground destroys the Boss, and its Door is where it fell"] = function()
+tests["the third Stomp on your Ground destroys the Boss, and its Door is where it fell"] = function()
   local round, boss = boss_round()
   add_dasher(round, 3, 9)
+  add_hunter(round, 14.5, 1.5)
   own_first(round, 180)
   round:update(DT, intent())
   equal(round.outcome, nil, "outcome when you own it all")
-  for _ = 1, 4 do
+  for _ = 1, 2 do
     own(round, boss:cells())
     round:stomp()
   end
-  equal(round.calm, false, "calm after four")
-  equal(round.board.door, nil, "Door after four")
+  equal(round.calm, false, "calm after two")
+  equal(round.board.door, nil, "Door after two")
   own(round, boss:cells())
   boss.mood = "aloft"
   boss.wait = 0
   stand(round, 7, 5, 2) -- half under it, and not Safe
-  round.board:erase({ { x = 7, y = 5 } })
+  round.board:erase({ { x = 7, y = 5 }, { x = 17, y = 9 } })
+  round:warn_of_monster(Dasher)
+  equal(#round.warnings, 1, "arrivals announced")
   round:update(DT, intent())
   equal(round.boss.mood, "destroyed", "mood")
   equal(round.players[1].size, 2, "size")
-  equal(#round.monsters, 0, "Monsters left")
+  equal(#round.monsters + #round.warnings, 0, "Monsters left")
   local door = round.board.door
   equal(boss:covers(door.x, door.y), true, "Door in the crater")
   round.spawn_wait = 0
@@ -2071,23 +2375,6 @@ tests["the fifth Stomp on your Ground destroys the Boss, and its Door is where i
   equal(round.outcome, nil, "outcome before you leave")
   leave(round)
   equal(round.outcome, "cleared", "outcome")
-end
-
-tests["one Dasher joins the Stomper, then a second after three hurtful Stomps"] = function()
-  for _, case in ipairs({ { 5, 1 }, { 3, 1 }, { 2, 2 } }) do
-    local round = boss_round()
-    round.spawn_wait = 0
-    stand(round, 1, 1)
-    round.boss.toughness = case[1]
-    local most = 0
-    for _ = 1, 30 * 60 do
-      round.boss.roam_left = 10
-      round:update(DT, intent())
-      most = math.max(most, #round.monsters)
-      for _, monster in ipairs(round.monsters) do equal(monster.kind, "dasher", "kind") end
-    end
-    equal(most, case[2], "Dashers at toughness " .. case[1])
-  end
 end
 
 tests["the shadow always leaves any Form time for one Capture"] = function()
@@ -2913,10 +3200,53 @@ tests["two players capture in different places at once, and either's Ground make
   equal(first:is_safe(round.board) and second:is_safe(round.board), true, "each is Safe on the other's Ground")
 end
 
-tests["a Run for two ends after Board 1"] = function()
-  local game = Run.new(2)
-  game.round.outcome = "cleared"
-  equal(game:outcome(), "run_cleared", "outcome")
+tests["a Run for two ends after Board 1, also with a Power that someone alone could keep"] = function()
+  for count, outcome in ipairs({ "board_cleared", "run_cleared" }) do
+    local game = Run.new(count)
+    game.round.players[count].ranks.laser = Tuning.max_rank
+    equal(game.round.players[count]:has_choice(), true, "Ranks to lose")
+    game.round.outcome = "cleared"
+    equal(game:outcome(), outcome, "outcome for " .. count)
+  end
+end
+
+tests["a Capture silences only the laser of whoever makes it"] = function()
+  for number = 1, 2 do
+    local round = quiet_round(2)
+    round.players[1]:place(5, 3)
+    round.players[2]:place(5, 7)
+    local player, partner = round.players[number], round.players[3 - number]
+    player.ranks.laser, partner.ranks.laser = 1, 1
+    local both, cover = { capture = true, aim_x = 1 }, { aim_x = 1 }
+    local shots = 0
+    for _ = 1, util.round(1.5 / DT) do
+      round:update(DT, intent(number == 1 and both or cover), intent(number == 2 and both or cover))
+      for _, event in ipairs(round.events) do
+        if event.name == "fired" then
+          equal(event.player, partner.number, "who fired")
+          shots = shots + 1
+        end
+      end
+    end
+    equal(shots, 3, "shots of the Partner")
+    equal(player.capturing, true, "still capturing")
+    run(round, 0.2, number == 1 and both or cover, number == 2 and both or cover)
+    equal(round.board:owns(5, number == 1 and 3 or 7), true, "the Capture is done")
+  end
+end
+
+tests["a Shockwave that took a Life from one player can still take one from the other"] = function()
+  local round = Round.new(Boards[3], 2)
+  local boss, first, second = round.boss, round.players[1], round.players[2]
+  round.spawn_wait = math.huge
+  boss.x, boss.y, boss.from_x, boss.from_y = 8, 4, 8, 4
+  first:place(13, 5)
+  second:place(18, 5)
+  round:stomp()
+  boss.mood, boss.wait = "landing", math.huge
+  run(round, 2.5)
+  equal(round.lives, 3, "Lives")
+  equal(cell_of(first) .. " " .. cell_of(second), "1,1 18,10", "cells")
 end
 
 tests["each of two players has a Capture and a Noise of their own"] = function()
@@ -3581,7 +3911,7 @@ tests["new Monsters, Shards and the Ghost keep their distance only from whoever 
     local spot = round.warnings[1]
     near_door.warning = near_door.warning or util.vec_dist(spot, { x = 8.5, y = 8.5 }) < Tuning.spawn_distance
     round.board.shards = {}
-    round:hide_new_shards(4)
+    round:hide_new_shards({ {}, {}, {}, {} }) -- four Cells
     local shard = hidden_cells(round.board)[1]
     near_door.shard = near_door.shard or util.vec_dist(shard, { x = 9, y = 9 }) < Tuning.shard_distance
     equal(util.vec_dist(shard, second) >= Tuning.shard_distance, true, "a shard away from the second")

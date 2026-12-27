@@ -36,8 +36,11 @@ function Run:outcome()
   return self.place < self.last_place and "board_cleared" or "run_cleared"
 end
 
--- Go on to the next Board, with the same players and what is left of their Lives.
-function Run:advance()
+-- Go on to the next Board, with what is left of your Lives and all Ranks of one Power:
+-- `kept`, or nil if there was nothing to choose. The rest of what you keep is in player.lua.
+-- A Run for two has no such choice, because it ends after its first Board.
+function Run:advance(kept)
+  self.round.players[1]:keep(kept)
   self.place = self.place + 1
   self.banked, self.earlier = self:score(), self:totals()
   self.round = Round.after(Boards[self.place], self.round)

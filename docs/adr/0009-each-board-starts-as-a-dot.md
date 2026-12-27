@@ -18,3 +18,10 @@ All played by Andrea, except the last.
   things to buy.
 
 Decided by Andrea on 2026-12-26.
+
+Changed by Andrea on 2026-12-27: between two boards you choose one power that keeps all its
+ranks, and the other two drop to rank 1. Shards you haven't spent are lost, so the lit slot
+no longer comes along. Players still reached the boss with everything maxed, because the time
+after the goal is long enough to farm. Tried first: rank 1 in every power, which made the
+start of the boss slow once and deadly once. A choice makes the loss a plan instead of a
+punishment, and you reach the boss strong in one thing.

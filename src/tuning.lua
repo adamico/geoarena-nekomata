@@ -25,6 +25,7 @@ local Tuning = {
 
   -- Loot
   max_rank = 3,
+  kept_rank = 1, -- the most a Power you don't choose keeps between two boards
   first_shards = 4, -- shards hidden near each player's start...
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
@@ -52,15 +53,17 @@ local Tuning = {
   dasher_rest = 1.5, -- after a dash or a bounce, when it notices nothing
   dasher_bounce_speed = 6,
 
-  -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (4).
-  stomper_toughness = 5, -- Stomps on cells that are all your ground to destroy it
+  -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
+  stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
   stomper_side = 4, -- cells along each side of it
   stomper_arrival = 3, -- before its first shadow
-  stomper_shadow = { 3.3, 3.1, 2.9, 2.7, 2.5 }, -- how long its shadow shows, never less than a Square's first capture time
+  stomper_shadow = { 3.3, 2.9, 2.5 }, -- how long its shadow shows, never less than a Square's first capture time
+  crack_time = 10, -- how long the cells you hadn't filled under a Stomp can't be captured
+  shockwave_speed = 9, -- of what runs out from a missed Stomp, in cells per second
   stomper_landing = 0.5, -- after a Stomp, before it hops again
   stomper_roam = 3, -- how long it hops around between two Stomps
-  stomper_hop_time = { 0.4, 0.36, 0.32, 0.28, 0.24 },
-  stomper_hop_pause = { 0.35, 0.3, 0.25, 0.2, 0.15 },
+  stomper_hop_time = { 0.4, 0.32, 0.24 },
+  stomper_hop_pause = { 0.35, 0.25, 0.15 },
   stomper_leap = 0.7, -- from the floor to off the screen
   stomper_stun = { 0, 1, 2, 3 }, -- by L rank
 
