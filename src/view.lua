@@ -22,7 +22,7 @@ local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
 local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
 local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
-local CRACKED = gfx.COLOR_DARK_GRAY
+local CRACKED = gfx.COLOR_RED
 local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
 local DANGER, LOOT = gfx.COLOR_RED, gfx.COLOR_YELLOW
 local SHIELD_ALPHA = 0.85 -- much lower and the blue underneath turns it green
@@ -118,24 +118,15 @@ local function draw_pit_cell(board, x, y)
   if not board:is_pit(x + 1, y) then gfx.rect_fill(left + CELL - 1, top, 1, CELL, PIT_RIM) end
 end
 
--- Lines from corner to corner of a cracked cell, in pixels from its top left.
-local CRACKS = { { 1, 3, 6, 7 }, { 6, 7, 5, 13 }, { 6, 7, 11, 5 }, { 11, 5, 14, 1 }, { 11, 5, 14, 12 } }
+local STRIPE_GAP = 4 -- pixels, a part of CELL so that the stripes go on from cell to cell
 
--- They close one by one as the cell mends.
+-- Red stripes over a cracked cell. They drain to the bottom as it mends.
 local function draw_cracks(board, x, y, left, top)
-  local open = math.ceil(#CRACKS * board.cracks[board:index(x, y)] / Tuning.crack_time)
-  gfx.rect_fill(left + 1, top + 1, CELL - 2, CELL - 2, CRACKED, 0.35)
-  for i = 1, open do
-    local line = CRACKS[i]
-    -- Turned from cell to cell, so that they don't look like tiles.
-    local function place(a, b)
-      if (x + y) % 2 == 0 then a = CELL - a end
-      if y % 2 == 0 then b = CELL - b end
-      return left + a, top + b
+  local height = math.ceil(CELL * board.cracks[board:index(x, y)] / Tuning.crack_time)
+  for row = CELL - height, CELL - 1 do
+    for column = (STRIPE_GAP - 1 - row) % STRIPE_GAP, CELL - 1, STRIPE_GAP do
+      gfx.rect_fill(left + column, top + row, 1, 1, CRACKED, 0.7)
     end
-    local x1, y1 = place(line[1], line[2])
-    local x2, y2 = place(line[3], line[4])
-    gfx.line(x1, y1, x2, y2, CRACKED)
   end
 end
 

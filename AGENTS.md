@@ -33,7 +33,7 @@ engines are not maintained.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
-  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster.
+  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, and red stripes are Cracked Cells.
 
 ### Test
 
