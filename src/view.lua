@@ -163,7 +163,7 @@ local function draw_door(round)
   if not door or not round.board:is_door_found() then return end
   local left, top = px(door.x - 1), py(door.y - 1)
   local leaving = 0
-  for _, player in ipairs(round.players) do leaving = math.max(leaving, player.leaving) end
+  for _, player in ipairs(round:players_inside()) do leaving = math.max(leaving, player.leaving) end
   local height = math.ceil((CELL - 4) * leaving)
   gfx.rect_fill(left + 2, top + 2, CELL - 4, CELL - 4, gfx.COLOR_BLACK, 0.7)
   gfx.rect_fill(left + 2, top + CELL - 2 - height, CELL - 4, height, DOOR)
@@ -651,7 +651,7 @@ local function draw_hint(hint, round)
   local typed = math.floor((hint.duration - hint.left) * TYPING_SPEED)
   local width = neko.measure_text(hint.text) + 12
   local left = 160 - width // 2
-  local y = hint_y(round.players)
+  local y = hint_y(round:players_inside())
   gfx.rect_fill(left, y, width, 12, gfx.COLOR_BLACK, 0.65)
   gfx.text(hint.text:sub(1, typed), left + 4, y + 1, LOOT)
   if typed < #hint.text then gfx.rect_fill(left + 4 + neko.measure_text(hint.text:sub(1, typed)) + 1, y + 3, 4, 7, LOOT) end
@@ -697,7 +697,7 @@ function View.draw(round, juice, score)
   draw_floor(round.board)
   draw_crater(round)
   draw_glint(juice.glint)
-  for _, player in ipairs(round.players) do draw_noise(player, round.stats.time) end
+  for _, player in ipairs(round:players_inside()) do draw_noise(player, round.stats.time) end
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)
   draw_warnings(round.warnings)
@@ -705,7 +705,7 @@ function View.draw(round, juice, score)
   for _, monster in ipairs(round.monsters) do
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
-  for _, player in ipairs(round.players) do draw_player(player, round.board) end
+  for _, player in ipairs(round:players_inside()) do draw_player(player, round.board) end
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)

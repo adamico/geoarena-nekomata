@@ -105,11 +105,20 @@ function Round:emit_at(player, name, detail)
   self:emit(name, x, y, detail, player)
 end
 
--- The player whose middle is nearest to the spot (x, y), and how far away that is. With a
--- `test(player, distance)`, only among those it accepts: nil if there is none.
+-- The players who haven't left through the Door. Whoever is out no longer takes part.
+function Round:players_inside()
+  local inside = {}
+  for _, player in ipairs(self.players) do
+    if not player.is_out then table.insert(inside, player) end
+  end
+  return inside
+end
+
+-- Whoever is still inside and has their middle nearest to the spot (x, y), and how far away
+-- that is. With a `test(player, distance)`, only among those it accepts: nil if there is none.
 function Round:nearest_player(x, y, test)
   local nearest, best = nil, math.huge
-  for _, player in ipairs(self.players) do
+  for _, player in ipairs(self:players_inside()) do
     local px, py = player:centre()
     local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
     if distance < best and (not test or test(player, distance)) then nearest, best = player, distance end
@@ -143,7 +152,7 @@ end
 -- The players whose bodies a Monster at (x, y) would touch.
 function Round:touched_players(x, y)
   local touched = {}
-  for _, player in ipairs(self.players) do
+  for _, player in ipairs(self:players_inside()) do
     if touches(player, x, y) then table.insert(touched, player) end
   end
   return touched
@@ -162,7 +171,7 @@ function Round:nearest_free_spot(monster)
   local x, y = monster.x, monster.y
   local reach = MONSTER_RADIUS + CLEARANCE
   local xs, ys = { x }, { y }
-  for _, player in ipairs(self.players) do
+  for _, player in ipairs(self:players_inside()) do
     for _, rect in ipairs(body_rects(player)) do
       table.insert(xs, rect.x - reach)
       table.insert(xs, rect.x + rect.w + reach)
@@ -224,7 +233,7 @@ end
 -- their cells together.
 function Round:hide_new_shards(captured)
   local price, centres = Tuning.cells_per_shard[#self.players], {}
-  for i, player in ipairs(self.players) do
+  for i, player in ipairs(self:players_inside()) do
     local x, y = player:centre()
     centres[i] = { x = x, y = y }
   end
@@ -292,7 +301,8 @@ end
 
 -- Hold the capture button with any part of your body on the Door to leave: a Square's
 -- Pivot can't reach the outer cells. It takes a new press, or finding the Door would
--- throw you out at once, and whatever is left to capture goes first.
+-- throw you out at once, and whatever is left to capture goes first. The first of two to
+-- leave is out and safe, and whoever leaves last clears the Board: somebody is always on it.
 function Round:update_leaving(dt, player, intent, firing)
   local board = self.board
   if not intent.capture then player.has_let_go = true end
@@ -306,20 +316,25 @@ function Round:update_leaving(dt, player, intent, firing)
   if player.leaving == 0 then self:emit_at(player, "leaving") end
   player.leaving = math.min(1, player.leaving + dt / Tuning.leave_time)
   if player.leaving < 1 then return end
+  if #self:players_inside() > 1 then
+    player.is_out = true
+    self:emit_at(player, "got_out")
+    return
+  end
   self.outcome = "cleared"
   self:emit_at(player, "cleared")
 end
 
--- At the Goal the Door hides, away from the player whose Capture reached it if it can, and
--- the clock starts.
+-- At the Goal the Door hides, away from everybody if it can, and the clock starts. `player`
+-- is whose Capture reached it.
 function Round:reach_goal(player)
-  local px, py = player:centre()
   local hidden = self.board:hide_door(function(x, y)
-    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.door_distance
+    local _, distance = self:nearest_player(x - 0.5, y - 0.5)
+    return distance >= Tuning.door_distance
   end)
   if not hidden then self.board:hide_door(function() return true end) end
   self.overtime = 0
-  self:emit("goal_reached", px, py, nil, player)
+  self:emit_at(player, "goal_reached")
 end
 
 -- How close to the Door the nearest of these cells is.
@@ -358,7 +373,7 @@ end
 
 function Round:update_drops()
   remove_where(self.drops, function(drop)
-    for _, player in ipairs(self.players) do
+    for _, player in ipairs(self:players_inside()) do
       if player:covers(drop.x, drop.y) then
         self:collect_shard(player, drop.x - 0.5, drop.y - 0.5)
         return true
@@ -489,7 +504,7 @@ function Round:trap(monster, player)
   local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
   local dx, dy = player.x - player.from_x, player.y - player.from_y
   local fate
-  if not self.board:has(x + dx, y + dy) or player.partner and player.partner:covers(x + dx, y + dy) then
+  if not self.board:has(x + dx, y + dy) or player:is_partner_on(x + dx, y + dy) then
     fate = "crushed"
   elseif self.board:is_pit(x + dx, y + dy) and not monster.flies then
     fate = "dropped"
@@ -576,7 +591,7 @@ function Round:stomp()
   local cells = boss:cells()
   local filled, armored = board:owns_all(cells), self:is_boss_armored()
   local safe = {} -- by player, before they lose any Ground
-  for i, player in ipairs(self.players) do safe[i] = player:is_safe(board) end
+  for i, player in ipairs(self:players_inside()) do safe[i] = player:is_safe(board) end
   local hurts, blocked = filled and not armored, filled and armored
   local x, y = boss:centre()
   if hurts then
@@ -602,7 +617,7 @@ function Round:stomp()
       end
     end
   end
-  for i, player in ipairs(self.players) do
+  for i, player in ipairs(self:players_inside()) do
     if self:is_under_boss(player) then self:leave_boss(player, safe[i]) end
   end
 end
@@ -622,7 +637,7 @@ function Round:update_boss(dt)
   local boss = self.boss
   if not boss then return end
   boss:update(dt, self)
-  for _, player in ipairs(self.players) do
+  for _, player in ipairs(self:players_inside()) do
     if boss:is_on_floor() and self:is_under_boss(player) then self:leave_boss(player, player:is_safe(self.board)) end
   end
   local armored = self:is_boss_armored()
@@ -753,7 +768,9 @@ function Round:update(dt, ...)
     self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over")
   end
   local intents = { ... }
-  for i, player in ipairs(self.players) do self:update_player(dt, player, intents[i]) end
+  for i, player in ipairs(self.players) do
+    if not player.is_out then self:update_player(dt, player, intents[i]) end
+  end
   self.board:update(dt)
   self:update_drops()
   if self.outcome then return end

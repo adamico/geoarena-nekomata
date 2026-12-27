@@ -65,7 +65,7 @@ local Tuning = {
   stomper_stun = { 0, 1, 2, 3 }, -- by L rank
 
   -- The Door, and what comes for you if you stay after the Goal
-  door_distance = 4, -- it hides at least this far from you, if it can
+  door_distance = 4, -- it hides at least this far from everybody, if it can
   door_hot = 3, -- a Capture within this many cells of it is hot...
   door_warm = 6, -- ...or warm, and cold beyond
   leave_time = 1, -- how long to hold on the Door

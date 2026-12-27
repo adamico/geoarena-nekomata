@@ -133,7 +133,7 @@ local function is_free(stomper, round, side)
       if monster:is_in_cell(cell.x, cell.y) then return false end
     end
   end
-  for _, player in ipairs(round.players) do
+  for _, player in ipairs(round:players_inside()) do
     for _, cell in ipairs(player:cells()) do
       if is_covered(cell.x, cell.y, x, y) then return false end
     end

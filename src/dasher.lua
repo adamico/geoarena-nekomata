@@ -148,6 +148,7 @@ local moods = util.state_machine({
   lining_up = {
     update = function(dasher, dt, round)
       notices(dasher, round)
+      if dasher.prey and dasher.prey.is_out then return "roaming" end
       if not advance(dasher, dt, Tuning.dasher_speed) then return end
       local dx, dy = dasher.target_x - dasher.x, dasher.target_y - dasher.y
       if dx == 0 and dy == 0 then return "roaming" end -- on the very spot, and nobody is there

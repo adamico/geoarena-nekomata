@@ -3087,7 +3087,7 @@ tests["an event that concerns a player says which one"] = function()
   local doings = {
     { "turned", { turn = 1 } }, { "charging", { capture = true } }, { "captured", { capture = true } },
     { "scored", { capture = true } }, { "shard", { capture = true } }, { "refused", { buy = true } },
-    { "fired", { aim_x = 1 } }, { "leaving", { capture = true } }, { "cleared", { capture = true } },
+    { "fired", { aim_x = 1 } }, { "leaving", { capture = true } }, { "got_out", { capture = true } },
   }
   for number = 1, 2 do
     for _, doing in ipairs(doings) do
@@ -3098,7 +3098,7 @@ tests["an event that concerns a player says which one"] = function()
       local player = round.players[number]
       player.size, player.ranks.laser = 2, 1
       round.board.shards[round.board:index(player.x, player.y)] = true
-      if name == "leaving" or name == "cleared" then
+      if name == "leaving" or name == "got_out" then
         own(round, player:cells())
         round.board.door = { x = player.x, y = player.y }
       end
@@ -3395,6 +3395,207 @@ tests["a Capture is Daring while a Monster is after either player"] = function()
     equal(hunter.mood, "angry", "mood")
     run(round, 0.7, { capture = true })
     equal(round.points, 20, "Points of a Dot while it is after player " .. number)
+  end
+end
+
+-- A round for two on Ground of their own, after the Goal and with the Door found on (9, 9).
+local function door_round_for_two(x1, y1, x2, y2)
+  local round, first, second = round_for_two(x1, y1, x2, y2)
+  own(round, { { x = x1, y = y1 }, { x = x2, y = y2 }, { x = 9, y = 9 } })
+  round.board.door, round.overtime = { x = 9, y = 9 }, 0
+  return round, first, second
+end
+
+tests["two players leave one by one, and the Board is cleared when both are out"] = function()
+  for number = 1, 2 do
+    local round = door_round_for_two(5, 5, 12, 5)
+    local leaver, stayer = round.players[number], round.players[3 - number]
+    leaver:place(9, 9)
+    run(round, 1.1, { capture = true }, { capture = true })
+    equal(leaver.is_out, true, "is the one on the Door out?")
+    equal(stayer.is_out, false, "is the other out?")
+    equal(round.outcome, nil, "outcome with one out")
+    run(round, 0.5, { move_x = 1 }, { move_x = 1 })
+    equal(cell_of(leaver), "9,9", "cell of the one who is out")
+    equal(stayer.x > 5, true, "the other goes on")
+    stayer:place(9, 9)
+    run(round, 1.1, { capture = true }, { capture = true })
+    equal(round.outcome, "cleared", "outcome with both out")
+  end
+end
+
+tests["whoever is out isn't solid, for their Partner or a Monster"] = function()
+  local round, first, second = door_round_for_two(9, 9, 8, 9)
+  run(round, 1.1, { capture = true })
+  equal(first.is_out, true, "is the first out?")
+  own(round, { { x = 10, y = 9 } })
+  add_hunter(round, 8.5, 8.5).update = function() end
+  run(round, 0.1)
+  equal(#round.monsters, 1, "Monsters on the Door")
+  equal(round.monsters[1].x .. "," .. round.monsters[1].y, "8.5,8.5", "where it is, with no body to throw it back")
+  round.monsters = {}
+  run(round, 0.05, {}, { move_x = 1 })
+  equal(cell_of(second), "9,9", "cell of the second after a step onto the Door")
+  second.bar.lit = 1
+  second:place(8, 9)
+  run(round, DT, {}, { buy = true })
+  equal(second:covers(9, 9), true, "grown over the Door")
+end
+
+tests["whoever is out is no longer the edge that a Monster is Crushed against"] = function()
+  local round, first, second = door_round_for_two(9, 9, 7, 9)
+  own(round, { { x = 8, y = 9 } })
+  run(round, 1.1, { capture = true })
+  equal(first.is_out, true, "is the first out?")
+  add_hunter(round, 7.5, 8.5)
+  for _ = 1, 12 do
+    round:update(DT, intent(), intent({ move_x = 1 }))
+    for _, event in ipairs(round.events) do equal(event.name ~= "crushed", true, "no Crush") end
+  end
+  equal(#round.monsters, 1, "Monsters")
+end
+
+tests["a Monster that was after whoever is out looks for their Partner instead"] = function()
+  local round, first, second = door_round_for_two(9, 9, 16, 2)
+  first.exposed = math.huge -- it sees them on their Ground
+  local hunter, dasher = add_hunter(round, 9.5, 6), add_dasher(round, 12, 7)
+  dasher.dx = -1
+  hunter.update, dasher.update = function() end, function() end -- both wait
+  run(round, 0.9, { capture = true })
+  hunter.update, dasher.update = nil, nil
+  round:update(DT, intent({ capture = true }), intent())
+  equal(hunter.mood, "angry", "mood of the Hunter")
+  equal(dasher.mood, "lining_up", "mood of the Dasher")
+  while not first.is_out do round:update(DT, intent({ capture = true }), intent()) end
+  round:update(DT, intent(), intent())
+  equal(hunter.mood, "curious", "mood of the Hunter with the first out")
+  equal(dasher.mood, "roaming", "mood of the Dasher with the first out")
+  equal(util.vec_dist({ x = hunter.target_x, y = hunter.target_y }, hunter) < 0.1, true, "it stops where it is")
+  second:place(10, 6)
+  round:update(DT, intent(), intent())
+  equal(hunter.mood, "angry", "mood of the Hunter with the second in sight")
+  equal(hunter.prey, second, "whom it is after")
+end
+
+tests["nothing hurts whoever is out, or finds a Shard under them"] = function()
+  local round, first, second = door_round_for_two(9, 9, 2, 2)
+  run(round, 1.1, { capture = true })
+  table.insert(round.drops, { x = 9, y = 9 })
+  round.board:erase({ { x = 9, y = 9 } })
+  add_hunter(round, 8.5, 8.5)
+  round.ghost = Ghost.new(8.5, 8.5)
+  run(round, 0.3)
+  equal(round.lives, 5, "Lives")
+  equal(round.stats.hits, 0, "Hits")
+  equal(first.bar.lit, 0, "lit Slot of whoever is out")
+  equal(#round.drops, 1, "Shards on the floor")
+end
+
+tests["new Monsters, Shards and the Ghost keep their distance only from whoever is still there"] = function()
+  local round, first, second = door_round_for_two(9, 9, 2, 2)
+  run(round, 1.1, { capture = true })
+  local near_door = { warning = false, shard = false }
+  for _ = 1, 200 do
+    round.warnings = {}
+    round:warn_of_monster(Hunter)
+    local spot = round.warnings[1]
+    near_door.warning = near_door.warning or util.vec_dist(spot, { x = 8.5, y = 8.5 }) < Tuning.spawn_distance
+    round.board.shards = {}
+    round:hide_new_shards(4)
+    local shard = hidden_cells(round.board)[1]
+    near_door.shard = near_door.shard or util.vec_dist(shard, { x = 9, y = 9 }) < Tuning.shard_distance
+    equal(util.vec_dist(shard, second) >= Tuning.shard_distance, true, "a shard away from the second")
+  end
+  equal(near_door.warning, true, "a Monster near the Door")
+  equal(near_door.shard, true, "a shard near the Door")
+  round.overtime = Tuning.ghost_time
+  round:update(DT, intent(), intent())
+  equal(round.ghost.x .. "," .. round.ghost.y, "17.5,9.5", "where the Ghost comes in")
+end
+
+tests["the Door hides away from both players, whoever reaches the Goal"] = function()
+  for seed = 1, 40 do
+    math.randomseed(seed)
+    local round, first, second = round_for_two(4, 8, 14, 9)
+    own_first(round, 107)
+    second.size = 2
+    if seed % 2 == 0 then
+      run(round, 1.7, { capture = true })
+    else
+      run(round, 1.7, {}, { capture = true })
+    end
+    local door = round.board.door
+    for number, player in ipairs(round.players) do
+      local x, y = player:centre()
+      local distance = util.vec_dist({ x = door.x - 0.5, y = door.y - 0.5 }, { x = x, y = y })
+      equal(distance >= 4, true, "far from player " .. number)
+    end
+  end
+end
+
+tests["a Capture by either player tells how close the Door is"] = function()
+  for number = 1, 2 do
+    local round = round_for_two(4, 9, 15, 9)
+    round.board.door, round.overtime = { x = 17, y = 9 }, 0
+    equal(who(round, 1.7, "searched", { capture = number == 1 }, { capture = number == 2 }), number, "who searched")
+    for _, event in ipairs(round.events) do
+      if event.name == "searched" then
+        equal(event.detail.warmth, number == 1 and "cold" or "hot", "how close player " .. number .. " is")
+      end
+    end
+    equal(round.board:is_door_found(), false, "found")
+  end
+end
+
+tests["the Run ends if the last Life is lost while your Partner is out"] = function()
+  for number = 1, 2 do
+    local round = door_round_for_two(5, 5, 12, 5)
+    local leaver, stayer = round.players[number], round.players[3 - number]
+    leaver:place(9, 9)
+    run(round, 1.1, { capture = true }, { capture = true })
+    round.lives = 1
+    round.board:erase({ { x = stayer.x, y = stayer.y } })
+    add_hunter(round, stayer.x - 0.5, stayer.y - 0.5)
+    run(round, 0.1)
+    equal(round.outcome, "lost", "outcome")
+  end
+end
+
+-- Where the Ghost goes with its next slide: "x,y".
+local function next_slide(round)
+  local ghost, slides = round.ghost, round.ghost.slides
+  while ghost.slides == slides do round:update(DT, intent(), intent()) end
+  return ghost.to_x .. "," .. ghost.to_y
+end
+
+tests["the Ghost goes for the nearest player who isn't out each time a pause ends"] = function()
+  local round, first, second = door_round_for_two(9, 9, 13, 3)
+  round.ghost = Ghost.new(8.5, 2.5)
+  equal(next_slide(round), "12.5,2.5", "towards the second, who is nearer")
+  first:place(9, 4)
+  second:place(18, 10)
+  equal(round.ghost.to_x, 12.5, "it doesn't change its mind while it slides")
+  while round.ghost.mood == "sliding" do round:update(DT, intent(), intent()) end
+  equal(next_slide(round), "8.5,2.5", "towards the first, who is nearer now")
+  first:place(9, 9)
+  equal(who(round, 1.1, "got_out", { capture = true }), 1, "who is out before it gets there")
+  while round.ghost.mood == "sliding" do round:update(DT, intent(), intent()) end
+  equal(next_slide(round), "17.5,2.5", "towards the second, with the first out")
+end
+
+tests["the Ghost's touch costs a shared Life and starts its clock again for both"] = function()
+  for number = 1, 2 do
+    local round = door_round_for_two(5, 5, 12, 5)
+    local player = round.players[number]
+    round.overtime = Tuning.ghost_time
+    round.ghost = Ghost.new(player.x - 0.5, player.y - 0.5)
+    equal(who(round, 0.1, "lost_life"), number, "who is touched")
+    equal(round.lives, 4, "Lives")
+    equal(round.ghost, nil, "Ghost")
+    equal(round.overtime < 1, true, "the clock starts again")
+    round.players[3 - number].invulnerable = 0
+    run(round, 1)
+    equal(round.lives, 4, "Lives a second later")
   end
 end
 

@@ -34,7 +34,7 @@ _Avoid_: Percent captured, territory
 The **Share** at which the **Door** can be found. A **Board** with a **Boss** has none: its **Door** can be found once the **Boss** is destroyed.
 
 **Door**:
-The way out of a **Board**, hidden under a **Cell** you don't own. Capturing that **Cell** reveals it, and leaving through it with any part of your body clears the **Board**, whenever you choose.
+The way out of a **Board**, hidden under a **Cell** you don't own. Capturing that **Cell** reveals it, and leaving through it with any part of your body clears the **Board**, whenever you choose. With a **Partner**, each of you leaves alone, and the **Board** is cleared when both are **Out**.
 _Avoid_: Gate, exit, portal
 
 **Round**:
@@ -97,6 +97,10 @@ One of the chances you have to go on, lost by a **Hit** as a **Dot** or by the *
 **Partner**:
 The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
 _Avoid_: Player 2, ally, teammate, opponent
+
+**Out**:
+Having left through the **Door** while your **Partner** is still on the **Board**. Nothing can see, hear, touch or hurt you any more, and you wait for them.
+_Avoid_: Gone, dead, finished, escaped
 
 ### Capturing
 

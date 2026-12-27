@@ -33,6 +33,7 @@ end
 -- Start on a board, as a Dot in your corner. Your Ranks and the lit slot come along from
 -- the one before; your Form and your shields don't.
 function Player:enter()
+  self.is_out = false -- have you left through the Door, before your Partner?
   self:calm_down()
   self:place(self.start_x, self.start_y)
 end
@@ -81,6 +82,11 @@ function Player:covers(x, y)
   return false
 end
 
+-- Is your Partner's body on that cell? Not once they are out.
+function Player:is_partner_on(x, y)
+  return self.partner ~= nil and not self.partner.is_out and self.partner:covers(x, y)
+end
+
 -- One for each cell of the body, up to a limit.
 function Player:most_shields()
   return math.min(#self:cells(), Tuning.max_shields)
@@ -112,8 +118,10 @@ function Player:is_safe(board)
   return board:owns_all(self:cells())
 end
 
--- Safe and also unseen: not just after firing, nor halfway through a step.
+-- Safe and also unseen: not just after firing, nor halfway through a step. Nothing sees
+-- whoever is out.
 function Player:is_hidden(board)
+  if self.is_out then return true end
   if self.exposed > 0 or not self:is_safe(board) then return false end
   return not self:is_moving()
     or board:owns_all(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
@@ -123,9 +131,8 @@ end
 -- the board, and a step frees the cells it leaves as soon as it starts.
 function Player:has_room(board, cells)
   if not board:has_all(cells) then return false end
-  if not self.partner then return true end
   for _, cell in ipairs(cells) do
-    if self.partner:covers(cell.x, cell.y) then return false end
+    if self:is_partner_on(cell.x, cell.y) then return false end
   end
   return true
 end
@@ -213,7 +220,7 @@ end
 -- changed, if your Partner leaves no room for it. A smaller one always fits.
 function Player:resize(board, size)
   local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y, function(cell_x, cell_y)
-    return self.partner ~= nil and self.partner:covers(cell_x, cell_y)
+    return self:is_partner_on(cell_x, cell_y)
   end)
   if not x then return false end
   self.size = size
