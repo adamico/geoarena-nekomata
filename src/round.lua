@@ -174,9 +174,12 @@ function Round:buy()
   end
 end
 
--- Capturing is what brings new shards, so waiting earns nothing.
+-- Capturing is what brings new shards, so waiting earns nothing. On a scarce board
+-- only cells that were never yours count.
 function Round:hide_new_shards(captured)
-  self.uncounted = self.uncounted + captured
+  for _, cell in ipairs(captured) do
+    if cell.pays or not self.board.scarce then self.uncounted = self.uncounted + 1 end
+  end
   while self.uncounted >= Tuning.cells_per_shard do
     self.uncounted = self.uncounted - Tuning.cells_per_shard
     self.board:hide_shard(self.player:centre())
@@ -217,11 +220,11 @@ function Round:score_capture(cells, fresh)
   self.spree:refill()
 end
 
-function Round:update_capture(dt, intent, firing)
+function Round:update_capture(dt, intent)
   local player, board = self.player, self.board
   local was_capturing = player.capturing
   local cells = player:cells()
-  player.capturing = intent.capture and not firing and not player:is_moving() and board:can_capture(cells)
+  player.capturing = intent.capture and not player:is_moving() and board:can_capture(cells)
   if not player.capturing then return nil end
   self.has_let_go = false
   if not was_capturing then
@@ -237,7 +240,7 @@ function Round:update_capture(dt, intent, firing)
     if cell.shard then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
   end
   self:score_capture(cells, fresh)
-  self:hide_new_shards(#fresh)
+  self:hide_new_shards(fresh)
   return fresh
 end
 
@@ -302,8 +305,8 @@ function Round:update_player(dt, intent)
   if intent.turn ~= 0 and player:turn(self.board, intent.turn) then self:emit("turned", player:centre()) end
   player:move(dt, self.board, intent)
   if intent.buy then self:buy() end
-  local firing = self:fire(intent)
-  local fresh = self:update_capture(dt, intent, firing)
+  local fresh = self:update_capture(dt, intent)
+  local firing = not player.capturing and self:fire(intent) -- a Capture keeps your laser silent
   self:update_door(fresh)
   self:update_leaving(dt, intent, firing)
 end

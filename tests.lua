@@ -726,6 +726,28 @@ tests["you start unarmed"] = function()
   equal(#round.shots, 0, "shots")
 end
 
+tests["no shot leaves during a Capture, and pressing fire doesn't slow it"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    local round = quiet_round()
+    stand(round, 5, 5, size)
+    round.player.ranks.laser = Tuning.max_rank
+    local time = Tuning.capture_seconds(size, 0)
+    equal(saw(round, time - 0.1, { capture = true, aim_x = 1 }, "fired"), false, "a shot from a " .. Forms.name(size))
+    equal(round.board:owns(5, 5), false, "Ground before the end")
+    equal(saw(round, 0.2, { capture = true, aim_x = 1 }, "captured"), true, "Capture of a " .. Forms.name(size))
+  end
+end
+
+tests["you can shoot once you let go of a Capture, or when there is nothing to capture"] = function()
+  local round = quiet_round()
+  stand(round, 5, 5)
+  round.player.ranks.laser = 1
+  run(round, 0.5, { capture = true, aim_x = 1 })
+  equal(saw(round, DT, { aim_x = 1 }, "fired"), true, "a shot after letting go")
+  own(round, { { x = 5, y = 5 } })
+  equal(saw(round, 1, { capture = true, aim_x = 1 }, "fired"), true, "a shot on your Ground")
+end
+
 tests["shots kill a Hunter"] = function()
   local round = quiet_round()
   round.player.ranks.laser = 1
@@ -1629,6 +1651,26 @@ tests["the first Monster is announced just before the Stomper's first shadow"] =
   run(round, 0.2)
   equal(#round.warnings, 1, "arrivals announced half a second before it")
   equal(round.boss.mood, "arriving", "mood")
+end
+
+tests["against the Boss Shards come only from new Cells, and none lie near the start"] = function()
+  local round = Round.new(Boards[3])
+  equal(next(round.board.shards), nil, "a Shard at the start")
+  round = boss_round(12, 5)
+  local function capture_six()
+    for x = 1, 2 do
+      for y = 5, 7 do
+        stand(round, x, y)
+        equal(saw(round, 2, { capture = true }, "captured"), true, "captured")
+      end
+    end
+  end
+  round.boss.roam_left = math.huge
+  capture_six()
+  equal(#hidden_cells(round.board), 1, "Shards after six Cells")
+  round.board:erase({ { x = 1, y = 5 }, { x = 1, y = 6 }, { x = 1, y = 7 }, { x = 2, y = 5 }, { x = 2, y = 6 }, { x = 2, y = 7 } })
+  capture_six()
+  equal(#hidden_cells(round.board), 1, "Shards after taking them back")
 end
 
 tests["a Stomp takes the Cells below, and hurts the Stomper only if all were yours"] = function()

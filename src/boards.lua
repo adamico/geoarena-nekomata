@@ -6,6 +6,7 @@
 --             destroying the Boss does the same
 --   boss      the kind of Boss to destroy, if there is one
 --   armor     the Share below which nothing hurts that Boss
+--   scarce    if true, no Shards start near you, and Cells you take back bring none
 --   pressure  by your Share, or by the damage done to the Boss, both from 0 to 1:
 --             the most of each kind of Monster at once, and the seconds between
 --             two arrivals while there is room for more. `hunter_speed` is how much of
@@ -48,6 +49,7 @@ return {
   {
     boss = "stomper",
     armor = 0.3,
+    scarce = true,
     -- Board 2's build-up. The last step comes with the second Stomp that hurts the Stomper.
     pressure = {
       { below = 0.2, dasher = 3, hunter = 1, hunter_speed = 0.7, interval = 2.5 },

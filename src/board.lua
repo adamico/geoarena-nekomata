@@ -24,6 +24,7 @@ function Board.new(start_x, start_y, definition)
     goal = definition.goal, -- nil on a board with a Boss
     boss = definition.boss,
     armor = definition.armor,
+    scarce = definition.scarce,
     pressure = definition.pressure,
     pits = {}, -- cell index -> true, where there is no floor
     floor_count = Board.COLS * Board.ROWS,
@@ -39,7 +40,7 @@ function Board.new(start_x, start_y, definition)
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
   board:claim(start_x, start_y)
-  board:hide_first_shards(start_x, start_y)
+  if not board.scarce then board:hide_first_shards(start_x, start_y) end
   return board
 end
 
