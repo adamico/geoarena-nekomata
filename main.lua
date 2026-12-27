@@ -91,7 +91,7 @@ end
 
 local function draw_victory(game)
   local score, totals = game.run:score(), game.run:totals()
-  Victory.draw(game.shown, game.run.round.player, {
+  Victory.draw(game.shown, game.run.round.players[1], {
     score = score, best = best_score(game), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
   }, key(input.BTN1))
 end

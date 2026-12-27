@@ -105,26 +105,23 @@ local function in_view(dasher, x, y)
   return dx * dasher.dx + dy * dasher.dy >= distance * math.cos(math.rad(Tuning.dasher_view / 2))
 end
 
-local function sees(dasher, round)
-  if round.player:is_hidden(round.board) then return false end
-  for _, cell in ipairs(round.player:cells()) do
+local function sees(dasher, player, board)
+  if player:is_hidden(board) then return false end
+  for _, cell in ipairs(player:cells()) do
     if in_view(dasher, cell.x - 0.5, cell.y - 0.5) then return true end
   end
   return false
 end
 
-local function hears(dasher, round)
-  local x, y = round.player:centre()
-  local noise = round:noise()
-  return noise > 0 and util.vec_dist(dasher, { x = x, y = y }) <= noise
-end
-
 -- If it sees or hears you, remember the cell of your body that is easiest to
 -- line up with.
 local function notices(dasher, round)
-  if not hears(dasher, round) and not sees(dasher, round) then return false end
+  local player, distance = round:nearest_player(dasher.x, dasher.y)
+  local noise = player:noise()
+  local hears = noise > 0 and distance <= noise
+  if not hears and not sees(dasher, player, round.board) then return false end
   local easiest = math.huge
-  for _, cell in ipairs(round.player:cells()) do
+  for _, cell in ipairs(player:cells()) do
     local dx, dy = math.abs(cell.x - 0.5 - dasher.goal_x), math.abs(cell.y - 0.5 - dasher.goal_y)
     if math.min(dx, dy) < easiest then
       easiest = math.min(dx, dy)

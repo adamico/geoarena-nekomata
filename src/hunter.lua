@@ -15,23 +15,17 @@ local function pick_roam_target(hunter)
   hunter.target_y = math.random() * (Board.ROWS - 1) + 0.5
 end
 
-local function distance_to_player(hunter, round)
-  local x, y = round.player:centre()
-  return math.sqrt((x - hunter.x) ^ 2 + (y - hunter.y) ^ 2), x, y
-end
-
 local function sees(hunter, round)
-  if round.player:is_hidden(round.board) then return false end
-  return distance_to_player(hunter, round) <= Tuning.hunter_sight
+  local player, distance = round:nearest_player(hunter.x, hunter.y)
+  return not player:is_hidden(round.board) and distance <= Tuning.hunter_sight
 end
 
 -- Remember where the noise came from, if there is any in earshot.
 local function hears(hunter, round)
-  local noise = round:noise()
-  if noise == 0 then return false end
-  local distance, x, y = distance_to_player(hunter, round)
-  if distance > noise then return false end
-  hunter.target_x, hunter.target_y = x, y
+  local player, distance = round:nearest_player(hunter.x, hunter.y)
+  local noise = player:noise()
+  if noise == 0 or distance > noise then return false end
+  hunter.target_x, hunter.target_y = player:centre()
   return true
 end
 
@@ -76,14 +70,15 @@ local moods = util.state_machine({
   },
   angry = {
     update = function(hunter, dt, round)
+      local player = round:nearest_player(hunter.x, hunter.y)
       if not sees(hunter, round) then
         -- Safe ground hides you completely: it stops where it stands.
-        if round.player:is_hidden(round.board) then
+        if player:is_hidden(round.board) then
           hunter.target_x, hunter.target_y = hunter.x, hunter.y
         end
         return "curious"
       end
-      hunter.target_x, hunter.target_y = round.player:centre()
+      hunter.target_x, hunter.target_y = player:centre()
       approach_target(hunter, dt, Tuning.hunter_chase_speed * round:hunter_speed())
     end,
   },

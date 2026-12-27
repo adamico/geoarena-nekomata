@@ -81,10 +81,11 @@ end
 
 -- It remembers the last Noise that reached any of its plates.
 local function listen(stomper, round)
-  local noise = round:noise()
-  if noise == 0 then return end
-  local x, y = round.player:centre()
   local mx, my = stomper:centre()
+  local player = round:nearest_player(mx, my)
+  local noise = player:noise()
+  if noise == 0 then return end
+  local x, y = player:centre()
   local dx, dy = math.max(0, math.abs(x - mx) - HALF), math.max(0, math.abs(y - my) - HALF)
   if dx * dx + dy * dy <= noise * noise then stomper.heard = { x = x, y = y } end
 end
@@ -103,7 +104,7 @@ end
 -- yours when there is nowhere else. It goes for the last Noise it heard, where it
 -- takes most from you, else for any part of your ground, else for you.
 local function choose_target(stomper, round)
-  local px, py = round.player:centre()
+  local px, py = round:nearest_player(stomper:centre()):centre()
   local from = stomper.heard or { x = px, y = py }
   local best, nearby, on_ground, anywhere = -math.huge, nil, {}, {}
   for y = 1, Board.ROWS - SIDE + 1 do
@@ -132,8 +133,10 @@ local function is_free(stomper, round, side)
       if monster:is_in_cell(cell.x, cell.y) then return false end
     end
   end
-  for _, cell in ipairs(round.player:cells()) do
-    if is_covered(cell.x, cell.y, x, y) then return false end
+  for _, player in ipairs(round.players) do
+    for _, cell in ipairs(player:cells()) do
+      if is_covered(cell.x, cell.y, x, y) then return false end
+    end
   end
   return true
 end
@@ -249,18 +252,18 @@ function Stomper.new()
   return stomper
 end
 
--- A shot has hit it. Once between two Stomps that Stuns it, for longer with a better
+-- A shot of `shooter` has hit it. Once between two Stomps that Stuns it, for longer with a better
 -- laser. All other shots do nothing.
-function Stomper:struck(round)
+function Stomper:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned then
-    round:emit("deflected", x, y)
+    round:emit("deflected", x, y, nil, shooter)
     return
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  set_wait(self, Tuning.by_rank(Tuning.stomper_stun, round.player:rank("laser")))
-  round:emit("stunned", x, y)
+  set_wait(self, Tuning.by_rank(Tuning.stomper_stun, shooter:rank("laser")))
+  round:emit("stunned", x, y, nil, shooter)
 end
 
 function Stomper:update(dt, round)

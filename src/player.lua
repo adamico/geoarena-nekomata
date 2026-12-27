@@ -1,4 +1,4 @@
--- You: a body of one to five pieces, and its shields, that moves cell by cell.
+-- One player: a body of one to five pieces, and its shields, that moves cell by cell.
 -- The pivot's cell (x, y) changes at once when a step starts; `glide` slides the
 -- body there from (from_x, from_y).
 
@@ -9,14 +9,16 @@ local Tuning = require("src.tuning")
 local Player = {}
 Player.__index = Player
 
-function Player.new(x, y)
+-- `number` is their place in the Round's list. They start in the corner (x, y), and again
+-- after each lost Life.
+function Player.new(number, x, y)
   local player = setmetatable({
-    lives = Tuning.lives,
+    number = number,
+    start_x = x, start_y = y,
     ranks = { speed = 0, capture = 0, laser = 0 },
     bar = PowerBar.new(),
   }, Player)
-  player:calm_down()
-  player:place(x, y)
+  player:enter()
   return player
 end
 
@@ -27,11 +29,11 @@ function Player:place(x, y)
   self:stand_at(x, y)
 end
 
--- Start on another board, as a Dot at (x, y). Your Ranks, your Lives and the lit slot
--- come along; your Form and your shields don't.
-function Player:enter(x, y)
+-- Start on a board, as a Dot in your corner. Your Ranks and the lit slot come along from
+-- the one before; your Form and your shields don't.
+function Player:enter()
   self:calm_down()
-  self:place(x, y)
+  self:place(self.start_x, self.start_y)
 end
 
 function Player:calm_down()
@@ -39,6 +41,8 @@ function Player:calm_down()
   self.invulnerable = 0
   self.reload = 0
   self.capturing = false
+  self.leaving = 0 -- how far along you are, from 0 to 1
+  self.has_let_go = true -- of the capture button, since your last capture or Hit?
 end
 
 function Player:stand_at(x, y)
@@ -56,6 +60,11 @@ end
 
 function Player:cells()
   return Forms.cells(self.size, self.rotation, self.x, self.y)
+end
+
+-- How far you can be heard right now, in cells. Zero is silent.
+function Player:noise()
+  return self.capturing and Tuning.noise[self.size] or 0
 end
 
 -- Is any part of your body on that cell?
@@ -214,10 +223,11 @@ function Player:buy(board)
 end
 
 -- Take a hit. A `deadly` one takes a Life at once. Returns what it cost: "shield",
--- "piece" or "life".
-function Player:take_hit(board, start_x, start_y, deadly)
+-- "piece" or "life", which is for the Round to count.
+function Player:take_hit(board, deadly)
   self.invulnerable = Tuning.invulnerable
   self.capturing = false
+  self.leaving, self.has_let_go = 0, false
   if self.shields > 0 and not deadly then
     self.shields = self.shields - 1
     return "shield"
@@ -226,11 +236,10 @@ function Player:take_hit(board, start_x, start_y, deadly)
     self:resize(board, self.size - 1)
     return "piece"
   end
-  self.lives = self.lives - 1
   for power, rank in pairs(self.ranks) do
     self.ranks[power] = math.max(0, rank - 1)
   end
-  self:place(start_x, start_y)
+  self:place(self.start_x, self.start_y)
   return "life"
 end
 

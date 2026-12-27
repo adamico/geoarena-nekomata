@@ -8,10 +8,11 @@ local Round = require("src.round")
 local Run = {}
 Run.__index = Run
 
-function Run.new()
+-- For one player if `player_count` is left out.
+function Run.new(player_count)
   return setmetatable({
     place = 1,
-    round = Round.new(Boards[1]),
+    round = Round.new(Boards[1], player_count),
     banked = 0, -- Points of the Boards before this one...
     earlier = { time = 0, hits = 0 }, -- ...and their stats
   }, Run)
@@ -34,11 +35,11 @@ function Run:outcome()
   return self.place < #Boards and "board_cleared" or "run_cleared"
 end
 
--- Go on to the next Board, with the same player. What they keep is in player.lua.
+-- Go on to the next Board, with the same players and what is left of their Lives.
 function Run:advance()
   self.place = self.place + 1
   self.banked, self.earlier = self:score(), self:totals()
-  self.round = Round.new(Boards[self.place], self.round.player)
+  self.round = Round.after(Boards[self.place], self.round)
 end
 
 return Run

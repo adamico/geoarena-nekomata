@@ -161,7 +161,9 @@ local function draw_door(round)
   local door = round.board.door
   if not door or not round.board:is_door_found() then return end
   local left, top = px(door.x - 1), py(door.y - 1)
-  local height = math.ceil((CELL - 4) * round.leaving)
+  local leaving = 0
+  for _, player in ipairs(round.players) do leaving = math.max(leaving, player.leaving) end
+  local height = math.ceil((CELL - 4) * leaving)
   gfx.rect_fill(left + 2, top + 2, CELL - 4, CELL - 4, gfx.COLOR_BLACK, 0.7)
   gfx.rect_fill(left + 2, top + CELL - 2 - height, CELL - 4, height, DOOR)
   gfx.rect(left, top, CELL, CELL, DOOR)
@@ -220,8 +222,7 @@ local function draw_body_cell(cell, body, tx, ty, fill, outline, alpha)
   if open(0, 1) then gfx.rect_fill(left, top + CELL - 1, CELL, 1, outline) end
 end
 
-local function draw_player(round)
-  local player, board = round.player, round.board
+local function draw_player(player, board)
   if player.invulnerable > 0 and util.flash(player.invulnerable, 12) then return end
   local cells, body = player:cells(), {}
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
@@ -248,11 +249,11 @@ local function draw_player(round)
   gfx.rect_fill(x - 2, y - 2, 4, 4, BODY_CORE)
 end
 
-local function draw_noise(round)
-  local noise = round:noise()
+local function draw_noise(player, time)
+  local noise = player:noise()
   if noise == 0 then return end
-  local x, y = round.player:centre()
-  local wave = round.stats.time * 1.5 % 1
+  local x, y = player:centre()
+  local wave = time * 1.5 % 1
   gfx.circ(px(x), py(y), noise * CELL, LOOT, 0.35)
   gfx.circ(px(x), py(y), noise * CELL * wave, LOOT, 0.35 * (1 - wave))
 end
@@ -329,11 +330,15 @@ end
 
 -- What is left of a lost Dot: a hollow square, unlike any Monster. Its eye looks at
 -- you while it pauses.
-local function draw_ghost(ghost, player, time)
+local function draw_ghost(round)
+  local ghost, time = round.ghost, round.stats.time
   if not ghost then return end
   local x, y = px(ghost.x), py(ghost.y)
   local at_x, at_y = ghost.to_x, ghost.to_y
-  if ghost.mood == "pausing" then at_x, at_y = player.x - 0.5, player.y - 0.5 end
+  if ghost.mood == "pausing" then
+    local player = round:nearest_player(ghost.x, ghost.y)
+    at_x, at_y = player.x - 0.5, player.y - 0.5
+  end
   draw_echoes(ghost, x, y, time)
   local left, top = util.round(x - GHOST_SIDE / 2), util.round(y - GHOST_SIDE / 2)
   gfx.rect_fill(left - 1, top - 1, GHOST_SIDE + 2, GHOST_SIDE + 2, gfx.COLOR_BLACK, 0.7)
@@ -602,7 +607,7 @@ local function draw_hint(hint, round)
   local typed = math.floor((hint.duration - hint.left) * TYPING_SPEED)
   local width = neko.measure_text(hint.text) + 12
   local left = 160 - width // 2
-  local y = round.player.y > Board.ROWS / 2 and BOARD_Y + 3 or BOARD_Y + BOARD_H - 15
+  local y = round.players[1].y > Board.ROWS / 2 and BOARD_Y + 3 or BOARD_Y + BOARD_H - 15
   gfx.rect_fill(left, y, width, 12, gfx.COLOR_BLACK, 0.65)
   gfx.text(hint.text:sub(1, typed), left + 4, y + 1, LOOT)
   if typed < #hint.text then gfx.rect_fill(left + 4 + neko.measure_text(hint.text:sub(1, typed)) + 1, y + 3, 4, 7, LOOT) end
@@ -633,7 +638,7 @@ local function draw_strip(round, score)
   else
     draw_share(round.board)
   end
-  draw_power_bar(round.player)
+  draw_power_bar(round.players[1])
   draw_score(score, round.spree)
 end
 
@@ -643,7 +648,7 @@ function View.draw(round, juice, score)
   draw_floor(round.board)
   draw_crater(round)
   draw_glint(juice.glint)
-  draw_noise(round)
+  for _, player in ipairs(round.players) do draw_noise(player, round.stats.time) end
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)
   draw_warnings(round.warnings)
@@ -651,13 +656,13 @@ function View.draw(round, juice, score)
   for _, monster in ipairs(round.monsters) do
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
-  draw_player(round)
+  for _, player in ipairs(round.players) do draw_player(player, round.board) end
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)
   for _, monster in ipairs(round.monsters) do DRAW_MONSTER[monster.kind](monster, juice.outlines[monster]) end
   if round.boss then draw_stomper(round.boss, round.stats.time, juice.opened) end
-  draw_ghost(round.ghost, round.player, round.stats.time)
+  draw_ghost(round)
   draw_debris(juice.debris)
   draw_hurry(juice.hurry)
   draw_boss_name(round)
@@ -666,7 +671,7 @@ function View.draw(round, juice, score)
   -- The strip goes last, over the part of the noise ring that spills onto it.
   gfx.rect_fill(0, 0, neko.GAME_W, BOARD_Y - 1, gfx.COLOR_BLACK)
   draw_strip(round, score)
-  draw_lives(round.player.lives)
+  draw_lives(round.lives)
 end
 
 -- A Monster with its middle at (x, y) in pixels, outside of any round.

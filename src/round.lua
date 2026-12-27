@@ -15,7 +15,7 @@ local Tuning = require("src.tuning")
 local Round = {}
 Round.__index = Round
 
-local START_X, START_Y = 1, 1
+local STARTS = { { x = 1, y = 1 }, { x = Board.COLS, y = Board.ROWS } } -- the corner of each player
 local MONSTER_RADIUS = 0.3
 local BODY_INSET = 0.15 -- the body's hit area is a little smaller than its cells
 local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side by side
@@ -26,7 +26,7 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 local KINDS = { Dasher, Hunter }
 
 -- A Boss isn't in the list of Monsters. It has `cells()`, `covers(x, y)`,
--- `is_on_floor()`, `is_touched_by(point, radius)`, `struck(round)`, `damage()`,
+-- `is_on_floor()`, `is_touched_by(point, radius)`, `struck(round, shooter)`, `damage()`,
 -- `toughness` and `update(dt, round)`.
 local BOSSES = { stomper = Stomper }
 
@@ -44,14 +44,12 @@ local function on_board(x, y)
     and y >= MONSTER_RADIUS and y <= Board.ROWS - MONSTER_RADIUS
 end
 
--- `definition` is an entry of boards.lua, the first one if it is left out.
--- `player` comes from the round before; without one, a new player starts.
-function Round.new(definition, player)
-  local board = Board.new(START_X, START_Y, definition)
-  if player then player:enter(START_X, START_Y) end
+local function start(definition, players, lives)
+  local board = Board.new(STARTS[1].x, STARTS[1].y, definition)
   return setmetatable({
     board = board,
-    player = player or Player.new(START_X, START_Y),
+    players = players, -- one or two, who play on the same Ground
+    lives = lives, -- what is left of the stock they share
     monsters = {},
     boss = board.boss and BOSSES[board.boss].new(),
     was_armored = true, -- was the Boss's armor closed a moment ago?
@@ -60,8 +58,6 @@ function Round.new(definition, player)
     was_door_found = false, -- a moment ago
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
     ghost = nil,
-    leaving = 0, -- how far along you are, from 0 to 1
-    has_let_go = true, -- of the capture button, since your last capture or Hit?
     warnings = {}, -- where a Monster is about to appear
     shots = {},
     drops = {}, -- shards lying on the floor: { x, y }
@@ -75,13 +71,43 @@ function Round.new(definition, player)
   }, Round)
 end
 
-function Round:emit(name, x, y, detail)
-  table.insert(self.events, { name = name, x = x, y = y, detail = detail })
+-- The first Round of a Run. `definition` is an entry of boards.lua, the first one if it
+-- is left out, and `player_count` is one or two, one if it is left out.
+function Round.new(definition, player_count)
+  local players = {}
+  for number = 1, player_count or 1 do
+    players[number] = Player.new(number, STARTS[number].x, STARTS[number].y)
+  end
+  return start(definition, players, Tuning.lives)
 end
 
--- How far the player can be heard right now, in cells. Zero is silent.
-function Round:noise()
-  return self.player.capturing and Tuning.noise[self.player.size] or 0
+-- The Round that follows `before`, with the same players and the Lives they have left.
+-- What else they keep is in player.lua.
+function Round.after(definition, before)
+  for _, player in ipairs(before.players) do player:enter() end
+  return start(definition, before.players, before.lives)
+end
+
+-- An event that concerns a player has their number in `player`.
+function Round:emit(name, x, y, detail, player)
+  table.insert(self.events, { name = name, x = x, y = y, detail = detail, player = player and player.number })
+end
+
+-- The same, in the middle of that player's body.
+function Round:emit_at(player, name, detail)
+  local x, y = player:centre()
+  self:emit(name, x, y, detail, player)
+end
+
+-- The player whose middle is nearest to the spot (x, y), and how far away that is.
+function Round:nearest_player(x, y)
+  local nearest, best = nil, math.huge
+  for _, player in ipairs(self.players) do
+    local px, py = player:centre()
+    local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
+    if distance < best then nearest, best = player, distance end
+  end
+  return nearest, best
 end
 
 local function remove_where(list, test)
@@ -90,25 +116,38 @@ local function remove_where(list, test)
   end
 end
 
--- The hit area of each cell of the body, where it is drawn right now.
-function Round:body_rects()
-  local rects, tx, ty = {}, self.player:trail()
+-- The hit area of each cell of that player's body, where it is drawn right now.
+local function body_rects(player)
+  local rects, tx, ty = {}, player:trail()
   local size = 1 - 2 * BODY_INSET
-  for i, cell in ipairs(self.player:cells()) do
+  for i, cell in ipairs(player:cells()) do
     rects[i] = { x = cell.x - 1 + BODY_INSET + tx, y = cell.y - 1 + BODY_INSET + ty, w = size, h = size }
   end
   return rects
 end
 
--- Would a Monster at (x, y) touch the body?
-function Round:touches_body(x, y)
-  for _, rect in ipairs(self:body_rects()) do
+local function touches(player, x, y)
+  for _, rect in ipairs(body_rects(player)) do
     if util.circ_rect_overlap({ x = x, y = y, r = MONSTER_RADIUS }, rect) then return true end
   end
   return false
 end
 
--- The nearest spot to the Monster where it is on the board, clear of the body and,
+-- The players whose bodies a Monster at (x, y) would touch.
+function Round:touched_players(x, y)
+  local touched = {}
+  for _, player in ipairs(self.players) do
+    if touches(player, x, y) then table.insert(touched, player) end
+  end
+  return touched
+end
+
+-- Would a Monster at (x, y) touch anybody?
+function Round:touches_body(x, y)
+  return #self:touched_players(x, y) > 0
+end
+
+-- The nearest spot to the Monster where it is on the board, clear of every body and,
 -- unless it flies, not over a pit. It lies level with the Monster or along the side
 -- of a cell, so trying every pair of those lines finds it, also in a corner or in
 -- the crook of an Angle.
@@ -116,11 +155,13 @@ function Round:nearest_free_spot(monster)
   local x, y = monster.x, monster.y
   local reach = MONSTER_RADIUS + CLEARANCE
   local xs, ys = { x }, { y }
-  for _, rect in ipairs(self:body_rects()) do
-    table.insert(xs, rect.x - reach)
-    table.insert(xs, rect.x + rect.w + reach)
-    table.insert(ys, rect.y - reach)
-    table.insert(ys, rect.y + rect.h + reach)
+  for _, player in ipairs(self.players) do
+    for _, rect in ipairs(body_rects(player)) do
+      table.insert(xs, rect.x - reach)
+      table.insert(xs, rect.x + rect.w + reach)
+      table.insert(ys, rect.y - reach)
+      table.insert(ys, rect.y + rect.h + reach)
+    end
   end
   local nearest, best_x, best_y = math.huge, x, y
   for _, sx in ipairs(xs) do
@@ -135,51 +176,49 @@ function Round:nearest_free_spot(monster)
   return best_x, best_y
 end
 
-function Round:fire(intent)
-  local player = self.player
+function Round:fire(player, intent)
   local interval = Tuning.by_rank(Tuning.fire_interval, player:rank("laser"))
   if not interval or (intent.aim_x == 0 and intent.aim_y == 0) then return false end
   if player.reload <= 0 then
     player.reload = interval
     player.exposed = Tuning.exposed_by_firing
     for _, muzzle in ipairs(player:muzzles(intent.aim_x, intent.aim_y)) do
+      muzzle.shooter = player
       muzzle.left = Tuning.shot_range
       muzzle.struck = {} -- Monsters a piercing shot has already struck
       table.insert(self.shots, muzzle)
     end
-    self:emit("fired", player:centre())
+    self:emit_at(player, "fired")
   end
   return true
 end
 
-function Round:collect_shard(x, y)
-  local bar = self.player.bar
-  bar:advance()
-  self:emit("shard", x, y, bar:slot())
+function Round:collect_shard(player, x, y)
+  player.bar:advance()
+  self:emit("shard", x, y, player.bar:slot(), player)
 end
 
-function Round:buy()
-  local player = self.player
+function Round:buy(player)
   local slot = player:buy(self.board)
   local x, y = player:centre()
   y = y - 1 -- above the body, so that the text can be read
   if not slot then
-    self:emit("refused", x, y)
+    self:emit("refused", x, y, nil, player)
   elseif slot == "piece" then
-    self:emit("grew", x, y, Forms.name(player.size))
+    self:emit("grew", x, y, Forms.name(player.size), player)
   elseif slot == "shield" then
-    self:emit("shielded", x, y)
+    self:emit("shielded", x, y, nil, player)
   else
-    self:emit("rank_up", x, y, slot)
+    self:emit("rank_up", x, y, slot, player)
   end
 end
 
 -- Capturing is what brings new shards, so waiting earns nothing.
-function Round:hide_new_shards(captured)
+function Round:hide_new_shards(player, captured)
   self.uncounted = self.uncounted + captured
   while self.uncounted >= Tuning.cells_per_shard do
     self.uncounted = self.uncounted - Tuning.cells_per_shard
-    self.board:hide_shard(self.player:centre())
+    self.board:hide_shard(player:centre())
   end
 end
 
@@ -192,15 +231,15 @@ function Round:is_hunted()
 end
 
 -- Add Points, times the Multiplier. `detail` is for the text that shows them, which
--- also gets to know how many there were.
-function Round:earn(points, x, y, detail)
+-- also gets to know how many there were. `player` is who earned them, if it was one.
+function Round:earn(points, x, y, detail, player)
   detail.points = util.round(points * self.spree.multiplier)
   self.points = self.points + detail.points
-  self:emit("scored", x, y, detail)
+  self:emit("scored", x, y, detail, player)
 end
 
--- `fresh` is what the Capture took, out of the `cells` under your body.
-function Round:score_capture(cells, fresh)
+-- `fresh` is what the Capture took, out of the `cells` under the body.
+function Round:score_capture(player, cells, fresh)
   local floor, paying = 0, 0
   for _, cell in ipairs(cells) do
     if self.board:has_floor(cell.x, cell.y) then floor = floor + 1 end
@@ -210,66 +249,64 @@ function Round:score_capture(cells, fresh)
   end
   if paying == 0 then return end
   local daring = self:is_hunted()
-  local full = paying == floor and self.player.size > Forms.DOT
+  local full = paying == floor and player.size > Forms.DOT
   local worth = (daring and Tuning.daring or 1) * (full and Tuning.full or 1)
-  local x, y = self.player:centre()
-  self:earn(paying * Tuning.cell_points * worth, x, y, { daring = daring, full = full, cells = cells })
+  local x, y = player:centre()
+  self:earn(paying * Tuning.cell_points * worth, x, y, { daring = daring, full = full, cells = cells }, player)
   self.spree:refill()
 end
 
-function Round:update_capture(dt, intent, firing)
-  local player, board = self.player, self.board
+function Round:update_capture(dt, player, intent, firing)
+  local board = self.board
   local was_capturing = player.capturing
   local cells = player:cells()
   player.capturing = intent.capture and not firing and not player:is_moving() and board:can_capture(cells)
   if not player.capturing then return nil end
-  self.has_let_go = false
-  if not was_capturing then
-    local x, y = player:centre()
-    self:emit("charging", x, y, player.size)
-  end
+  player.has_let_go = false
+  if not was_capturing then self:emit_at(player, "charging", player.size) end
   local time = Tuning.capture_seconds(player.size, player:rank("capture"))
   local fresh = board:capture(cells, dt / time)
   if not fresh then return nil end
   player.capturing = false
   for _, cell in ipairs(fresh) do
-    self:emit("captured", cell.x - 0.5, cell.y - 0.5, #fresh)
-    if cell.shard then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
+    self:emit("captured", cell.x - 0.5, cell.y - 0.5, #fresh, player)
+    if cell.shard then self:collect_shard(player, cell.x - 0.5, cell.y - 0.5) end
   end
-  self:score_capture(cells, fresh)
-  self:hide_new_shards(#fresh)
+  self:score_capture(player, cells, fresh)
+  self:hide_new_shards(player, #fresh)
   return fresh
 end
 
 -- Hold the capture button with any part of your body on the Door to leave: a Square's
 -- Pivot can't reach the outer cells. It takes a new press, or finding the Door would
 -- throw you out at once, and whatever is left to capture goes first.
-function Round:update_leaving(dt, intent, firing)
-  local player, board = self.player, self.board
-  if not intent.capture then self.has_let_go = true end
-  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_found()
+function Round:update_leaving(dt, player, intent, firing)
+  local board = self.board
+  if not intent.capture then player.has_let_go = true end
+  local leaves = intent.capture and player.has_let_go and not firing and board:is_door_found()
     and player:covers(board.door.x, board.door.y)
     and not player:is_moving() and not board:can_capture(player:cells())
   if not leaves then
-    self.leaving = 0
+    player.leaving = 0
     return
   end
-  if self.leaving == 0 then self:emit("leaving", player:centre()) end
-  self.leaving = math.min(1, self.leaving + dt / Tuning.leave_time)
-  if self.leaving < 1 then return end
+  if player.leaving == 0 then self:emit_at(player, "leaving") end
+  player.leaving = math.min(1, player.leaving + dt / Tuning.leave_time)
+  if player.leaving < 1 then return end
   self.outcome = "cleared"
-  self:emit("cleared", player:centre())
+  self:emit_at(player, "cleared")
 end
 
--- At the Goal the Door hides, away from you if it can, and the clock starts.
-function Round:reach_goal()
-  local px, py = self.player:centre()
+-- At the Goal the Door hides, away from the player whose Capture reached it if it can, and
+-- the clock starts.
+function Round:reach_goal(player)
+  local px, py = player:centre()
   local hidden = self.board:hide_door(function(x, y)
     return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.door_distance
   end)
   if not hidden then self.board:hide_door(function() return true end) end
   self.overtime = 0
-  self:emit("goal_reached", px, py)
+  self:emit("goal_reached", px, py, nil, player)
 end
 
 -- How close to the Door the nearest of these cells is.
@@ -279,41 +316,38 @@ function Round:warmth(cells)
   return nearest <= Tuning.door_hot and "hot" or nearest <= Tuning.door_warm and "warm" or "cold"
 end
 
--- `fresh` are the cells you have just captured, or nil.
-function Round:update_door(fresh)
+-- `fresh` are the cells that player has just captured, or nil.
+function Round:update_door(player, fresh)
   local board = self.board
-  if not board.door and board:is_goal_reached() then self:reach_goal() end
+  if not board.door and board:is_goal_reached() then self:reach_goal(player) end
   if not board.door then return end
   local found = board:is_door_found()
   if found and not self.was_door_found then
-    self:emit("door_found", board.door.x - 0.5, board.door.y - 0.5)
+    self:emit("door_found", board.door.x - 0.5, board.door.y - 0.5, nil, player)
   elseif fresh and not found then
-    local x, y = self.player:centre()
-    self:emit("searched", x, y, { warmth = self:warmth(fresh), cells = fresh, body = self.player:cells() })
+    self:emit_at(player, "searched", { warmth = self:warmth(fresh), cells = fresh, body = player:cells() })
   end
   self.was_door_found = found
 end
 
-function Round:update_player(dt, intent)
-  local player = self.player
+function Round:update_player(dt, player, intent)
   player.exposed = math.max(0, player.exposed - dt)
   player.invulnerable = math.max(0, player.invulnerable - dt)
   player.reload = math.max(0, player.reload - dt)
-  if intent.turn ~= 0 and player:turn(self.board, intent.turn) then self:emit("turned", player:centre()) end
+  if intent.turn ~= 0 and player:turn(self.board, intent.turn) then self:emit_at(player, "turned") end
   player:move(dt, self.board, intent)
-  if intent.buy then self:buy() end
-  local firing = self:fire(intent)
-  local fresh = self:update_capture(dt, intent, firing)
-  self:update_door(fresh)
-  self:update_leaving(dt, intent, firing)
+  if intent.buy then self:buy(player) end
+  local firing = self:fire(player, intent)
+  local fresh = self:update_capture(dt, player, intent, firing)
+  self:update_door(player, fresh)
+  self:update_leaving(dt, player, intent, firing)
 end
 
 function Round:update_drops()
-  local cells = self.player:cells()
   remove_where(self.drops, function(drop)
-    for _, cell in ipairs(cells) do
-      if cell.x == drop.x and cell.y == drop.y then
-        self:collect_shard(drop.x - 0.5, drop.y - 0.5)
+    for _, player in ipairs(self.players) do
+      if player:covers(drop.x, drop.y) then
+        self:collect_shard(player, drop.x - 0.5, drop.y - 0.5)
         return true
       end
     end
@@ -321,14 +355,15 @@ function Round:update_drops()
   end)
 end
 
--- `steps` is how far it raises the Multiplier, if not as far as a shot does.
-function Round:kill(monster, steps)
+-- `player` is who destroyed it, if it was one. `steps` is how far it raises the
+-- Multiplier, if not as far as a shot does.
+function Round:kill(monster, player, steps)
   monster.dead = true
   if self.spree:raise(steps or Tuning.shot_steps) then
-    self:emit("spree_up", monster.x, monster.y, self.spree.multiplier)
+    self:emit("spree_up", monster.x, monster.y, self.spree.multiplier, player)
   end
   self.spawn_wait = math.max(self.spawn_wait, Tuning.respite)
-  self:emit("killed", monster.x, monster.y)
+  self:emit("killed", monster.x, monster.y, nil, player)
   if math.random() < Tuning.drop_chance then
     local x, y = self.board:nearest_cell(monster.x, monster.y)
     table.insert(self.drops, { x = x, y = y })
@@ -337,13 +372,12 @@ end
 
 function Round:update_shots(dt)
   local step = Tuning.shot_speed * dt
-  local pierces = self.player:rank("laser") >= Tuning.pierce_rank
   remove_where(self.shots, function(shot)
     shot.x, shot.y = shot.x + shot.dx * step, shot.y + shot.dy * step
     shot.left = shot.left - step
     if shot.left <= 0 or shot.x < 0 or shot.y < 0 or shot.x > Board.COLS or shot.y > Board.ROWS then return true end
     if self.boss and self.boss:is_touched_by(shot, SHOT_RADIUS) then
-      self.boss:struck(self)
+      self.boss:struck(self, shot.shooter)
       return true
     end
     for _, monster in ipairs(self.monsters) do
@@ -352,8 +386,12 @@ function Round:update_shots(dt)
         shot.struck[monster] = true
         monster.toughness = monster.toughness - 1
         monster.flash = 0.1
-        if monster.toughness <= 0 then self:kill(monster) else self:emit("struck", monster.x, monster.y) end
-        if not pierces then return true end
+        if monster.toughness <= 0 then
+          self:kill(monster, shot.shooter)
+        else
+          self:emit("struck", monster.x, monster.y, nil, shot.shooter)
+        end
+        if shot.shooter:rank("laser") < Tuning.pierce_rank then return true end
       end
     end
     return false
@@ -361,32 +399,34 @@ function Round:update_shots(dt)
   remove_where(self.monsters, function(monster) return monster.dead end)
 end
 
-function Round:end_spree()
+-- A Hit on that player ends the Spree.
+function Round:end_spree(player)
   if self.spree.multiplier == 1 then return end
   self.spree:finish()
-  self:emit("spree_over", self.player:centre())
+  self:emit_at(player, "spree_over")
 end
 
 -- A `deadly` Hit costs a Life, whatever you have to lose before it.
-function Round:hurt_player(deadly)
-  local player = self.player
+function Round:hurt_player(player, deadly)
   local x, y = player:centre()
-  self:end_spree()
+  self:end_spree(player)
   self.stats.hits = self.stats.hits + 1
   self.board:spoil(player:cells())
-  self.leaving, self.has_let_go = 0, false
-  local cost = player:take_hit(self.board, START_X, START_Y, deadly)
+  local cost = player:take_hit(self.board, deadly)
   if cost == "shield" then
-    self:emit("lost_shield", x, y)
+    self:emit("lost_shield", x, y, nil, player)
   elseif cost == "piece" then
-    self:emit("lost_piece", x, y)
+    self:emit("lost_piece", x, y, nil, player)
   else
-    self:emit("lost_life", x, y)
+    self.lives = self.lives - 1
+    self:emit("lost_life", x, y, nil, player)
     -- A Boss may have taken the cell you start again on.
-    if self.board:claim(START_X, START_Y) then self:collect_shard(START_X - 0.5, START_Y - 0.5) end
+    if self.board:claim(player.start_x, player.start_y) then
+      self:collect_shard(player, player.start_x - 0.5, player.start_y - 0.5)
+    end
     if self.overtime then self.overtime = 0 end
     self.ghost = nil
-    if player.lives <= 0 then self.outcome = "lost" end
+    if self.lives <= 0 then self.outcome = "lost" end
   end
 end
 
@@ -426,11 +466,10 @@ function Round:is_open_at(x, y)
   return self:is_floor_at(x, y)
 end
 
--- What your step does to the Monster it runs into on your own ground: "crushed"
+-- What that player's step does to the Monster it runs into on their ground: "crushed"
 -- against the edge of the board, "dropped" into a pit unless it flies, or nil if
 -- it has room to be pushed.
-function Round:trap(monster)
-  local player = self.player
+function Round:trap(monster, player)
   if not player:is_moving() or player.pushed then return nil end
   if not self:is_ground_at(monster.x, monster.y) then return nil end
   local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
@@ -447,7 +486,7 @@ function Round:trap(monster)
   return nil
 end
 
--- Your body is solid: move the Monster clear of it and throw it back.
+-- A body is solid: move the Monster clear of it and throw it back.
 function Round:bounce(monster)
   local x, y = self:nearest_free_spot(monster)
   local away = util.vec_normalize({ x = x - monster.x, y = y - monster.y })
@@ -455,8 +494,28 @@ function Round:bounce(monster)
   monster:bounce(away.x, away.y, self)
 end
 
+-- The Monster is destroyed by the step of one of the players it touches, or thrown back,
+-- which hurts them.
+function Round:touch(monster, touched)
+  for _, player in ipairs(touched) do
+    local fate = self:trap(monster, player)
+    if fate then
+      self:emit(fate, monster.x, monster.y, {
+        dx = player.x - player.from_x,
+        dy = player.y - player.from_y,
+        angle = monster.angle,
+      }, player)
+      self:kill(monster, player, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+      return
+    end
+  end
+  self:bounce(monster)
+  for _, player in ipairs(touched) do
+    if player.invulnerable <= 0 and not player:is_safe(self.board) then self:hurt_player(player) end
+  end
+end
+
 function Round:update_monsters(dt)
-  local player = self.player
   for _, monster in ipairs(self.monsters) do
     local mood = monster.mood
     monster:update(dt, self)
@@ -469,37 +528,23 @@ function Round:update_monsters(dt)
   for _, monster in ipairs(self.monsters) do
     monster.x = util.clamp(monster.x, MONSTER_RADIUS, Board.COLS - MONSTER_RADIUS)
     monster.y = util.clamp(monster.y, MONSTER_RADIUS, Board.ROWS - MONSTER_RADIUS)
-    if self:touches_body(monster.x, monster.y) then
-      local fate = self:trap(monster)
-      if fate then
-        self:emit(fate, monster.x, monster.y, {
-          dx = player.x - player.from_x,
-          dy = player.y - player.from_y,
-          angle = monster.angle,
-        })
-        self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
-        goto continue
-      end
-      self:bounce(monster)
-      if player.invulnerable <= 0 and not player:is_safe(self.board) then self:hurt_player() end
-    end
-    ::continue::
+    local touched = self:touched_players(monster.x, monster.y)
+    if #touched > 0 then self:touch(monster, touched) end
   end
 end
 
--- Is any cell of your body under the Boss?
-function Round:is_under_boss()
-  for _, cell in ipairs(self.player:cells()) do
+-- Is any cell of that player's body under the Boss?
+function Round:is_under_boss(player)
+  for _, cell in ipairs(player:cells()) do
     if self.boss:covers(cell.x, cell.y) then return true end
   end
   return false
 end
 
--- Push you out from under the Boss, which hurts unless you are `safe`.
-function Round:leave_boss(safe)
-  local player = self.player
-  if player.invulnerable <= 0 and not safe then self:hurt_player() end
-  if self:is_under_boss() then -- a lost Piece or Life may have moved you already
+-- Push that player out from under the Boss, which hurts unless they are `safe`.
+function Round:leave_boss(player, safe)
+  if player.invulnerable <= 0 and not safe then self:hurt_player(player) end
+  if self:is_under_boss(player) then -- a lost Piece or Life may have moved you already
     player:push_out(self.board, function(x, y) return self.boss:covers(x, y) end)
   end
 end
@@ -515,7 +560,9 @@ end
 function Round:stomp()
   local boss, board = self.boss, self.board
   local cells = boss:cells()
-  local safe, filled, armored = self.player:is_safe(board), board:owns_all(cells), self:is_boss_armored()
+  local filled, armored = board:owns_all(cells), self:is_boss_armored()
+  local safe = {} -- by player, before they lose any Ground
+  for i, player in ipairs(self.players) do safe[i] = player:is_safe(board) end
   local hurts, blocked = filled and not armored, filled and armored
   local x, y = boss:centre()
   if hurts then
@@ -541,7 +588,9 @@ function Round:stomp()
       end
     end
   end
-  if self:is_under_boss() then self:leave_boss(safe) end
+  for i, player in ipairs(self.players) do
+    if self:is_under_boss(player) then self:leave_boss(player, safe[i]) end
+  end
 end
 
 -- All other Monsters go with their Boss, and nothing can hurt you any more. The Door is
@@ -559,7 +608,9 @@ function Round:update_boss(dt)
   local boss = self.boss
   if not boss then return end
   boss:update(dt, self)
-  if boss:is_on_floor() and self:is_under_boss() then self:leave_boss(self.player:is_safe(self.board)) end
+  for _, player in ipairs(self.players) do
+    if boss:is_on_floor() and self:is_under_boss(player) then self:leave_boss(player, player:is_safe(self.board)) end
+  end
   local armored = self:is_boss_armored()
   if armored ~= self.was_armored then self:emit(armored and "armor_closed" or "armor_opened", boss:centre()) end
   self.was_armored = armored
@@ -610,12 +661,11 @@ end
 -- Monsters arrive away from you, never on your ground and never over a pit. With no
 -- such cell left, nothing comes until there is one.
 function Round:warn_of_monster(kind)
-  local px, py = self.player:centre()
   local spots = {}
   for y = 0.5, Board.ROWS do
     for x = 0.5, Board.COLS do
-      local far = util.vec_dist({ x = x, y = y }, { x = px, y = py }) >= Tuning.spawn_distance
-      if far and self:is_open_at(x, y) and not self:is_ground_at(x, y) then
+      local _, distance = self:nearest_player(x, y)
+      if distance >= Tuning.spawn_distance and self:is_open_at(x, y) and not self:is_ground_at(x, y) then
         table.insert(spots, { x = x, y = y, left = Tuning.spawn_warning, kind = kind })
       end
     end
@@ -644,12 +694,11 @@ end
 
 -- The cell at the edge of the board that is farthest from you.
 function Round:farthest_edge()
-  local px, py = self.player:centre()
   local farthest, best_x, best_y = -1, nil, nil
   for y = 0.5, Board.ROWS do
     for x = 0.5, Board.COLS do
       local at_edge = x < 1 or y < 1 or x > Board.COLS - 1 or y > Board.ROWS - 1
-      local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
+      local _, distance = self:nearest_player(x, y)
       if at_edge and distance > farthest then farthest, best_x, best_y = distance, x, y end
     end
   end
@@ -662,25 +711,33 @@ function Round:update_overtime(dt)
   if not self.overtime then return end
   local before = self.overtime
   self.overtime = before + dt
-  if before < Tuning.hurry_time and self.overtime >= Tuning.hurry_time then self:emit("hurry", self.player:centre()) end
+  if before < Tuning.hurry_time and self.overtime >= Tuning.hurry_time then self:emit("hurry") end
   if not self.ghost then
     if self.overtime < Tuning.ghost_time then return end
     self.ghost = Ghost.new(self:farthest_edge())
     self:emit("ghost_came", self.ghost.x, self.ghost.y)
   end
-  local player, ghost = self.player, self.ghost
-  ghost:update(dt, player.x - 0.5, player.y - 0.5)
-  if player.invulnerable <= 0 and self:touches_body(ghost.x, ghost.y) then self:hurt_player(true) end
+  local ghost = self.ghost
+  local target = self:nearest_player(ghost.x, ghost.y)
+  ghost:update(dt, target.x - 0.5, target.y - 0.5)
+  for _, player in ipairs(self:touched_players(ghost.x, ghost.y)) do
+    if player.invulnerable <= 0 then
+      self:hurt_player(player, true)
+      return -- the Ghost is gone
+    end
+  end
 end
 
-function Round:update(dt, intent)
+-- After `dt` comes an intent for each player, in the order of `players`.
+function Round:update(dt, ...)
   self.events = {}
   if self.outcome then return end
   self.stats.time = self.stats.time + dt
   if self.spree:update(dt) then
-    self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over", self.player:centre())
+    self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over")
   end
-  self:update_player(dt, intent)
+  local intents = { ... }
+  for i, player in ipairs(self.players) do self:update_player(dt, player, intents[i]) end
   self.board:update(dt)
   self:update_drops()
   if self.outcome then return end
