@@ -79,6 +79,13 @@ local function add_dasher(round, x, y)
   return dasher
 end
 
+-- How many "Dashers,Hunters" there are.
+local function count_monsters(round)
+  local count = { dasher = 0, hunter = 0 }
+  for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
+  return count.dasher .. "," .. count.hunter
+end
+
 local tests = {}
 
 tests["each form contains the one before"] = function()
@@ -862,10 +869,7 @@ tests["more Monsters come as your share grows, Dashers first"] = function()
     local round = Round.new()
     for i = 0, case[1] - 1 do round.board:claim(i % 18 + 1, i // 18 + 1) end
     run(round, 30)
-    local count = { dasher = 0, hunter = 0 }
-    for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
-    equal(count.dasher, case[2], "Dashers at " .. case[1] .. " cells")
-    equal(count.hunter, case[3], "Hunters at " .. case[1] .. " cells")
+    equal(count_monsters(round), case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
   end
 end
 
@@ -1193,9 +1197,7 @@ tests["board 2 starts harder than board 1 and peaks higher"] = function()
     local round = Round.new(Boards[2])
     own_first(round, case[1])
     run(round, 40)
-    local count = { dasher = 0, hunter = 0 }
-    for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
-    equal(count.dasher .. "," .. count.hunter, case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
+    equal(count_monsters(round), case[2] .. "," .. case[3], "Dashers and Hunters at " .. case[1] .. " cells")
   end
 end
 
@@ -1591,35 +1593,29 @@ tests["board 3 opens with a shadow in the middle, then the Stomper"] = function(
   equal(round.boss.mood, "landing", "mood once down")
 end
 
--- A Stomper that has taken that many hits, and hops around without ever leaping.
-local function hurt_boss_round(hits)
+-- A Stomper that so many Stomps have hurt, and that never leaps again.
+local function hurt_boss_round(stomps)
   local round, boss = boss_round()
-  boss.toughness = boss.toughness - hits
+  boss.toughness = boss.toughness - stomps
   boss.roam_left = math.huge
   round.spawn_wait = 0
   return round, boss
 end
 
-local function count_monsters(round)
-  local count = { dasher = 0, hunter = 0 }
-  for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
-  return count.dasher .. "," .. count.hunter
-end
-
-tests["each hit on the Stomper brings more Monsters, Dashers first"] = function()
+tests["each Stomp that hurts the Stomper brings more Monsters, Dashers first"] = function()
   for i, expected in ipairs({ "2,0", "2,1", "3,1", "3,2", "4,3" }) do
-    local hits = i - 1
-    local round = hurt_boss_round(hits)
+    local stomps = i - 1
+    local round = hurt_boss_round(stomps)
     run(round, 30)
-    equal(count_monsters(round), expected, "Dashers and Hunters after " .. hits .. " hits")
+    equal(count_monsters(round), expected, "Dashers and Hunters after " .. stomps .. " of them")
   end
 end
 
 tests["losing Ground to the Stomper doesn't thin out the Monsters"] = function()
   local round, boss = hurt_boss_round(2)
-  own_first(round, 100)
+  own_first(round, 110) -- 61% of the floor, then 54%
   run(round, 30)
-  equal(count_monsters(round), "3,1", "Dashers and Hunters with 100 Cells")
+  equal(count_monsters(round), "3,1", "Dashers and Hunters with 110 Cells")
   round.board:erase(boss:cells())
   round.monsters = {}
   run(round, 30)

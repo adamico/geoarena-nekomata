@@ -291,7 +291,7 @@ local function draw_hunter(hunter, outline, edged)
   draw_eye(x, y, 6, hunter.angle)
   local sign = MOOD_SIGNS[hunter.mood]
   if not sign then return end
-  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end
+  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
   gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT)
 end
 

@@ -48,7 +48,7 @@ return {
   {
     boss = "stomper",
     armor = 0.3,
-    -- Board 1's build-up, with one step for each hit on the Stomper.
+    -- Board 1's build-up, with one step for each Stomp that hurts the Stomper.
     pressure = {
       { below = 0.2, dasher = 2, hunter = 0, interval = 3 },
       { below = 0.4, dasher = 2, hunter = 1, hunter_speed = 0.6, interval = 3 },
