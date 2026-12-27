@@ -104,7 +104,7 @@ local function draw_victory(game)
 end
 
 local function draw_result(game, title, color, prompt)
-  local round, score = game.run.round, game.run:score()
+  local round, score, count = game.run.round, game.run:score(), player_count(game)
   local stats = round.stats
   View.draw(round, game.juice, score)
   gfx.rect_fill(60, 34, 200, 128, gfx.COLOR_BLACK)
@@ -114,23 +114,30 @@ local function draw_result(game, title, color, prompt)
   local lines = {
     ("Points %d"):format(round.points),
     ("Score %d"):format(score),
-    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game, player_count(game))),
+    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game, count)),
     ("Best multiplier x%d"):format(round.spree.highest),
     ("Time %d:%02d"):format(stats.time // 60, stats.time % 60 // 1),
     ("Hits taken %d"):format(stats.hits),
   }
+  if count == 2 then table.remove(lines, 1) end -- with a single Board, they are the Score
   for i, line in ipairs(lines) do
     local text, ink = line, gfx.COLOR_WHITE
     if type(line) == "table" then text, ink = line[1], line[2] end
     View.text_centred(text, MIDDLE, 54 + i * 12, ink)
   end
-  View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
+  if count == 2 then
+    View.text_centred("Press " .. Controls.shared_label(input.BTN1) .. " to " .. prompt, MIDDLE, 132, gfx.COLOR_YELLOW)
+    View.text_centred(Controls.shared_label(input.BTN2) .. ": back to the title", MIDDLE, 146, gfx.COLOR_INDIGO)
+  else
+    View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
+  end
 end
 
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
 local function start_run(game, count)
   game.run = Run.new(count)
+  game.title = nil -- it begins again when you come back to it
   game.best_before = best_score(game, count) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
   return "playing"
@@ -146,7 +153,7 @@ local function continue_run(game)
 end
 
 -- `jingles(is_best)` lists what to play, and `go_on(game)` does what the button is for and
--- returns the next scene.
+-- returns the next scene. Two players can also go back to the title.
 local function result_scene(draw, jingles, go_on)
   return {
     enter = function(game)
@@ -156,7 +163,9 @@ local function result_scene(draw, jingles, go_on)
     end,
     update = function(game, dt)
       game.shown = game.shown + dt
-      if game.shown >= RESULT_PAUSE and Controls.pressed(input.BTN1) then return go_on(game) end
+      if game.shown < RESULT_PAUSE then return end
+      if Controls.pressed(input.BTN1) then return go_on(game) end
+      if player_count(game) == 2 and Controls.pressed(input.BTN2) then return "title" end
     end,
     draw = draw,
   }
@@ -170,6 +179,9 @@ end
 local function board_jingles() return { "jingle_board" } end
 local function victory_jingles(is_best)
   return is_best and { "jingle_world", "jingle_record", "title" } or { "jingle_world", "title" }
+end
+local function test_jingles(is_best)
+  return is_best and { "jingle_board", "jingle_record" } or { "jingle_board" }
 end
 local function lost_jingles(is_best)
   return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
@@ -221,18 +233,27 @@ local scenes = util.state_machine({
     draw = draw_controls,
   },
   playing = {
-    enter = function(game) game.juice = Feedback.new() end,
+    enter = function(game)
+      game.juice = Feedback.new()
+      game.missing = {} -- the numbers of the players whose device is lost: all waits for them
+    end,
     update = function(game, dt)
+      local was_waiting = #game.missing > 0
+      game.missing = Controls.missing(player_count(game))
+      if #game.missing > 0 or was_waiting then return end -- the press that joins mustn't do anything else
       game.run.round:update(dt, read_intents(player_count(game)))
       Feedback.update(game.juice, game.run.round, dt)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
-    draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
+    draw = function(game)
+      View.draw(game.run.round, game.juice, game.run:score())
+      if #game.missing > 0 then Join.draw_missing(game.missing) end
+    end,
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
   run_cleared = result_scene(draw_victory, victory_jingles, play_again),
-  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), board_jingles, play_again), -- for two
+  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again), -- for two
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, play_again),
 }, { field = "scene" })
 

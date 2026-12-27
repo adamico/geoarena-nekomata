@@ -103,11 +103,43 @@ function Controls.has_joined(player)
   return input.joined(player)
 end
 
+-- The numbers of those in a Run for `count` players who have no device, or no longer. Someone
+-- who plays alone can use any device, so they are never missing.
+function Controls.missing(count)
+  local numbers = {}
+  if count == 1 then return numbers end
+  for player = 1, count do
+    if not Controls.has_joined(player) then table.insert(numbers, player) end
+  end
+  return numbers
+end
+
+local MOST_PLAYERS = 4 -- as the engine counts them: a device that nobody plays with can have a number too
+
+-- Can someone still join with the keyboard?
+function Controls.is_keyboard_free()
+  for player = 1, MOST_PLAYERS do
+    if input.last_source(player) == input.SOURCE_KEYBOARD then return false end
+  end
+  return true
+end
+
 -- The name of the control on the device in use, for prompts.
 function Controls.label(action, player)
   see_bindings(player)
   if on_pad(player) then return input.mapping_for(ON_PAD[action] or action, player) or "?" end
   return our_key(action) or input.mapping_for(action, player) or "?"
+end
+
+-- The same for two players: its name on the device of each, or on the one in use while nobody
+-- has joined.
+function Controls.shared_label(action)
+  local names = {}
+  for player = 1, 2 do
+    local name = Controls.has_joined(player) and Controls.label(action, player)
+    if name and name ~= names[1] then table.insert(names, name) end
+  end
+  return #names > 0 and table.concat(names, " / ") or Controls.label(action)
 end
 
 -- What a gamepad calls these, as long as nobody has touched one.

@@ -1,5 +1,6 @@
 -- The screen on which two people each press a button on their own device to join. It shows
--- who has which body, and the first to press gets the blue one.
+-- who has which body, and the first to press gets the blue one. If a
+-- device is lost during the Run, it says how to come back.
 
 local Controls = require("src.controls")
 local View = require("src.view")
@@ -11,14 +12,12 @@ local TOP, WIDTH, HEIGHT = 40, 128, 94
 local LEFTS = { 24, 168 }
 local DOT = 32
 
--- What the devices of those who have joined call that button, or the one in use.
-local function label(action)
-  local names = {}
-  for number = 1, 2 do
-    local name = Controls.has_joined(number) and Controls.label(action, number)
-    if name and name ~= names[1] then table.insert(names, name) end
+-- What to press on a device that hasn't joined, in two lines.
+local function draw_ways_to_join(middle, y)
+  if Controls.is_keyboard_free() then
+    View.text_centred("Keyboard: press " .. Controls.join_key(), middle, y, gfx.COLOR_LIGHT_GRAY)
   end
-  return #names > 0 and table.concat(names, " / ") or Controls.label(action)
+  View.text_centred("Gamepad: A or Cross", middle, y + 14, gfx.COLOR_LIGHT_GRAY)
 end
 
 local function draw_player(number)
@@ -31,11 +30,7 @@ local function draw_player(number)
     View.text_centred(Controls.on_pad(number) and "Gamepad" or "Keyboard", middle, TOP + 70, gfx.COLOR_WHITE)
     return
   end
-  local partner = 3 - number
-  if not Controls.has_joined(partner) or Controls.on_pad(partner) then -- or else the keyboard is taken
-    View.text_centred("Keyboard: press " .. Controls.join_key(), middle, TOP + 62, gfx.COLOR_LIGHT_GRAY)
-  end
-  View.text_centred("Gamepad: A or Cross", middle, TOP + 76, gfx.COLOR_LIGHT_GRAY)
+  draw_ways_to_join(middle, TOP + 62)
 end
 
 function Join.draw()
@@ -43,9 +38,24 @@ function Join.draw()
   View.text_centred("2 PLAYERS", MIDDLE, 6, gfx.COLOR_WHITE, 2)
   for number = 1, 2 do draw_player(number) end
   local is_full = Controls.has_joined(1) and Controls.has_joined(2)
-  local prompt = is_full and ("Press %s to start"):format(label(input.BTN1)) or "Press a button on your own device to join"
+  local prompt = is_full and ("Press %s to start"):format(Controls.shared_label(input.BTN1))
+    or "Press a button on your own device to join"
   View.text_centred(prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
-  View.text_centred(label(input.BTN2) .. ": go back", MIDDLE, 160, gfx.COLOR_INDIGO)
+  View.text_centred(Controls.shared_label(input.BTN2) .. ": go back", MIDDLE, 160, gfx.COLOR_INDIGO)
+end
+
+-- Over a Run that waits for the players with these `numbers`, whose devices are lost.
+function Join.draw_missing(numbers)
+  local left, top, width, height = 60, 46, 200, 96
+  gfx.rect_fill(left, top, width, height, gfx.COLOR_BLACK)
+  gfx.rect(left, top, width, height, gfx.COLOR_LIGHT_GRAY)
+  View.text_centred("PAUSED", MIDDLE, top + 6, gfx.COLOR_WHITE, 2)
+  local is_one = #numbers == 1
+  local who = is_one and ("Player %d has no device"):format(numbers[1]) or "Both players have no device"
+  View.text_centred(who, MIDDLE, top + 34, gfx.COLOR_YELLOW)
+  if is_one then View.draw_dot(numbers[1], left + 12, top + 34, 12) end
+  draw_ways_to_join(MIDDLE, top + 52)
+  if not is_one then View.text_centred("The first to press is player 1", MIDDLE, top + 80, gfx.COLOR_INDIGO) end
 end
 
 return Join

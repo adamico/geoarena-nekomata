@@ -190,8 +190,8 @@ tests["L2 captures, L1 and R1 turn, and R2 buys"] = function()
   equal(read_with({ input.R2 }).buy, false, "R2 held")
 end
 
--- Plays with one device for each player, in order: its `source`, and what is `down`, which
--- are keys, or a pad's actions. The last one is the latest to be used, and `remaps` are the
+-- Plays with one device for each player, in order: its `source`, or none for a player whose
+-- device is lost, and what is `down`, which are keys, or a pad's actions. The last one is the latest to be used, and `remaps` are the
 -- keys chosen in the pause menu.
 local function with_devices(devices, remaps, play)
   local engine = { [input.BTN1] = "J", [input.BTN2] = "K", [input.BTN3] = "L", [input.BTN4] = ";", [input.L1] = "U",
@@ -217,13 +217,15 @@ local function with_devices(devices, remaps, play)
   end
   local fakes = {
     held = action_down, pressed = action_down, key_held = key_down, key_pressed = key_down,
+    joined = function(player) return devices[player] ~= nil and devices[player].source ~= nil end,
     last_source = function(player)
       local device = devices[player or #devices]
       return device and device.source
     end,
     mapping_for = function(action, player)
       local device = devices[player or #devices]
-      return device and (on_pad(device) and "pad " .. action or engine[action])
+      if not device or not device.source then return nil end
+      return on_pad(device) and "pad " .. action or engine[action]
     end,
     stick = function(n, player)
       local device = devices[player or #devices]
@@ -303,6 +305,8 @@ end
 local function keyboard(...) return { source = input.SOURCE_KEYBOARD, down = { ... } } end
 local function gamepad(...) return { source = input.SOURCE_GAMEPAD, down = { ... } } end
 
+local function nobody() return { down = {} } end
+
 local function same_intent(actual, expected, what)
   for name, value in pairs(intent(expected)) do equal(actual[name], value, what .. ", " .. name) end
 end
@@ -314,6 +318,42 @@ tests["a keyboard and a gamepad each tell only what their own player wants"] = f
   pad, keys = both_read(gamepad(input.LEFT, input.R2, input.BTN2), keyboard())
   same_intent(pad, { move_x = -1, tap_x = -1, capture = true, aim_x = 1 }, "the gamepad")
   same_intent(keys, {}, "the idle keyboard")
+end
+
+tests["a Run for two misses whoever has no device, and someone alone is never missing"] = function()
+  local function missing(devices, count)
+    local numbers
+    with_devices(devices, {}, function() numbers = table.concat(Controls.missing(count), " ") end)
+    return numbers
+  end
+  equal(missing({ keyboard(), gamepad() }, 2), "", "with both devices")
+  equal(missing({ nobody(), gamepad() }, 2), "1", "player 1's device lost")
+  equal(missing({ keyboard() }, 2), "2", "player 2's device lost")
+  equal(missing({ nobody(), nobody(), gamepad() }, 2), "1 2", "both lost, and a third device there")
+  equal(missing({}, 1), "", "alone, before any device is used")
+  equal(missing({ nobody(), keyboard() }, 1), "", "alone, after changing from a lost gamepad to the keyboard")
+end
+
+tests["the keyboard is free to join with until it has a number, whichever that is"] = function()
+  local function is_free(...)
+    local free
+    with_devices({ ... }, {}, function() free = Controls.is_keyboard_free() end)
+    return free
+  end
+  equal(is_free(gamepad(), gamepad()), true, "two gamepads")
+  equal(is_free(nobody(), keyboard()), false, "player 2 on the keyboard")
+  equal(is_free(nobody(), gamepad(), keyboard()), false, "the keyboard used by a third person")
+end
+
+tests["a prompt for two names the button on both devices, once if it is the same"] = function()
+  local function prompt(...)
+    local text
+    with_devices({ ... }, {}, function() text = Controls.shared_label(input.BTN1) end)
+    return text
+  end
+  equal(prompt(keyboard(), gamepad()), "K / pad " .. input.BTN1, "two kinds of device")
+  equal(prompt(gamepad(), gamepad()), "pad " .. input.BTN1, "two gamepads")
+  equal(prompt(nobody(), keyboard()), "K", "one device lost")
 end
 
 tests["our keys and the swapped triggers go to whoever has that device"] = function()
