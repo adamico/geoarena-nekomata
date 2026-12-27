@@ -19,7 +19,9 @@ The ghost is the exception to keeping a target. It goes for whoever is nearest a
 pause, or the other player could capture in peace for ever.
 
 This is a design. It is first built as a test page with the first board, apart from the
-game, and Andrea decides after playing it with someone.
+game, and Andrea decides after playing it with someone. It has to answer one
+question: do the two talk and plan together, as in "I'll lure it, you capture"? If each
+plays alone on the same board, the design has failed, even if it is fun for a while.
 
 ## Considered Options
 
