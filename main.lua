@@ -4,6 +4,7 @@
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
+local Join = require("src.join")
 local Music = require("src.music")
 local Run = require("src.run")
 local Title = require("src.title")
@@ -17,21 +18,27 @@ end
 
 local MIDDLE = 160
 
--- What outlives the game: `best_score`, once there is one.
+-- What outlives the game: the best Score of each kind of Run, once there is one.
+local BEST = { "best_score", "best_score_for_two" } -- by the number of players
+
 local function saved(game)
   game.saved = game.saved or neko.load() or {}
   return game.saved
 end
 
-local function best_score(game)
-  return saved(game).best_score or 0
+local function best_score(game, count)
+  return saved(game)[BEST[count]] or 0
+end
+
+local function player_count(game)
+  return #game.run.round.players
 end
 
 -- The Score so far is safe each time a card shows, also if you close the game then.
 local function save_best(game)
-  local score = game.run:score()
-  if score <= best_score(game) then return end
-  saved(game).best_score = score
+  local score, count = game.run:score(), player_count(game)
+  if score <= best_score(game, count) then return end
+  saved(game)[BEST[count]] = score
   neko.save(saved(game))
 end
 
@@ -92,7 +99,7 @@ end
 local function draw_victory(game)
   local score, totals = game.run:score(), game.run:totals()
   Victory.draw(game.shown, game.run.round.players[1], {
-    score = score, best = best_score(game), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
+    score = score, best = best_score(game, 1), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
   }, key(input.BTN1))
 end
 
@@ -107,7 +114,7 @@ local function draw_result(game, title, color, prompt)
   local lines = {
     ("Points %d"):format(round.points),
     ("Score %d"):format(score),
-    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game)),
+    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game, player_count(game))),
     ("Best multiplier x%d"):format(round.spree.highest),
     ("Time %d:%02d"):format(stats.time // 60, stats.time % 60 // 1),
     ("Hits taken %d"):format(stats.hits),
@@ -122,12 +129,15 @@ end
 
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
-local function start_run(game)
-  game.run = Run.new()
-  game.best_before = best_score(game) -- the one to beat, all through this Run
+local function start_run(game, count)
+  game.run = Run.new(count)
+  game.best_before = best_score(game, count) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
   return "playing"
 end
+
+-- With the same players.
+local function play_again(game) return start_run(game, player_count(game)) end
 
 local function continue_run(game)
   game.run:advance()
@@ -165,6 +175,12 @@ local function lost_jingles(is_best)
   return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
 end
 
+-- An intent for each player. Someone alone can use any device.
+local function read_intents(count)
+  if count == 1 then return Controls.read() end
+  return Controls.read(1), Controls.read(2)
+end
+
 local scenes = util.state_machine({
   title = {
     enter = function(game)
@@ -174,10 +190,27 @@ local scenes = util.state_machine({
     end,
     update = function(game, dt)
       Title.update(game.title, dt)
-      if Controls.pressed(input.BTN1) then return start_run(game) end
+      if Controls.pressed(input.BTN1) then return start_run(game, 1) end
       if Controls.pressed(input.BTN2) then return "help" end
+      if Controls.pressed(input.BTN3) then return "join" end
     end,
-    draw = function(game) Title.draw(game.title, key(input.BTN1), key(input.BTN2), best_score(game)) end,
+    draw = function(game)
+      Title.draw(game.title, key(input.BTN1), key(input.BTN3), key(input.BTN2), best_score(game, 1))
+    end,
+  },
+  join = {
+    enter = function(game)
+      Controls.free_players()
+      game.is_full = false -- had both joined a frame ago? The press that joins mustn't start too
+    end,
+    update = function(game)
+      if Controls.pressed(input.BTN2) then return "title" end
+      if game.is_full and (Controls.pressed(input.BTN1, 1) or Controls.pressed(input.BTN1, 2)) then
+        return start_run(game, 2)
+      end
+      game.is_full = Controls.has_joined(1) and Controls.has_joined(2)
+    end,
+    draw = Join.draw,
   },
   help = {
     update = function() if Controls.pressed(input.BTN1) or Controls.pressed(input.BTN2) then return "controls" end end,
@@ -190,15 +223,17 @@ local scenes = util.state_machine({
   playing = {
     enter = function(game) game.juice = Feedback.new() end,
     update = function(game, dt)
-      game.run.round:update(dt, Controls.read())
+      game.run.round:update(dt, read_intents(player_count(game)))
       Feedback.update(game.juice, game.run.round, dt)
-      return game.run:outcome()
+      local outcome = game.run:outcome()
+      return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
     draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
-  run_cleared = result_scene(draw_victory, victory_jingles, start_run),
-  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, start_run),
+  run_cleared = result_scene(draw_victory, victory_jingles, play_again),
+  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), board_jingles, play_again), -- for two
+  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, play_again),
 }, { field = "scene" })
 
 function _init()

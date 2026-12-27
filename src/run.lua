@@ -1,5 +1,5 @@
 -- One playthrough: Board after Board, until the last one is cleared or your last
--- Life is lost. It only decides which Round comes next. The rules of play are
+-- Life is lost. For two it is a test, with only the first Board. It only decides which Round comes next. The rules of play are
 -- all in round.lua.
 
 local Boards = require("src.boards")
@@ -12,6 +12,7 @@ Run.__index = Run
 function Run.new(player_count)
   return setmetatable({
     place = 1,
+    last_place = player_count == 2 and 1 or #Boards,
     round = Round.new(Boards[1], player_count),
     banked = 0, -- Points of the Boards before this one...
     earlier = { time = 0, hits = 0 }, -- ...and their stats
@@ -32,7 +33,7 @@ end
 -- Board follows, "run_cleared" after the last one, or "lost".
 function Run:outcome()
   if self.round.outcome ~= "cleared" then return self.round.outcome end
-  return self.place < #Boards and "board_cleared" or "run_cleared"
+  return self.place < self.last_place and "board_cleared" or "run_cleared"
 end
 
 -- Go on to the next Board, with the same players and what is left of their Lives.

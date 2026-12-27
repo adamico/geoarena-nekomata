@@ -1,6 +1,6 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, red and pink are monsters, yellow is loot. Whatever is about to hurt
+-- ground, orange is your Partner, red and pink are monsters, yellow is loot. Whatever is about to hurt
 -- you is red, whichever monster it comes from.
 
 local Board = require("src.board")
@@ -20,6 +20,7 @@ local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
+local BODY_COLORS = { BODY, gfx.COLOR_ORANGE } -- of each player
 local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
 local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
 local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
@@ -227,15 +228,16 @@ local function draw_player(player, board)
   local cells, body = player:cells(), {}
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
   local tx, ty = player:trail()
+  local color = BODY_COLORS[player.number]
   -- A white outline means you can be hurt. Hidden, the body is see-through too.
-  local outline = player:is_safe(board) and BODY or BODY_CORE
+  local outline = player:is_safe(board) and color or BODY_CORE
   local alpha = player:is_hidden(board) and 0.3 or 1
   local shielded = {}
   for shield = 1, player.shields do
     shielded[player.size == Forms.SQUARE and SQUARE_SHIELDS[shield] or shield] = true
   end
   for i, cell in ipairs(cells) do
-    draw_body_cell(cell, body, tx, ty, BODY, outline, alpha)
+    draw_body_cell(cell, body, tx, ty, color, outline, alpha)
     if shielded[i] then
       -- Inside the outline, which still has to say whether you can be hurt.
       gfx.rect_fill(px(cell.x - 1 + tx) + 1, py(cell.y - 1 + ty) + 1, CELL - 2, CELL - 2, LOOT, SHIELD_ALPHA * alpha)
@@ -601,13 +603,32 @@ end
 
 local TYPING_SPEED = 30 -- letters per second
 
--- A line of the tutorial, typed out letter by letter. It keeps away from you.
+-- Where a line of the tutorial can go: at the edge of these rows, or between the two in
+-- the middle.
+local HINT_PLACES = {
+  { row = 1, y = BOARD_Y + 3 },
+  { row = Board.ROWS, y = BOARD_Y + BOARD_H - 15 },
+  { row = (1 + Board.ROWS) / 2, y = BOARD_Y + BOARD_H // 2 - 6 },
+}
+
+-- The place farthest from everybody. For one player that is never the middle.
+local function hint_y(players)
+  local farthest, best = -1, nil
+  for _, place in ipairs(HINT_PLACES) do
+    local nearest = math.huge
+    for _, player in ipairs(players) do nearest = math.min(nearest, math.abs(player.y - place.row)) end
+    if nearest > farthest then farthest, best = nearest, place.y end
+  end
+  return best
+end
+
+-- A line of the tutorial, typed out letter by letter. It keeps away from every body.
 local function draw_hint(hint, round)
   if not hint then return end
   local typed = math.floor((hint.duration - hint.left) * TYPING_SPEED)
   local width = neko.measure_text(hint.text) + 12
   local left = 160 - width // 2
-  local y = round.players[1].y > Board.ROWS / 2 and BOARD_Y + 3 or BOARD_Y + BOARD_H - 15
+  local y = hint_y(round.players)
   gfx.rect_fill(left, y, width, 12, gfx.COLOR_BLACK, 0.65)
   gfx.text(hint.text:sub(1, typed), left + 4, y + 1, LOOT)
   if typed < #hint.text then gfx.rect_fill(left + 4 + neko.measure_text(hint.text:sub(1, typed)) + 1, y + 3, 4, 7, LOOT) end
@@ -711,6 +732,18 @@ function View.draw_body_at(player, left, middle_y, alpha)
       draw_body_cell(cell, body, tx, ty, BODY, BODY_CORE, 1)
     end
   end
+end
+
+-- A Dot of that player, `size` pixels wide, or only the place for one if there `is_empty`.
+function View.draw_dot(number, x, y, size, is_empty)
+  local color = BODY_COLORS[number]
+  if is_empty then
+    gfx.rect(x, y, size, size, color, 0.5)
+    return
+  end
+  gfx.rect_fill(x, y, size, size, color)
+  gfx.rect(x, y, size, size, BODY_CORE)
+  gfx.rect_fill(x + 3 * size // 8, y + 3 * size // 8, size // 4, size // 4, BODY_CORE)
 end
 
 -- A form on its own, for the page that explains the game: `x, y` is the top left of its pivot cell.

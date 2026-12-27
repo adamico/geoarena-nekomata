@@ -22,17 +22,18 @@ engines are not maintained.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
   and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
-  and `src/title.lua` and `src/victory.lua` draw the first and the last one.
+  and `src/title.lua` and `src/victory.lua` draw the first and the last one. `src/join.lua` draws
+  the one where two people join.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
   you are asked to, and never write one again from scratch. Keep C# out of the Boards' songs (ADR 0011).
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
-  buttons through it, never through `input`.
+  buttons through it, never through `input`. For two players, say which one: each has a device.
 - Rules measure in cells; only `src/view.lua` knows about pixels.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
-- Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
+- Colour: blue is you and your ground, orange is your Partner, red (Hunter, Stomper) and pink (Dasher)
   are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster.
 
 ### Test

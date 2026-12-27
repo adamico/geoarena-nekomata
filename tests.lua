@@ -190,22 +190,46 @@ tests["L2 captures, L1 and R1 turn, and R2 buys"] = function()
   equal(read_with({ input.R2 }).buy, false, "R2 held")
 end
 
--- Plays with a keyboard or a gamepad. `down` lists the keys held, or the pad's
--- actions, and `remaps` the keys the player chose in the pause menu.
-local function with_device(source, down, remaps, play)
+-- Plays with one device for each player, in order: its `source`, and what is `down`, which
+-- are keys, or a pad's actions. The last one is the latest to be used, and `remaps` are the
+-- keys chosen in the pause menu.
+local function with_devices(devices, remaps, play)
   local engine = { [input.BTN1] = "J", [input.BTN2] = "K", [input.BTN3] = "L", [input.BTN4] = ";", [input.L1] = "U",
     [input.R1] = "O", [input.L2] = "7", [input.R2] = "9", [input.LEFT] = "A", [input.RIGHT] = "D", [input.UP] = "W",
     [input.DOWN] = "S", [input.SELECT] = "Tab" }
   for action, key in pairs(remaps) do engine[action] = key end
   local codes = { [input.KEY_SPACE] = "Space", [input.KEY_SEMICOLON] = ";", [input.KEY_7] = "7", [input.KEY_9] = "9" }
   for _, letter in ipairs({ "E", "I", "J", "K", "L" }) do codes[input["KEY_" .. letter]] = letter end
-  local on_pad = source == input.SOURCE_GAMEPAD
-  local function action_down(action) return contains(down, on_pad and action or engine[action]) end
-  local function key_down(code) return not on_pad and contains(down, codes[code]) end
+  local function on_pad(device) return device.source == input.SOURCE_GAMEPAD end
+  local function any(test)
+    for _, device in ipairs(devices) do
+      if test(device) then return true end
+    end
+    return false
+  end
+  local function action_down(action, player)
+    return any(function(device)
+      return (not player or device == devices[player]) and contains(device.down, on_pad(device) and action or engine[action])
+    end)
+  end
+  local function key_down(code)
+    return any(function(device) return not on_pad(device) and contains(device.down, codes[code]) end)
+  end
   local fakes = {
     held = action_down, pressed = action_down, key_held = key_down, key_pressed = key_down,
-    last_source = function() return source end,
-    mapping_for = function(action) return on_pad and "pad " .. action or engine[action] end,
+    last_source = function(player)
+      local device = devices[player or #devices]
+      return device and device.source
+    end,
+    mapping_for = function(action, player)
+      local device = devices[player or #devices]
+      return device and (on_pad(device) and "pad " .. action or engine[action])
+    end,
+    stick = function(n, player)
+      local device = devices[player or #devices]
+      if n ~= 2 or not device or not device.stick then return 0, 0 end
+      return device.stick[1], device.stick[2]
+    end,
   }
   local real = {}
   for name, fake in pairs(fakes) do real[name], input[name] = input[name], fake end
@@ -213,6 +237,10 @@ local function with_device(source, down, remaps, play)
   for name, original in pairs(real) do input[name] = original end
   Controls.label(input.BTN1) -- forgets the remaps
   if not ok then error(message, 0) end
+end
+
+local function with_device(source, down, remaps, play)
+  with_devices({ { source = source, down = down } }, remaps, play)
 end
 
 local function reads(source, down, remaps, expected, what)
@@ -263,6 +291,64 @@ tests["the controls page names both devices, whichever is in use"] = function()
     equal(Controls.key_name(input.L2), "Space", "our key")
     equal(Controls.pad_name(input.L2), "pad " .. input.R2, "a gamepad in use")
   end)
+end
+
+-- What each of two players wants, with a device each.
+local function both_read(first, second, remaps)
+  local intents
+  with_devices({ first, second }, remaps or {}, function() intents = { Controls.read(1), Controls.read(2) } end)
+  return intents[1], intents[2]
+end
+
+local function keyboard(...) return { source = input.SOURCE_KEYBOARD, down = { ... } } end
+local function gamepad(...) return { source = input.SOURCE_GAMEPAD, down = { ... } } end
+
+local function same_intent(actual, expected, what)
+  for name, value in pairs(intent(expected)) do equal(actual[name], value, what .. ", " .. name) end
+end
+
+tests["a keyboard and a gamepad each tell only what their own player wants"] = function()
+  local keys, pad = both_read(keyboard("D", "Space", "I"), gamepad())
+  same_intent(keys, { move_x = 1, tap_x = 1, capture = true, aim_y = -1 }, "the keyboard")
+  same_intent(pad, {}, "the idle gamepad")
+  pad, keys = both_read(gamepad(input.LEFT, input.R2, input.BTN2), keyboard())
+  same_intent(pad, { move_x = -1, tap_x = -1, capture = true, aim_x = 1 }, "the gamepad")
+  same_intent(keys, {}, "the idle keyboard")
+end
+
+tests["our keys and the swapped triggers go to whoever has that device"] = function()
+  for _, keys_first in ipairs({ true, false }) do
+    local keys, pad = keyboard("E"), gamepad(input.R2)
+    local first, second = both_read(keys_first and keys or pad, keys_first and pad or keys)
+    if not keys_first then first, second = second, first end
+    same_intent(first, { buy = true }, "E on the keyboard")
+    same_intent(second, { capture = true }, "the right trigger")
+  end
+  local keys = both_read(keyboard("7"), gamepad())
+  same_intent(keys, {}, "the engine's own key")
+  keys = both_read(keyboard("Q", "Space"), gamepad(), { [input.L2] = "Q", [input.R2] = "Space" })
+  same_intent(keys, { capture = true, buy = true }, "keys chosen in the pause menu")
+end
+
+tests["two gamepads don't mix, nor do their right sticks"] = function()
+  local first, second = gamepad(input.UP), gamepad(input.BTN1, input.R1)
+  first.stick = { -1, 0 }
+  local up, turning = both_read(first, second)
+  same_intent(up, { move_y = -1, tap_y = -1, aim_x = -1 }, "the first")
+  same_intent(turning, { aim_y = 1, turn = 1 }, "the second")
+end
+
+tests["a player without a device wants nothing"] = function()
+  with_devices({ keyboard("D", "Space", "E", "K") }, {}, function() same_intent(Controls.read(2), {}, "player 2") end)
+end
+
+tests["the join screen names a key that joins, whatever you chose in the pause menu"] = function()
+  -- Only a key of the engine's joins. K is one, as its second button.
+  for _, case in ipairs({
+    { {}, "K" }, { { [input.BTN2] = "Q" }, "J" }, { { [input.BTN1] = "Q" }, "Q" },
+  }) do
+    with_devices({ keyboard() }, case[1], function() equal(Controls.join_key(), case[2], "the key") end)
+  end
 end
 
 tests["moving stops at the edge and runs at the set speed"] = function()
@@ -2706,6 +2792,80 @@ tests["two players start in opposite corners, and each does only what their own 
   first.size, second.size = 2, 2
   round:update(DT, intent(), intent({ turn = 1 }))
   equal(first.rotation .. "," .. second.rotation, "0,1", "only the second turned")
+end
+
+tests["each of two players starts on a Cell of Ground"] = function()
+  local round = quiet_round(2)
+  equal(round.board.owned_count, 2, "Cells of Ground")
+  for number, player in ipairs(round.players) do equal(player:is_safe(round.board), true, "player " .. number .. " is Safe") end
+end
+
+tests["a step into your Partner is refused, and nobody is shoved"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(5, 5)
+  second:place(6, 5)
+  run(round, 0.5, { move_x = 1, tap_x = 1 })
+  equal(cell_of(first), "5,5", "the first, going right")
+  equal(cell_of(second), "6,5", "the second")
+  run(round, 0.5, {}, { move_x = -1 })
+  equal(cell_of(second), "6,5", "the second, going left")
+  second.size, second.rotation = 2, 1 -- a Line that also covers the Cell below
+  first:place(5, 6)
+  run(round, 0.5, { move_x = 1 })
+  equal(cell_of(first), "5,6", "the first, beside the other Piece")
+  run(round, 0.1, { move_x = 1, move_y = 1 })
+  equal(cell_of(first), "5,7", "the first, sliding past on a diagonal")
+end
+
+tests["a Turn into your Partner is refused"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(5, 5)
+  first.size = 2
+  second:place(5, 6)
+  round:update(DT, intent({ turn = 1 }), intent())
+  equal(first.rotation, 0, "rotation towards the Partner")
+  round:update(DT, intent({ turn = -1 }), intent())
+  equal(first.rotation, 3, "rotation the other way")
+  equal(cell_of(second), "5,6", "the Partner")
+end
+
+tests["you can step onto a Cell as soon as your Partner starts to leave it"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(6, 5)
+  second:place(5, 5)
+  round:update(DT, intent({ move_x = 1 }), intent({ move_x = 1 }))
+  equal(first:is_moving(), true, "the first is still on its way")
+  equal(cell_of(first) .. " " .. cell_of(second), "7,5 6,5", "both, after one frame")
+end
+
+tests["if two players step onto the same Cell in one frame, player 1 gets it"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(5, 5)
+  second:place(7, 5)
+  round:update(DT, intent({ move_x = 1 }), intent({ move_x = -1 }))
+  equal(cell_of(first) .. " " .. cell_of(second), "6,5 7,5", "cells")
+end
+
+tests["two players capture in different places at once, and either's Ground makes both Safe"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first:place(5, 5)
+  second:place(12, 5)
+  run(round, 1.7, { capture = true }, { capture = true })
+  equal(round.board:owns(5, 5) and round.board:owns(12, 5), true, "both Captures are done")
+  first:place(12, 5)
+  second:place(5, 5)
+  equal(first:is_safe(round.board) and second:is_safe(round.board), true, "each is Safe on the other's Ground")
+end
+
+tests["a Run for two ends after Board 1"] = function()
+  local game = Run.new(2)
+  game.round.outcome = "cleared"
+  equal(game:outcome(), "run_cleared", "outcome")
 end
 
 tests["each of two players has a Capture and a Noise of their own"] = function()

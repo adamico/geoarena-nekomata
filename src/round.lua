@@ -46,6 +46,7 @@ end
 
 local function start(definition, players, lives)
   local board = Board.new(STARTS[1].x, STARTS[1].y, definition)
+  for _, player in ipairs(players) do board:claim(player.start_x, player.start_y) end
   return setmetatable({
     board = board,
     players = players, -- one or two, who play on the same Ground
@@ -78,6 +79,7 @@ function Round.new(definition, player_count)
   for number = 1, player_count or 1 do
     players[number] = Player.new(number, STARTS[number].x, STARTS[number].y)
   end
+  if #players == 2 then players[1].partner, players[2].partner = players[2], players[1] end
   return start(definition, players, Tuning.lives)
 end
 

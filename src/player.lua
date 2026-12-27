@@ -9,7 +9,8 @@ local Tuning = require("src.tuning")
 local Player = {}
 Player.__index = Player
 
--- `number` is their place in the Round's list. They start in the corner (x, y), and again
+-- `number` is their place in the Round's list, which also sets the `partner` of each of two.
+-- They start in the corner (x, y), and again
 -- after each lost Life.
 function Player.new(number, x, y)
   local player = setmetatable({
@@ -113,11 +114,22 @@ function Player:is_hidden(board)
     or board:owns_all(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
 end
 
+-- Is there room for your body on those cells? Your Partner's is as solid as the edge of
+-- the board, and a step frees the cells it leaves as soon as it starts.
+function Player:has_room(board, cells)
+  if not board:has_all(cells) then return false end
+  if not self.partner then return true end
+  for _, cell in ipairs(cells) do
+    if self.partner:covers(cell.x, cell.y) then return false end
+  end
+  return true
+end
+
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.
 function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
-  if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  if not self:has_room(board, cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
   self.from_x, self.from_y = self.x, self.y
   self.x, self.y = self.x + dx, self.y + dy
   self.glide = 0
@@ -183,11 +195,11 @@ function Player:move(dt, board, intent)
   if stepped then self.glide = left end
 end
 
--- A quarter turn, right (1) or left (-1), refused if it would leave the board.
+-- A quarter turn, right (1) or left (-1), refused if there is no room for it.
 function Player:turn(board, direction)
   if not Forms.can_turn(self.size) then return false end
   local rotation = (self.rotation + direction) % 4
-  if not board:has_all(Forms.cells(self.size, rotation, self.x, self.y)) then return false end
+  if not self:has_room(board, Forms.cells(self.size, rotation, self.x, self.y)) then return false end
   self.rotation = rotation
   return true
 end
