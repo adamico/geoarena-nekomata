@@ -94,6 +94,10 @@ _Avoid_: Hit for what your shots do to a **Monster**
 **Life**:
 One of the chances you have to go on, lost by a **Hit** as a **Dot** or by the **Ghost**'s touch. Your lives last the whole **Run**.
 
+**Partner**:
+The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
+_Avoid_: Player 2, ally, teammate, opponent
+
 ### Capturing
 
 **Capture**:
