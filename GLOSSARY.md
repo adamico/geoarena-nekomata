@@ -22,6 +22,10 @@ _Avoid_: Tile, square (the **Square** is a **Form**)
 A gap in the floor that you and **Dashers** can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
 _Avoid_: Wall, hole, gap, void
 
+**Collapse**:
+A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
+_Avoid_: Event, earthquake, trapdoor
+
 **Ground**:
 The **Cells** you own.
 _Avoid_: Territory, owned cells, captured cells, shelter
@@ -88,7 +92,7 @@ Unable to be hurt for a moment after a **Hit**, wherever you stand.
 _Avoid_: Safe
 
 **Hit**:
-A **Monster** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s and the **Boss**'s always cost a **Life**.
+A **Monster** or a **Collapse** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s and the **Boss**'s always cost a **Life**.
 _Avoid_: Hit for what your shots do to a **Monster**
 
 **Life**:
@@ -161,7 +165,7 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** by stepping onto it on your **Ground**, with a **Pit** right behind it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher** by stepping onto it on your **Ground**, with a **Pit** right behind it, or by a **Collapse** under it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
