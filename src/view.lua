@@ -1,7 +1,9 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, orange is your Partner, red and pink are monsters, yellow is loot. Whatever is about to hurt
--- you is red, whichever monster it comes from.
+-- ground, orange is your Partner, red and pink are monsters, yellow is loot.
+-- Whatever is about to hurt you is red, whichever monster it comes from.
+-- The exception is orange next to yellow, which is loot too: it outlines the Shards
+-- on the floor and fills what is left to buy in the lit Slot.
 
 local Board = require("src.board")
 local Forms = require("src.forms")
@@ -563,7 +565,9 @@ local function draw_margins(players)
     -- Over the part of the noise ring that spills onto it.
     gfx.rect_fill(number == 1 and 0 or neko.GAME_W - MARGIN_W, top, MARGIN_W, neko.GAME_H - top, gfx.COLOR_BLACK)
     gfx.rect_fill(x, top, UPRIGHT.w, 3, BODY_COLORS[number])
-    for place in ipairs(PowerBar.SLOTS) do draw_slot(player, place, x, top + 5 + (place - 1) * (UPRIGHT.h + 1), UPRIGHT) end
+    for place in ipairs(PowerBar.SLOTS) do
+      draw_slot(player, place, x, top + 5 + (place - 1) * (UPRIGHT.h + 1), UPRIGHT)
+    end
   end
 end
 

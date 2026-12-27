@@ -37,11 +37,12 @@ function Join.draw()
   gfx.clear(gfx.COLOR_BLACK)
   View.text_centred("2 PLAYERS", MIDDLE, 6, gfx.COLOR_WHITE, 2)
   for number = 1, 2 do draw_player(number) end
-  local is_full = Controls.has_joined(1) and Controls.has_joined(2)
+  local is_full = #Controls.missing(2) == 0
   local prompt = is_full and ("Press %s to start"):format(Controls.shared_label(input.BTN1))
     or "Press a button on your own device to join"
   View.text_centred(prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
-  View.text_centred(Controls.shared_label(input.BTN2) .. ": go back", MIDDLE, 160, gfx.COLOR_INDIGO)
+  local way_back = is_full and "%s: go back" or "Once you have joined, %s goes back"
+  View.text_centred(way_back:format(Controls.shared_label(input.BTN2)), MIDDLE, 160, gfx.COLOR_INDIGO)
 end
 
 -- Over a Run that waits for the players with these `numbers`, whose devices are lost.

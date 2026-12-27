@@ -99,7 +99,8 @@ end
 local function draw_victory(game)
   local score, totals = game.run:score(), game.run:totals()
   Victory.draw(game.shown, game.run.round.players[1], {
-    score = score, best = best_score(game, 1), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
+    score = score, best = best_score(game, 1), is_best = score > game.best_before,
+    time = totals.time, hits = totals.hits,
   }, key(input.BTN1))
 end
 
@@ -188,9 +189,9 @@ local function lost_jingles(is_best)
 end
 
 -- An intent for each player. Someone alone can use any device.
-local function read_intents(count)
-  if count == 1 then return Controls.read() end
-  return Controls.read(1), Controls.read(2)
+local function read_intents(controls, count)
+  if count == 1 then return Controls.read(controls) end
+  return Controls.read(controls, 1), Controls.read(controls, 2)
 end
 
 local scenes = util.state_machine({
@@ -213,14 +214,15 @@ local scenes = util.state_machine({
   join = {
     enter = function(game)
       Controls.free_players()
-      game.is_full = false -- had both joined a frame ago? The press that joins mustn't start too
+      game.joined = {} -- who had a device a frame ago: the press that joins mustn't do anything else
     end,
     update = function(game)
-      if Controls.pressed(input.BTN2) then return "title" end
-      if game.is_full and (Controls.pressed(input.BTN1, 1) or Controls.pressed(input.BTN1, 2)) then
-        return start_run(game, 2)
+      local was_full = game.joined[1] and game.joined[2]
+      for player = 1, 2 do
+        if game.joined[player] and Controls.pressed(input.BTN2, player) then return "title" end
+        if was_full and Controls.pressed(input.BTN1, player) then return start_run(game, 2) end
+        game.joined[player] = Controls.has_joined(player)
       end
-      game.is_full = Controls.has_joined(1) and Controls.has_joined(2)
     end,
     draw = Join.draw,
   },
@@ -241,7 +243,7 @@ local scenes = util.state_machine({
       local was_waiting = #game.missing > 0
       game.missing = Controls.missing(player_count(game))
       if #game.missing > 0 or was_waiting then return end -- the press that joins mustn't do anything else
-      game.run.round:update(dt, read_intents(player_count(game)))
+      game.run.round:update(dt, read_intents(game.controls, player_count(game)))
       Feedback.update(game.juice, game.run.round, dt)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
@@ -253,12 +255,13 @@ local scenes = util.state_machine({
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, continue_run),
   run_cleared = result_scene(draw_victory, victory_jingles, play_again),
-  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again), -- for two
+  -- For two:
+  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again),
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, play_again),
 }, { field = "scene" })
 
 function _init()
-  State = { music = Music.new() }
+  State = { music = Music.new(), controls = Controls.new() }
   scenes:change(State, "title")
 end
 

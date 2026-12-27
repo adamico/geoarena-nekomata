@@ -212,10 +212,27 @@ local function is_floor_between(round, x1, y1, x2, y2)
   return true
 end
 
+local WAY_STEP = 0.1 -- cells between the spots where its way back is checked
+
+-- Would it run into one of two players between two spots, going straight? `thrower` doesn't
+-- count: it leaves them. Alone, there is nobody else to run into.
+local function is_body_between(round, thrower, x1, y1, x2, y2)
+  if #round.players == 1 then return false end
+  local steps = math.ceil(util.vec_dist({ x = x1, y = y1 }, { x = x2, y = y2 }) / WAY_STEP)
+  for i = 1, steps do
+    local part = i / steps
+    for _, player in ipairs(round:touched_players(x1 + (x2 - x1) * part, y1 + (y2 - y1) * part)) do
+      if player ~= thrower then return true end
+    end
+  end
+  return false
+end
+
 -- Thrown back from your body in the direction (nx, ny), a unit vector, to the
--- nearest cell that no body is on, on this side of any pit. It loses its dash,
--- and has to rest.
-function Dasher:bounce(nx, ny, round)
+-- nearest cell that no body is on, on this side of any pit and of your Partner. With no
+-- such cell it stays in its own. It loses its dash, and has to rest. `thrower` is the
+-- player who threw it, if it was one alone.
+function Dasher:bounce(nx, ny, round, thrower)
   local landing = { x = self.x + nx * Tuning.bounce_distance, y = self.y + ny * Tuning.bounce_distance }
   local nearest = math.huge
   self.goal_x, self.goal_y = centre_of(self.x), centre_of(self.y)
@@ -223,7 +240,8 @@ function Dasher:bounce(nx, ny, round)
     for x = 0.5, Board.COLS do
       local distance = util.vec_dist(landing, { x = x, y = y })
       if distance < nearest and not round:touches_body(x, y) and not is_taken(self, round, x, y)
-        and is_floor_between(round, self.x, self.y, x, y) then
+        and is_floor_between(round, self.x, self.y, x, y)
+        and not is_body_between(round, thrower, self.x, self.y, x, y) then
         nearest, self.goal_x, self.goal_y = distance, x, y
       end
     end

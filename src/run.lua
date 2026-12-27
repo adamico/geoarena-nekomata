@@ -1,6 +1,6 @@
 -- One playthrough: Board after Board, until the last one is cleared or your last
--- Life is lost. For two it is a test, with only the first Board. It only decides which Round comes next. The rules of play are
--- all in round.lua.
+-- Life is lost. For two it is a test, with only the first Board. It only decides
+-- which Round comes next. The rules of play are all in round.lua.
 
 local Boards = require("src.boards")
 local Round = require("src.round")

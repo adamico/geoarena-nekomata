@@ -96,7 +96,11 @@ One of the chances you have to go on, lost by a **Hit** as a **Dot** or by the *
 
 **Partner**:
 The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
-_Avoid_: Player 2, ally, teammate, opponent
+_Avoid_: Ally, teammate, opponent, and Player 2 for how one of you sees the other
+
+**Player 1**, **Player 2**:
+The two players of a **Run** for two, where neither is "you", such as while they join or on the result. Player 1 is blue and starts at the top left, player 2 is orange and starts at the bottom right.
+_Avoid_: First player, host, guest
 
 **Out**:
 Having left through the **Door** while your **Partner** is still on the **Board**. Nothing can see, hear, touch or hurt you any more, and you wait for them.
@@ -159,6 +163,10 @@ _Avoid_: Baron, reaper, timer
 
 **Mood**:
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
+
+**Prey**:
+The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. The **Ghost** has none: it goes for whoever is nearest at each pause.
+_Avoid_: Target, victim
 
 **Bounce**:
 A **Monster** being thrown back from your body when they touch, whether or not it is a **Hit**. It costs the **Monster** no **Toughness**, and your shots don't cause it.

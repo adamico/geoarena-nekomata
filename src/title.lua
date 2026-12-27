@@ -150,7 +150,9 @@ function Title.draw(title, start, pair, help, best)
     View.draw_monster_at(monster, title.outlines[monster] or Outlines.at_rest(monster.kind), monster.at, MONSTERS[i].row)
   end
   local middle = neko.GAME_W / 2
-  if util.flash(title.time, 1.5) then View.text_centred(("Press %s to start"):format(start), middle, 137, gfx.COLOR_YELLOW) end
+  if util.flash(title.time, 1.5) then
+    View.text_centred(("Press %s to start"):format(start), middle, 137, gfx.COLOR_YELLOW)
+  end
   View.text_centred(pair .. ": 2 players", middle, 151, gfx.COLOR_INDIGO)
   local line = help .. ": how to play"
   if best > 0 then line = line .. "     Best " .. best end

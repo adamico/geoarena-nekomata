@@ -35,6 +35,8 @@ engines are not maintained.
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, orange is your Partner, red (Hunter, Stomper) and pink (Dasher)
   are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster.
+  One exception: orange next to yellow is loot too, outlining the Shards on the floor and filling the pips left to buy in
+  the lit Slot.
 
 ### Test
 

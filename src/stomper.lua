@@ -257,13 +257,13 @@ end
 function Stomper:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned then
-    round:emit("deflected", x, y, nil, shooter)
+    round:emit("deflected", x, y, shooter)
     return
   end
   self.was_stunned = true
   moods:change(self, "stunned")
   set_wait(self, Tuning.by_rank(Tuning.stomper_stun, shooter:rank("laser")))
-  round:emit("stunned", x, y, nil, shooter)
+  round:emit("stunned", x, y, shooter)
 end
 
 function Stomper:update(dt, round)

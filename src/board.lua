@@ -17,8 +17,9 @@ local function shuffle(list)
   return list
 end
 
--- `definition` is an entry of boards.lua, the first one if it is left out.
-function Board.new(start_x, start_y, definition)
+-- `starts` has the cell { x, y } each player starts on. `definition` is an entry of
+-- boards.lua, the first one if it is left out.
+function Board.new(starts, definition)
   definition = definition or Boards[1]
   local board = setmetatable({
     goal = definition.goal, -- nil on a board with a Boss
@@ -38,8 +39,10 @@ function Board.new(start_x, start_y, definition)
     paid = {}, -- cell index -> true, once it was yours: it gives no more Points
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
-  board:claim(start_x, start_y)
-  board:hide_first_shards(start_x, start_y)
+  for _, start in ipairs(starts) do
+    board:claim(start.x, start.y)
+    board:hide_first_shards(start.x, start.y)
+  end
   return board
 end
 

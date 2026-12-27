@@ -94,7 +94,7 @@ tests["each form contains the one before"] = function()
 end
 
 tests["every form fits in every corner, whichever way it faces"] = function()
-  local board = Board.new(1, 1)
+  local board = Board.new({ { x = 1, y = 1 } })
   for size = 1, 5 do
     for rotation = 0, 3 do
       for _, corner in ipairs({ { 1, 1 }, { 18, 1 }, { 1, 10 }, { 18, 10 } }) do
@@ -130,12 +130,14 @@ local function contains(list, wanted)
   return false
 end
 
+local memory = Controls.new() -- of the controls, from one read to the next
+
 -- Read the controls with these actions held, `pressed` being the ones that just went down.
 local function read_with(held, pressed)
   local real_held, real_pressed = input.held, input.pressed
   input.held = function(action) return contains(held, action) end
   input.pressed = function(action) return contains(pressed or {}, action) end
-  local ok, result = pcall(Controls.read)
+  local ok, result = pcall(Controls.read, memory)
   input.held, input.pressed = real_held, real_pressed
   if not ok then error(result, 2) end
   return result
@@ -191,8 +193,8 @@ tests["L2 captures, L1 and R1 turn, and R2 buys"] = function()
 end
 
 -- Plays with one device for each player, in order: its `source`, or none for a player whose
--- device is lost, and what is `down`, which are keys, or a pad's actions. The last one is the latest to be used, and `remaps` are the
--- keys chosen in the pause menu.
+-- device is lost, and what is `down`, which are keys, or a pad's actions. The last one is
+-- the latest to be used, and `remaps` are the keys chosen in the pause menu.
 local function with_devices(devices, remaps, play)
   local engine = { [input.BTN1] = "J", [input.BTN2] = "K", [input.BTN3] = "L", [input.BTN4] = ";", [input.L1] = "U",
     [input.R1] = "O", [input.L2] = "7", [input.R2] = "9", [input.LEFT] = "A", [input.RIGHT] = "D", [input.UP] = "W",
@@ -209,7 +211,8 @@ local function with_devices(devices, remaps, play)
   end
   local function action_down(action, player)
     return any(function(device)
-      return (not player or device == devices[player]) and contains(device.down, on_pad(device) and action or engine[action])
+      return (not player or device == devices[player])
+        and contains(device.down, on_pad(device) and action or engine[action])
     end)
   end
   local function key_down(code)
@@ -247,7 +250,7 @@ end
 
 local function reads(source, down, remaps, expected, what)
   with_device(source, down, remaps, function()
-    local result = Controls.read()
+    local result = Controls.read(memory)
     for name, value in pairs(expected) do equal(result[name], value, what .. ", " .. name) end
   end)
 end
@@ -298,7 +301,9 @@ end
 -- What each of two players wants, with a device each.
 local function both_read(first, second, remaps)
   local intents
-  with_devices({ first, second }, remaps or {}, function() intents = { Controls.read(1), Controls.read(2) } end)
+  with_devices({ first, second }, remaps or {}, function()
+    intents = { Controls.read(memory, 1), Controls.read(memory, 2) }
+  end)
   return intents[1], intents[2]
 end
 
@@ -379,7 +384,9 @@ tests["two gamepads don't mix, nor do their right sticks"] = function()
 end
 
 tests["a player without a device wants nothing"] = function()
-  with_devices({ keyboard("D", "Space", "E", "K") }, {}, function() same_intent(Controls.read(2), {}, "player 2") end)
+  with_devices({ keyboard("D", "Space", "E", "K") }, {}, function()
+    same_intent(Controls.read(memory, 2), {}, "player 2")
+  end)
 end
 
 tests["the join screen names a key that joins, whatever you chose in the pause menu"] = function()
@@ -882,7 +889,7 @@ end
 
 tests["four shards start hidden, all near your corner"] = function()
   for _ = 1, 50 do
-    local cells = hidden_cells(Board.new(1, 1))
+    local cells = hidden_cells(Board.new({ { x = 1, y = 1 } }))
     equal(#cells, 4, "shards")
     for _, cell in ipairs(cells) do equal(cell.x + cell.y - 2 <= 3, true, "within three steps") end
   end
@@ -1298,7 +1305,8 @@ tests["whatever your Form, you start the next Board as a Dot, hidden on its firs
     first.players[1].shields = 1
     local round = Round.after(Boards[2], first)
     local what = "after a " .. Forms.name(size)
-    equal(round.players[1].size .. "," .. round.players[1].x .. "," .. round.players[1].y, "1,1,1", what .. ", size and cell")
+    local player = round.players[1]
+    equal(player.size .. "," .. player.x .. "," .. player.y, "1,1,1", what .. ", size and cell")
     equal(round.players[1].shields, 0, what .. ", shields")
     equal(round.players[1]:is_hidden(round.board), true, what .. ", hidden")
     equal(#hidden_cells(round.board), 4, what .. ", shards")
@@ -1369,7 +1377,8 @@ tests["a pit never refuses a Turn and never moves you when you grow"] = function
             round.players[1].bar:advance()
             round:update(DT, intent({ buy = true }))
             equal(round.players[1].size, lit, "size")
-            equal(cell_of(round.players[1]) .. "," .. round.players[1].rotation, x .. "," .. y .. "," .. rotation, "place")
+            local place = cell_of(round.players[1]) .. "," .. round.players[1].rotation
+            equal(place, x .. "," .. y .. "," .. rotation, "place")
           end
         end
       end
@@ -2837,7 +2846,9 @@ end
 tests["each of two players starts on a Cell of Ground"] = function()
   local round = quiet_round(2)
   equal(round.board.owned_count, 2, "Cells of Ground")
-  for number, player in ipairs(round.players) do equal(player:is_safe(round.board), true, "player " .. number .. " is Safe") end
+  for number, player in ipairs(round.players) do
+    equal(player:is_safe(round.board), true, "player " .. number .. " is Safe")
+  end
 end
 
 tests["a step into your Partner is refused, and nobody is shoved"] = function()
@@ -3020,7 +3031,8 @@ tests["buying changes only the player who does it"] = function()
     equal(second.bar:slot(), nil, "lit for the second")
   end
   local function has(player)
-    return table.concat({ player.size, player:rank("speed"), player:rank("capture"), player:rank("laser"), player.shields }, ",")
+    local speed, capture, laser = player:rank("speed"), player:rank("capture"), player:rank("laser")
+    return table.concat({ player.size, speed, capture, laser, player.shields }, ",")
   end
   equal(has(first), "1,0,0,0,0", "what the first has")
   equal(has(second), "2,1,1,1,1", "what the second has")
@@ -3331,6 +3343,34 @@ tests["a Monster with a Cell free between it and your Partner is only pushed"] =
   hunter.update = function() end
   run(round, 0.1, { tap_x = 1 })
   equal(#round.monsters, 1, "Monsters left")
+end
+
+tests["a Monster thrown towards your Partner by your step never goes through them"] = function()
+  -- By direction: away from the edge, along it, and into the corner where only one way out is left.
+  for _, case in ipairs({
+    { 5, 5, 1, 0 }, { 5, 5, 0, 1 }, { 9, 5, -1, 0 }, { 5, 9, 0, -1 }, { 5, 10, 1, 0 }, { 5, 1, 1, 0 }, { 16, 10, 1, 0 },
+  }) do
+    for _, add in ipairs({ add_hunter, add_dasher_at }) do
+      for size = 1, 4 do
+        local x, y, dx, dy = table.unpack(case)
+        local round, first, second = round_for_two(x, y, x + 2 * dx, y + 2 * dy)
+        second.size, first.shields = size, 1
+        if not round.board:has_all(second:cells()) or second:covers(x + dx, y + dy) then second.size = 1 end
+        local monster = add(round, x + dx - 0.5, y + dy - 0.5)
+        monster.mood = monster.kind == "dasher" and "resting" or "angry"
+        monster.wait = math.huge
+        monster.prey = first
+        local what = ("%s, a Partner of size %d, from %d,%d"):format(monster.kind, second.size, x, y)
+        round:update(DT, intent({ move_x = dx, move_y = dy }), intent())
+        for _ = 1, util.round(0.5 / DT) do
+          round:update(DT, intent(), intent())
+          equal(round:touched_players(monster.x, monster.y)[1], nil, what .. ": who it is in")
+          equal(second.invulnerable, 0, what .. ": the Partner's time Invulnerable")
+        end
+        equal(first.invulnerable > 0, true, what .. ": it was thrown")
+      end
+    end
+  end
 end
 
 tests["a Monster thrown back by one body never lands in the other"] = function()

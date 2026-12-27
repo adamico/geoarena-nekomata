@@ -263,10 +263,7 @@ local reactions = {
     effect.flash(0.25, gfx.COLOR_WHITE)
     effect.slow_mo(1.6, 0.35)
   end,
-  got_out = function(juice, event)
-    float(juice, event, "OUT", gfx.COLOR_GREEN)
-    synth.sfx(blip(880, 400, 12, 0.35))
-  end,
+  got_out = function(juice, event) float(juice, event, "OUT", gfx.COLOR_GREEN) end,
   cleared = function() effect.flash(0.2, gfx.COLOR_WHITE) end, -- its jingle plays with the card
 }
 

@@ -22,7 +22,7 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
--- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`.
+-- methods `update(dt, round)`, `bounce(nx, ny, round, thrower)` and `is_in_cell(x, y)`.
 local KINDS = { Dasher, Hunter }
 
 -- A Boss isn't in the list of Monsters. It has `cells()`, `covers(x, y)`,
@@ -45,12 +45,7 @@ local function on_board(x, y)
 end
 
 local function start(definition, players, lives)
-  local board = Board.new(STARTS[1].x, STARTS[1].y, definition)
-  for number = 2, #players do
-    local player = players[number]
-    board:claim(player.start_x, player.start_y)
-    board:hide_first_shards(player.start_x, player.start_y)
-  end
+  local board = Board.new({ table.unpack(STARTS, 1, #players) }, definition)
   return setmetatable({
     board = board,
     players = players, -- one or two, who play on the same Ground
@@ -95,14 +90,14 @@ function Round.after(definition, before)
 end
 
 -- An event that concerns a player has their number in `player`.
-function Round:emit(name, x, y, detail, player)
+function Round:emit(name, x, y, player, detail)
   table.insert(self.events, { name = name, x = x, y = y, detail = detail, player = player and player.number })
 end
 
 -- The same, in the middle of that player's body.
 function Round:emit_at(player, name, detail)
   local x, y = player:centre()
-  self:emit(name, x, y, detail, player)
+  self:emit(name, x, y, player, detail)
 end
 
 -- The players who haven't left through the Door. Whoever is out no longer takes part.
@@ -211,7 +206,7 @@ end
 
 function Round:collect_shard(player, x, y)
   player.bar:advance()
-  self:emit("shard", x, y, player.bar:slot(), player)
+  self:emit("shard", x, y, player, player.bar:slot())
 end
 
 function Round:buy(player)
@@ -219,13 +214,13 @@ function Round:buy(player)
   local x, y = player:centre()
   y = y - 1 -- above the body, so that the text can be read
   if not slot then
-    self:emit("refused", x, y, nil, player)
+    self:emit("refused", x, y, player)
   elseif slot == "piece" then
-    self:emit("grew", x, y, Forms.name(player.size), player)
+    self:emit("grew", x, y, player, Forms.name(player.size))
   elseif slot == "shield" then
-    self:emit("shielded", x, y, nil, player)
+    self:emit("shielded", x, y, player)
   else
-    self:emit("rank_up", x, y, slot, player)
+    self:emit("rank_up", x, y, player, slot)
   end
 end
 
@@ -257,7 +252,7 @@ end
 function Round:earn(points, x, y, detail, player)
   detail.points = util.round(points * self.spree.multiplier)
   self.points = self.points + detail.points
-  self:emit("scored", x, y, detail, player)
+  self:emit("scored", x, y, player, detail)
 end
 
 -- `fresh` is what the Capture took, out of the `cells` under the body.
@@ -291,7 +286,7 @@ function Round:update_capture(dt, player, intent, firing)
   if not fresh then return nil end
   player.capturing = false
   for _, cell in ipairs(fresh) do
-    self:emit("captured", cell.x - 0.5, cell.y - 0.5, #fresh, player)
+    self:emit("captured", cell.x - 0.5, cell.y - 0.5, player, #fresh)
     if cell.shard then self:collect_shard(player, cell.x - 0.5, cell.y - 0.5) end
   end
   self:score_capture(player, cells, fresh)
@@ -351,7 +346,7 @@ function Round:update_door(player, fresh)
   if not board.door then return end
   local found = board:is_door_found()
   if found and not self.was_door_found then
-    self:emit("door_found", board.door.x - 0.5, board.door.y - 0.5, nil, player)
+    self:emit("door_found", board.door.x - 0.5, board.door.y - 0.5, player)
   elseif fresh and not found then
     self:emit_at(player, "searched", { warmth = self:warmth(fresh), cells = fresh, body = player:cells() })
   end
@@ -388,10 +383,10 @@ end
 function Round:kill(monster, player, steps)
   monster.dead = true
   if self.spree:raise(steps or Tuning.shot_steps) then
-    self:emit("spree_up", monster.x, monster.y, self.spree.multiplier, player)
+    self:emit("spree_up", monster.x, monster.y, player, self.spree.multiplier)
   end
   self.spawn_wait = math.max(self.spawn_wait, Tuning.respite)
-  self:emit("killed", monster.x, monster.y, nil, player)
+  self:emit("killed", monster.x, monster.y, player)
   if math.random() < Tuning.drop_chance then
     local x, y = self.board:nearest_cell(monster.x, monster.y)
     table.insert(self.drops, { x = x, y = y })
@@ -417,7 +412,7 @@ function Round:update_shots(dt)
         if monster.toughness <= 0 then
           self:kill(monster, shot.shooter)
         else
-          self:emit("struck", monster.x, monster.y, nil, shot.shooter)
+          self:emit("struck", monster.x, monster.y, shot.shooter)
         end
         if shot.shooter:rank("laser") < Tuning.pierce_rank then return true end
       end
@@ -443,12 +438,12 @@ function Round:hurt_player(player, deadly)
   self.board:spoil(player:cells())
   local cost = player:take_hit(self.board, deadly)
   if cost == "shield" then
-    self:emit("lost_shield", x, y, nil, player)
+    self:emit("lost_shield", x, y, player)
   elseif cost == "piece" then
-    self:emit("lost_piece", x, y, nil, player)
+    self:emit("lost_piece", x, y, player)
   else
     self.lives = self.lives - 1
-    self:emit("lost_life", x, y, nil, player)
+    self:emit("lost_life", x, y, player)
     -- A Boss may have taken the cell you start again on.
     if self.board:claim(player.start_x, player.start_y) then
       self:collect_shard(player, player.start_x - 0.5, player.start_y - 0.5)
@@ -515,12 +510,12 @@ function Round:trap(monster, player)
   return nil
 end
 
--- A body is solid: move the Monster clear of it and throw it back.
-function Round:bounce(monster)
+-- A body is solid: move the Monster clear of those it has `touched` and throw it back.
+function Round:bounce(monster, touched)
   local x, y = self:nearest_free_spot(monster)
   local away = util.vec_normalize({ x = x - monster.x, y = y - monster.y })
   monster.x, monster.y = x, y
-  monster:bounce(away.x, away.y, self)
+  monster:bounce(away.x, away.y, self, #touched == 1 and touched[1] or nil)
 end
 
 -- The Monster is destroyed by the step of one of the players it touches, or thrown back,
@@ -529,16 +524,16 @@ function Round:touch(monster, touched)
   for _, player in ipairs(touched) do
     local fate = self:trap(monster, player)
     if fate then
-      self:emit(fate, monster.x, monster.y, {
+      self:emit(fate, monster.x, monster.y, player, {
         dx = player.x - player.from_x,
         dy = player.y - player.from_y,
         angle = monster.angle,
-      }, player)
+      })
       self:kill(monster, player, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
       return
     end
   end
-  self:bounce(monster)
+  self:bounce(monster, touched)
   for _, player in ipairs(touched) do
     if player.invulnerable <= 0 and not player:is_safe(self.board) then self:hurt_player(player) end
   end
@@ -598,7 +593,7 @@ function Round:stomp()
     boss.toughness = boss.toughness - 1
     self:earn(Tuning.stomp_points, x, y, { boss = true })
   end
-  self:emit("stomped", x, y, { hurts = hurts, blocked = blocked, lost = blocked and {} or board:erase(cells) })
+  self:emit("stomped", x, y, nil, { hurts = hurts, blocked = blocked, lost = blocked and {} or board:erase(cells) })
   if boss.toughness <= 0 then
     self:destroy_boss()
     return

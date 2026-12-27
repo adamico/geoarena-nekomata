@@ -185,10 +185,7 @@ local FIRE = {
   { action = input.BTN4, x = -1, y = 0 },
 }
 
--- The fire button in charge: the last one pressed, while it is held. By player, with
--- ANYONE for someone who plays alone.
-local latest = {}
-local ANYONE = 0
+local ANYONE = 0 -- someone who plays alone
 
 local STICK_TILT = 0.3 -- how far the right stick must lean before it fires
 
@@ -202,9 +199,15 @@ local function read_stick(player)
   return 0, y > 0 and 1 or -1
 end
 
+-- What to remember between two reads, for the caller to keep in `State`: the fire button in
+-- charge, which is the last one pressed, while it is held. By player, or ANYONE.
+function Controls.new()
+  return { fire = {} }
+end
+
 -- A fire button goes before the stick.
-local function read_aim(player)
-  local fire = latest[player or ANYONE]
+local function read_aim(memory, player)
+  local fire = memory.fire[player or ANYONE]
   for _, button in ipairs(FIRE) do
     if pressed(button.action, player) then fire = button end
   end
@@ -214,19 +217,20 @@ local function read_aim(player)
       if held(button.action, player) then fire = button end
     end
   end
-  latest[player or ANYONE] = fire
+  memory.fire[player or ANYONE] = fire
   if not fire then return read_stick(player) end
   return fire.x, fire.y
 end
 
-function Controls.read(player)
+-- `memory` is what Controls.new() returned.
+function Controls.read(memory, player)
   see_bindings(player)
   local intent = Controls.idle()
   intent.move_x = axis(held, player, input.LEFT, input.RIGHT)
   intent.move_y = axis(held, player, input.UP, input.DOWN)
   intent.tap_x = axis(pressed, player, input.LEFT, input.RIGHT)
   intent.tap_y = axis(pressed, player, input.UP, input.DOWN)
-  intent.aim_x, intent.aim_y = read_aim(player)
+  intent.aim_x, intent.aim_y = read_aim(memory, player)
   intent.capture = held(input.L2, player)
   intent.turn = axis(pressed, player, input.L1, input.R1)
   intent.buy = pressed(input.R2, player)
