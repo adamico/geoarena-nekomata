@@ -280,13 +280,19 @@ local function draw_eye(x, y, size, angle, alpha)
   gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
 end
 
+local HUNTER_EDGE = 1.4 -- how much wider than a Hunter its dark edge is
+
 -- It sees all around, so its body never turns: only its eye says where it goes.
-local function draw_hunter(hunter, outline)
+-- `edged` gives it a dark edge, to stand out from the plates of a Boss as red as it is.
+local function draw_hunter(hunter, outline, edged)
   local x, y = px(hunter.x), py(hunter.y)
+  if edged then draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 1, HUNTER_EDGE) end
   draw_outline(outline, x, y, 0, hunter.flash > 0 and TEXT or MONSTER_COLORS.hunter)
   draw_eye(x, y, 6, hunter.angle)
   local sign = MOOD_SIGNS[hunter.mood]
-  if sign then gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT) end
+  if not sign then return end
+  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end
+  gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT)
 end
 
 -- The line an aiming Dasher will take, as far as it will go.
@@ -637,6 +643,16 @@ local function draw_strip(round, score)
   draw_score(score, round.spree)
 end
 
+-- The Monsters that fly, or those that walk. A Boss is drawn between the two.
+local function draw_monsters(round, juice, flying)
+  local edged = flying and round.boss ~= nil
+  for _, monster in ipairs(round.monsters) do
+    if (monster.flies or false) == flying then
+      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged)
+    end
+  end
+end
+
 -- `score` is the Run's: the round only knows the Points of its own board.
 function View.draw(round, juice, score)
   gfx.clear(gfx.COLOR_BLACK)
@@ -655,8 +671,9 @@ function View.draw(round, juice, score)
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)
-  for _, monster in ipairs(round.monsters) do DRAW_MONSTER[monster.kind](monster, juice.outlines[monster]) end
+  draw_monsters(round, juice, false)
   if round.boss then draw_stomper(round.boss, round.stats.time, juice.opened) end
+  draw_monsters(round, juice, true)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_debris(juice.debris)
   draw_hurry(juice.hurry)

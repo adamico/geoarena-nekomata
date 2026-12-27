@@ -47,3 +47,10 @@ Changed by Andrea on 2026-12-26: while its armor is closed, a stomp on sixteen c
 that are all yours takes none of them. Filling its shadow then protects your ground,
 instead of being work thrown away. It can't hurt it again and again, because a stomp
 that hurts still takes them.
+
+Changed by Andrea on 2026-12-27, who found the boss too easy because nothing disturbed
+the captures: dashers and hunters now build up during the fight as on board 1. Before,
+there were at most two dashers. Their pressure follows the damage done to the boss, one
+step for each hit, and not the share as on the other boards. A stomp takes ground, so
+with the share the monsters would thin out right after a mistake. Hunters fly, so a
+stomp spares them.

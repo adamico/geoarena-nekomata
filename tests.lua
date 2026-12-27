@@ -1591,6 +1591,50 @@ tests["board 3 opens with a shadow in the middle, then the Stomper"] = function(
   equal(round.boss.mood, "landing", "mood once down")
 end
 
+-- A Stomper that has taken that many hits, and hops around without ever leaping.
+local function hurt_boss_round(hits)
+  local round, boss = boss_round()
+  boss.toughness = boss.toughness - hits
+  boss.roam_left = math.huge
+  round.spawn_wait = 0
+  return round, boss
+end
+
+local function count_monsters(round)
+  local count = { dasher = 0, hunter = 0 }
+  for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
+  return count.dasher .. "," .. count.hunter
+end
+
+tests["each hit on the Stomper brings more Monsters, Dashers first"] = function()
+  for i, expected in ipairs({ "2,0", "2,1", "3,1", "3,2", "4,3" }) do
+    local hits = i - 1
+    local round = hurt_boss_round(hits)
+    run(round, 30)
+    equal(count_monsters(round), expected, "Dashers and Hunters after " .. hits .. " hits")
+  end
+end
+
+tests["losing Ground to the Stomper doesn't thin out the Monsters"] = function()
+  local round, boss = hurt_boss_round(2)
+  own_first(round, 100)
+  run(round, 30)
+  equal(count_monsters(round), "3,1", "Dashers and Hunters with 100 Cells")
+  round.board:erase(boss:cells())
+  round.monsters = {}
+  run(round, 30)
+  equal(count_monsters(round), "3,1", "Dashers and Hunters with fewer")
+end
+
+tests["the first Monster is announced with the Stomper's first shadow"] = function()
+  local round = Round.new(Boards[3])
+  run(round, 2.9)
+  equal(#round.warnings, 0, "arrivals announced before it")
+  run(round, 0.2)
+  equal(#round.warnings, 1, "arrivals announced with it")
+  equal(round.boss.mood, "aloft", "mood")
+end
+
 tests["a Stomp takes the Cells below, and hurts the Stomper only if all were yours"] = function()
   local round, boss = boss_round()
   local cells = boss:cells()
@@ -1864,6 +1908,16 @@ tests["shots pass under the Stomper while it is in the air"] = function()
   equal(boss.mood, "aloft", "mood")
 end
 
+tests["a Stomp spares the Hunters it lands on, because they fly"] = function()
+  local round, boss = boss_round()
+  boss.mood = "aloft"
+  local hunter, dasher = add_hunter(round, 8.5, 4.5), add_dasher(round, 11, 7)
+  round:stomp()
+  equal(dasher.dead, true, "the Dasher destroyed")
+  equal(#round.monsters, 1, "Monsters left")
+  equal(round.monsters[1], hunter, "the one left")
+end
+
 tests["a Stomp destroys Dashers below, and those on their way there stay out"] = function()
   local round, boss = boss_round()
   boss.mood = "aloft"
@@ -1905,6 +1959,7 @@ end
 tests["the fifth Stomp on your Ground destroys the Boss, and its Door is where it fell"] = function()
   local round, boss = boss_round()
   add_dasher(round, 3, 9)
+  add_hunter(round, 14.5, 1.5)
   own_first(round, 180)
   round:update(DT, intent())
   equal(round.outcome, nil, "outcome when you own it all")
@@ -1918,11 +1973,13 @@ tests["the fifth Stomp on your Ground destroys the Boss, and its Door is where i
   boss.mood = "aloft"
   boss.wait = 0
   stand(round, 7, 5, 2) -- half under it, and not Safe
-  round.board:erase({ { x = 7, y = 5 } })
+  round.board:erase({ { x = 7, y = 5 }, { x = 17, y = 9 } })
+  round:warn_of_monster(Dasher)
+  equal(#round.warnings, 1, "arrivals announced")
   round:update(DT, intent())
   equal(round.boss.mood, "destroyed", "mood")
   equal(round.player.size, 2, "size")
-  equal(#round.monsters, 0, "Monsters left")
+  equal(#round.monsters + #round.warnings, 0, "Monsters left")
   local door = round.board.door
   equal(boss:covers(door.x, door.y), true, "Door in the crater")
   round.spawn_wait = 0
@@ -1933,23 +1990,6 @@ tests["the fifth Stomp on your Ground destroys the Boss, and its Door is where i
   equal(round.outcome, nil, "outcome before you leave")
   leave(round)
   equal(round.outcome, "cleared", "outcome")
-end
-
-tests["one Dasher joins the Stomper, then a second after three hurtful Stomps"] = function()
-  for _, case in ipairs({ { 5, 1 }, { 3, 1 }, { 2, 2 } }) do
-    local round = boss_round()
-    round.spawn_wait = 0
-    stand(round, 1, 1)
-    round.boss.toughness = case[1]
-    local most = 0
-    for _ = 1, 30 * 60 do
-      round.boss.roam_left = 10
-      round:update(DT, intent())
-      most = math.max(most, #round.monsters)
-      for _, monster in ipairs(round.monsters) do equal(monster.kind, "dasher", "kind") end
-    end
-    equal(most, case[2], "Dashers at toughness " .. case[1])
-  end
 end
 
 tests["the shadow always leaves any Form time for one Capture"] = function()
