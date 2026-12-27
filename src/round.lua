@@ -80,7 +80,7 @@ function Round.new(definition, player_count)
     players[number] = Player.new(number, STARTS[number].x, STARTS[number].y)
   end
   if #players == 2 then players[1].partner, players[2].partner = players[2], players[1] end
-  return start(definition, players, Tuning.lives)
+  return start(definition, players, Tuning.lives[#players])
 end
 
 -- The Round that follows `before`, with the same players and the Lives they have left.
@@ -101,13 +101,14 @@ function Round:emit_at(player, name, detail)
   self:emit(name, x, y, detail, player)
 end
 
--- The player whose middle is nearest to the spot (x, y), and how far away that is.
-function Round:nearest_player(x, y)
+-- The player whose middle is nearest to the spot (x, y), and how far away that is. With a
+-- `test(player, distance)`, only among those it accepts: nil if there is none.
+function Round:nearest_player(x, y, test)
   local nearest, best = nil, math.huge
   for _, player in ipairs(self.players) do
     local px, py = player:centre()
     local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
-    if distance < best then nearest, best = player, distance end
+    if distance < best and (not test or test(player, distance)) then nearest, best = player, distance end
   end
   return nearest, best
 end
@@ -410,6 +411,7 @@ end
 
 -- A `deadly` Hit costs a Life, whatever you have to lose before it.
 function Round:hurt_player(player, deadly)
+  if self.outcome then return end -- a Hit on their Partner has just cost the last Life
   local x, y = player:centre()
   self:end_spree(player)
   self.stats.hits = self.stats.hits + 1
@@ -469,15 +471,15 @@ function Round:is_open_at(x, y)
 end
 
 -- What that player's step does to the Monster it runs into on their ground: "crushed"
--- against the edge of the board, "dropped" into a pit unless it flies, or nil if
--- it has room to be pushed.
+-- against the edge of the board or their Partner, "dropped" into a pit unless it flies,
+-- or nil if it has room to be pushed.
 function Round:trap(monster, player)
   if not player:is_moving() or player.pushed then return nil end
   if not self:is_ground_at(monster.x, monster.y) then return nil end
   local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
   local dx, dy = player.x - player.from_x, player.y - player.from_y
   local fate
-  if not self.board:has(x + dx, y + dy) then
+  if not self.board:has(x + dx, y + dy) or player.partner and player.partner:covers(x + dx, y + dy) then
     fate = "crushed"
   elseif self.board:is_pit(x + dx, y + dy) and not monster.flies then
     fate = "dropped"
@@ -643,10 +645,12 @@ function Round:extra_monsters()
   return math.min(Tuning.most_extra, (self.overtime or 0) // Tuning.extra_interval)
 end
 
--- The most Monsters of the kind at that place of KINDS. They take turns to get the
--- extra ones.
+-- The most Monsters of the kind at that place of KINDS. Two players meet more of each kind
+-- that comes at all. The kinds take turns to get the extra ones.
 function Round:most_of(place)
-  return self:pressure()[KINDS[place].kind] + (self:extra_monsters() + #KINDS - place) // #KINDS
+  local most = self:pressure()[KINDS[place].kind]
+  if #self.players == 2 and most > 0 then most = most + Tuning.more_for_two end
+  return most + (self:extra_monsters() + #KINDS - place) // #KINDS
 end
 
 -- A kind of Monster there is still room for, or nil.

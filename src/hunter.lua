@@ -8,6 +8,7 @@ local Hunter = { kind = "hunter", flies = true }
 Hunter.__index = Hunter
 
 local ARRIVED = 0.3 -- cells
+local THROW_STEP = 0.1 -- cells between the spots where its way back is checked
 local TURNS_ABOVE = 0.5 -- cells per second towards its target
 
 local function pick_roam_target(hunter)
@@ -15,16 +16,22 @@ local function pick_roam_target(hunter)
   hunter.target_y = math.random() * (Board.ROWS - 1) + 0.5
 end
 
+-- Can it see the player it is after? Without one, it goes after the nearest it sees.
 local function sees(hunter, round)
-  local player, distance = round:nearest_player(hunter.x, hunter.y)
-  return not player:is_hidden(round.board) and distance <= Tuning.hunter_sight
+  local player = round:nearest_player(hunter.x, hunter.y, function(player, distance)
+    return (not hunter.prey or player == hunter.prey)
+      and not player:is_hidden(round.board) and distance <= Tuning.hunter_sight
+  end)
+  hunter.prey = hunter.prey or player
+  return player ~= nil
 end
 
--- Remember where the noise came from, if there is any in earshot.
+-- Remember where the nearest noise came from, if there is any in earshot.
 local function hears(hunter, round)
-  local player, distance = round:nearest_player(hunter.x, hunter.y)
-  local noise = player:noise()
-  if noise == 0 or distance > noise then return false end
+  local player = round:nearest_player(hunter.x, hunter.y, function(player, distance)
+    return player:is_heard_at(distance)
+  end)
+  if not player then return false end
   hunter.target_x, hunter.target_y = player:centre()
   return true
 end
@@ -68,17 +75,18 @@ local moods = util.state_machine({
       end
     end,
   },
+  -- After one player, whatever the other does.
   angry = {
+    exit = function(hunter) hunter.prey = nil end,
     update = function(hunter, dt, round)
-      local player = round:nearest_player(hunter.x, hunter.y)
       if not sees(hunter, round) then
         -- Safe ground hides you completely: it stops where it stands.
-        if player:is_hidden(round.board) then
+        if hunter.prey:is_hidden(round.board) then
           hunter.target_x, hunter.target_y = hunter.x, hunter.y
         end
         return "curious"
       end
-      hunter.target_x, hunter.target_y = player:centre()
+      hunter.target_x, hunter.target_y = hunter.prey:centre()
       approach_target(hunter, dt, Tuning.hunter_chase_speed * round:hunter_speed())
     end,
   },
@@ -90,16 +98,30 @@ function Hunter.new(x, y)
   return hunter
 end
 
+-- How far it can be thrown before it runs into one of two players. Alone, there is
+-- nobody else to run into.
+local function throw_distance(hunter, nx, ny, round)
+  if #round.players == 1 then return Tuning.bounce_distance end
+  local clear = 0
+  while clear < Tuning.bounce_distance do
+    local next = clear + THROW_STEP
+    if round:touches_body(hunter.x + nx * next, hunter.y + ny * next) then return clear end
+    clear = next
+  end
+  return Tuning.bounce_distance
+end
+
 -- Thrown back from your body in the direction (nx, ny), a unit vector.
-function Hunter:bounce(nx, ny)
-  local speed = math.sqrt(2 * Tuning.hunter_turn * Tuning.bounce_distance)
+function Hunter:bounce(nx, ny, round)
+  local distance = throw_distance(self, nx, ny, round)
+  local speed = math.sqrt(2 * Tuning.hunter_turn * distance)
   self.vx, self.vy = nx * speed, ny * speed
   if self.mood == "roaming" then
     pick_roam_target(self) -- you are in the way of the old one
   elseif self.mood == "curious" then
     -- It can't get any closer, so it looks around where it lands.
-    self.target_x = util.clamp(self.x + nx * Tuning.bounce_distance, 0.5, Board.COLS - 0.5)
-    self.target_y = util.clamp(self.y + ny * Tuning.bounce_distance, 0.5, Board.ROWS - 0.5)
+    self.target_x = util.clamp(self.x + nx * distance, 0.5, Board.COLS - 0.5)
+    self.target_y = util.clamp(self.y + ny * distance, 0.5, Board.ROWS - 0.5)
   end
 end
 

@@ -113,13 +113,15 @@ local function sees(dasher, player, board)
   return false
 end
 
--- If it sees or hears you, remember the cell of your body that is easiest to
--- line up with.
+-- If it sees or hears the player it is after, remember the cell of their body that is
+-- easiest to line up with. Without one, it goes after the nearest it notices.
 local function notices(dasher, round)
-  local player, distance = round:nearest_player(dasher.x, dasher.y)
-  local noise = player:noise()
-  local hears = noise > 0 and distance <= noise
-  if not hears and not sees(dasher, player, round.board) then return false end
+  local player = round:nearest_player(dasher.x, dasher.y, function(player, distance)
+    return (not dasher.prey or player == dasher.prey)
+      and (player:is_heard_at(distance) or sees(dasher, player, round.board))
+  end)
+  if not player then return false end
+  dasher.prey = player
   local easiest = math.huge
   for _, cell in ipairs(player:cells()) do
     local dx, dy = math.abs(cell.x - 0.5 - dasher.goal_x), math.abs(cell.y - 0.5 - dasher.goal_y)
@@ -133,7 +135,7 @@ end
 
 local moods = util.state_machine({
   roaming = {
-    enter = function(dasher) dasher.wait = Tuning.dasher_pause end,
+    enter = function(dasher) dasher.prey, dasher.wait = nil, Tuning.dasher_pause end,
     update = function(dasher, dt, round)
       if notices(dasher, round) then return "lining_up" end
       if not advance(dasher, dt, Tuning.dasher_speed) then return end
@@ -210,7 +212,7 @@ local function is_floor_between(round, x1, y1, x2, y2)
 end
 
 -- Thrown back from your body in the direction (nx, ny), a unit vector, to the
--- nearest cell your body leaves free, on this side of any pit. It loses its dash,
+-- nearest cell that no body is on, on this side of any pit. It loses its dash,
 -- and has to rest.
 function Dasher:bounce(nx, ny, round)
   local landing = { x = self.x + nx * Tuning.bounce_distance, y = self.y + ny * Tuning.bounce_distance }
