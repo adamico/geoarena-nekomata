@@ -32,6 +32,9 @@ local function ball(radius)
 end
 local BALL, SWOLLEN = ball(7), ball(11.5)
 
+local SQUARE = { { 7, 7 }, { -7, 7 }, { -7, -7 }, { 7, -7 } }
+local SWEPT = { { 8, 5 }, { -8, 8 }, { -8, -8 }, { 8, -5 } } -- narrow in front
+
 -- The outline for each mood, and how fast it gets there: a rate of 10 covers
 -- two thirds of the way in a tenth of a second.
 local BY_MOOD = {
@@ -52,6 +55,10 @@ local BY_MOOD = {
     coming = { points = BALL, rate = 12 },
     swelling = { points = SWOLLEN, rate = 4 },
     resting = { points = BALL, rate = 12 },
+  },
+  blighter = {
+    roaming = { points = SQUARE, rate = 12 },
+    fleeing = { points = SWEPT, rate = 20 },
   },
 }
 

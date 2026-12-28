@@ -19,7 +19,7 @@ One square of the floor, and the smallest thing you can own.
 _Avoid_: Tile, square (the **Square** is a **Form**)
 
 **Pit**:
-A gap in the floor that you and **Dashers** can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
+A gap in the floor that you and **Monsters** that walk can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
 _Avoid_: Wall, hole, gap, void
 
 **Collapse**:
@@ -185,7 +185,7 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher**, an **Exploder** or a **Blighter** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:

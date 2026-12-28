@@ -66,6 +66,7 @@ local HINTS = {
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
   exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
   heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
+  blighter = "A BLIGHTER EATS YOUR GROUND! TRAP IT AT AN EDGE!",
   given_away = "ON BLIGHT, EVERY MONSTER KNOWS WHERE YOU ARE!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
@@ -93,6 +94,13 @@ local function drop(juice, event)
     x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle, kind = push.kind,
     left = FALL_TIME, duration = FALL_TIME,
   })
+end
+
+-- Blight that is yours again.
+local function flash_won_back(juice, cells)
+  for _, cell in ipairs(cells) do
+    table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = PURGE_FLASH, duration = PURGE_FLASH })
+  end
 end
 
 local reactions = {
@@ -241,14 +249,21 @@ local reactions = {
     synth.sfx(blip(740, 160, 7, 0.3))
   end,
   heart_purged = function(juice, event)
-    for _, cell in ipairs(event.detail.cells) do
-      table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = PURGE_FLASH, duration = PURGE_FLASH })
-    end
+    flash_won_back(juice, event.detail.cells)
     float(juice, clear_of(event.x, event.y - 0.5, event.y + 0.5), "PURGED", gfx.COLOR_WHITE)
     for i, freq in ipairs({ 440, 659, 880 }) do synth.sfx(blip(freq, 300 + 150 * i, 5, 0.35)) end
     effect.screen_shake(0.2, 3)
   end,
   purged = function(juice, event) drop(juice, event) end,
+  trailed = function(juice)
+    hint(juice, "blighter")
+    synth.sfx(blip(110, 120, -7, 0.2))
+  end,
+  fled = function() synth.sfx(blip(587, 110, 7, 0.2)) end,
+  trail_undone = function(juice, event)
+    flash_won_back(juice, event.detail.cells)
+    for i, freq in ipairs({ 440, 659 }) do synth.sfx(blip(freq, 250 + 150 * i, 5, 0.3)) end
+  end,
   armor_opened = function(juice, event, round)
     float(juice, of_boss(round).above(event), "ARMOR OPEN", gfx.COLOR_YELLOW)
     synth.sfx(blip(392, 450, 12, 0.45))

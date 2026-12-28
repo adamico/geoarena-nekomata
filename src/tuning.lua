@@ -63,6 +63,14 @@ local Tuning = {
   exploder_rest = 1.5, -- after a bounce, when it hears nothing
   exploder_bounce_speed = 6,
 
+  -- Blighters
+  blighter_toughness = 1,
+  blighter_speed = 1, -- from cell to cell, over your ground
+  blighter_flee_speed = 5, -- keep it below your slowest speed
+  blighter_sight = 4, -- how close you can come before it runs...
+  blighter_calm = 0.5, -- ...and for how long it runs on after that
+  blighter_fright = 0.4, -- how long it hesitates in a corner once there is a way out again
+
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
   stomper_side = 4, -- cells along each side of it

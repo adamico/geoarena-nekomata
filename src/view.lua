@@ -1,6 +1,6 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, purple is Blight, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
+-- ground, purple is Blight and what leaves it, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
 -- you is red, whichever monster it comes from.
 
 local Board = require("src.board")
@@ -465,6 +465,21 @@ local function draw_exploder(exploder, outline)
   if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21), is_swelling and DANGER or LOOT) end
 end
 
+local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its inside are
+
+-- A hollow square. While it runs, its eye looks back at you.
+local function draw_blighter(blighter, outline, _, player)
+  local x, y, angle = px(blighter.x), py(blighter.y), blighter.angle
+  draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
+  draw_outline(outline, x, y, angle, blighter.flash > 0 and TEXT or MONSTER_COLORS.blighter)
+  draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 1, BLIGHTER_HOLE)
+  if blighter.mood == "fleeing" and player then
+    local at_x, at_y = player:centre()
+    angle = math.atan(at_y - blighter.y, at_x - blighter.x)
+  end
+  draw_eye(x, y, 6, angle)
+end
+
 -- Dropped Monsters slide out over the pit, spinning, and shrink to nothing.
 local function draw_falls(falls)
   for _, fall in ipairs(falls) do
@@ -478,7 +493,7 @@ local function draw_falls(falls)
   end
 end
 
-local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder }
+local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter }
 
 local function draw_shots(shots)
   for _, shot in ipairs(shots) do
@@ -673,7 +688,7 @@ local function draw_monsters(round, juice, flying)
   local edged = flying and round.boss ~= nil
   for _, monster in ipairs(round.monsters) do
     if (monster.flies or false) == flying then
-      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged)
+      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged, round.player)
     end
   end
 end
