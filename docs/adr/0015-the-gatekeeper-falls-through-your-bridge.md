@@ -5,8 +5,7 @@ Gatekeeper is two guards who carry a gate. They fill a bridge from rim to rim, a
 all your ground gives way under them. Three falls destroy it. Shots only stun it.
 
 It avoids your bridges while another way is open, and a bridge it fell through comes back no longer
-yours. Until that is back it doesn't step onto the other one if that is all yours, but waits in its
-hall. So owning both bridges once doesn't win the fight. Its armor is closed while you own less than
+yours. So owning both bridges once doesn't win the fight. Its armor is closed while you own less than
 30% of the board, as with the Stomper. Without that, only the bridges would matter and not the halls.
 
 It hears your captures anywhere on the board. With the usual distances it would rarely hear you
@@ -33,3 +32,9 @@ guards' touch follows the Stomper's rule: a life, or only a push while you are s
   at this resolution.
 
 Decided by Andrea on 2026-12-27.
+
+## Notes
+
+- Added 2026-12-28 while building, not yet confirmed by Andrea: until the bridge it fell through is
+  back, the Gatekeeper doesn't step onto the other one if that is all yours, but waits in its hall.
+  Otherwise owning both bridges once would give you two falls in a row.

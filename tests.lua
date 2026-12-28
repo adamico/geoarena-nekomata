@@ -2041,7 +2041,7 @@ tests["exploder: five shots destroy it, and that saves the floor"] = function()
   equal(fallen_cells(round), "", "what falls")
 end
 
-tests["exploder: its hole Drops the Dashers beside it, and not the Hunters, and pays only for those"] = function()
+tests["exploder: its Collapse Drops the Dashers beside it, and not the Hunters, and pays only for those"] = function()
   local round = exploder_round()
   stand(round, 17, 9)
   swelling(round, 4, 5)
@@ -2108,7 +2108,7 @@ tests["exploder: where two patches overlap, a Cell is back once both are"] = fun
   equal(round.board:has_floor(6, 6), false, "the Cells the other one still holds")
 end
 
-tests["exploder: it walks to the Noise around the holes, over the bridges"] = function()
+tests["exploder: it walks to the Noise around the fallen patches, over the bridges"] = function()
   for _, bridge in ipairs(World2[2].collapse.bridges) do
     local round = exploder_round()
     let_fall(round, bridge)
@@ -2146,7 +2146,7 @@ tests["exploder: on the last bridge, or beside it, it waits near you and then gi
   end
 end
 
-tests["exploder: while its hole cuts a bridge, no ordinary Collapse takes the other"] = function()
+tests["exploder: while its Collapse cuts a bridge, no ordinary Collapse takes the other"] = function()
   for _, column in ipairs({ 7, 9, 12 }) do
     local round = exploder_round()
     stand(round, 16, 9)
@@ -4350,7 +4350,7 @@ tests["gatekeeper: it never stands on your first Cell, however you call it"] = f
   end
 end
 
-tests["gatekeeper: it doesn't open its gate while a hole shuts you in with it"] = function()
+tests["gatekeeper: it doesn't open its gate while a fallen patch shuts you in with it"] = function()
   local round, boss = gate_round(1, 4)
   stand(round, 1, 1)
   let_fall(round, { x = 4, y = 1, w = 4, h = 3 }) -- you are in the three columns left of it

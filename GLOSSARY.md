@@ -150,7 +150,7 @@ The triangular **Monster** that moves from **Cell** to **Cell**, lines up with y
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board**, so it can't swell on the last bridge.
+The round, orange **Monster** that walks slowly to **Noise**, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Ghost**:
@@ -169,7 +169,7 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a hole. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
@@ -202,7 +202,7 @@ _Avoid_: Broken, burnt, blocked
 
 **Gatekeeper**:
 The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
-_Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**)
+_Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
 
 **Pull**:
 What the **Gatekeeper**'s open gate does to everything within its reach: it drags you and the **Monsters** towards it, **Cell** by **Cell**. Walking away works, only slower. Going through the gate, or over a **Pit** or a fallen patch, costs you a **Life**, on your **Ground** too. **Monsters** are swallowed, or **Dropped** if they walk.

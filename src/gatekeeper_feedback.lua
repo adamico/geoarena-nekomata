@@ -11,7 +11,7 @@ local GatekeeperFeedback = {}
 
 local blip, noise, float, hint = Juice.blip, Juice.noise, Juice.float, Juice.hint
 
--- The gate doesn't hurt you: you have been through it, and the arena is behind you.
+-- The gate doesn't hurt you: you have been through it, and the Board is behind you.
 GatekeeperFeedback.killers = {
   gate = "OUT THROUGH THE GATE!", gate_pit = "PULLED OFF THE FLOOR!", touch = "TOUCHED IT!",
 }

@@ -444,7 +444,7 @@ end
 
 local SQUARE = { { 7, 7 }, { -7, 7 }, { -7, -7 }, { 7, -7 } }
 
--- You, or a Monster, spinning away into the gate or down a hole.
+-- You, or a Monster, spinning away into the gate or down where the floor is missing.
 local function draw_gone(gone, boss, time)
   local along = (time - gone.at) / gone.time
   if along < 0 or along >= 1 then return end
