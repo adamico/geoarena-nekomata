@@ -24,6 +24,33 @@ local Tuning = require("src.tuning")
 local Victory = require("src.victory")
 local World2 = require("src.world_2")
 
+-- Boards for the rules alone, so that the floors of the game can change without them.
+local PIT_BOARD = {
+  floor = {
+    "..................",
+    "..................",
+    "....##......##....",
+    "....##......##....",
+    "..................",
+    "..................",
+    "....##......##....",
+    "....##......##....",
+    "..................",
+    "..................",
+  },
+  goal = Boards[2].goal,
+  pressure = Boards[2].pressure,
+}
+local function on_first_halls(definition)
+  local board = {}
+  for key, value in pairs(definition) do board[key] = value end
+  board.floor = World2[1].floor
+  board.collapse = { bridges_stay = definition.collapse.bridges_stay }
+  for _, key in ipairs({ "bridges", "halls" }) do board.collapse[key] = World2[1].collapse[key] end
+  return board
+end
+local EXPLODER_BOARD, GATE_BOARD = on_first_halls(World2[2]), on_first_halls(World2[3])
+
 local DT = 1 / 60
 
 local function equal(actual, expected, what)
@@ -1300,9 +1327,9 @@ tests["board 2 starts harder than board 1 and peaks higher"] = function()
   end
 end
 
--- A quiet round on board 2. Its top left pit covers columns 5 and 6 of rows 3 and 4.
+-- A quiet round on a board with Pits. Its top left pit covers columns 5 and 6 of rows 3 and 4.
 local function pit_round()
-  local round = Round.new(Boards[2])
+  local round = Round.new(PIT_BOARD)
   round.spawn_wait = math.huge
   round.board.shards = {}
   return round
@@ -1591,9 +1618,9 @@ tests["a Hunter shot over a pit leaves its Shard on the nearest Cell"] = functio
   equal(drop.x .. "," .. drop.y, "6,5", "cell of the shard")
 end
 
--- Those of World 1, then those of World 2.
+-- Those of World 1, one with Pits, then those of World 2.
 local every_board = {}
-for _, list in ipairs({ Boards, World2 }) do
+for _, list in ipairs({ Boards, { PIT_BOARD }, World2 }) do
   for _, definition in ipairs(list) do table.insert(every_board, definition) end
 end
 
@@ -1907,11 +1934,16 @@ tests["collapse: one every 15 to 20 s, a bridge or 4 x 3 in a hall, never your f
 end
 
 tests["collapse: one bridge is enough for every Form, and a Square is Safe on it"] = function()
-  for _, bridge in ipairs(World2[1].collapse.bridges) do
-    for size = Forms.DOT, Forms.SQUARE do
-      local reached, cells = reach(World2[1], size, bridge)
-      equal(reached, cells, Forms.name(size) .. " with the bridge at row " .. bridge.y .. " gone")
+  for place, definition in ipairs(World2) do
+    for _, bridge in ipairs(definition.collapse.bridges) do
+      for size = Forms.DOT, Forms.SQUARE do
+        local reached, cells = reach(definition, size, bridge)
+        local where = " on Board %d without the bridge at %d,%d"
+        equal(reached, cells, Forms.name(size) .. where:format(place, bridge.x, bridge.y))
+      end
     end
+  end
+  for _, bridge in ipairs(World2[1].collapse.bridges) do
     local round = collapse_round()
     own(round, patch_cells(bridge))
     stand(round, 9, bridge.y + 1, Forms.SQUARE)
@@ -1938,13 +1970,45 @@ tests["collapse: the screen says what is coming, and that you fell"] = function(
   equal(said["YOU FELL!"], true, "the fall")
 end
 
+tests["World 1 is all floor on every Board, and no two Boards of World 2 share a floor"] = function()
+  for place, definition in ipairs(Boards) do
+    equal(Round.new(definition).board.floor_count, Board.COLS * Board.ROWS, "Cells of Board " .. place)
+  end
+  local seen = {}
+  for place, definition in ipairs(World2) do
+    local floor = table.concat(definition.floor)
+    equal(seen[floor], nil, "a Board with the floor of Board " .. place)
+    seen[floor] = place
+  end
+end
+
+tests["the patches of World 2 are all floor, and bridges and halls make up the whole Board"] = function()
+  for place, definition in ipairs(World2) do
+    local board, seen = Round.new(definition).board, {}
+    local count = 0
+    for _, patches in ipairs({ definition.collapse.bridges, definition.collapse.halls }) do
+      for _, patch in ipairs(patches) do
+        for _, cell in ipairs(patch_cells(patch)) do
+          local i = board:index(cell.x, cell.y)
+          if board:has_floor(cell.x, cell.y) and not seen[i] then count = count + 1 end
+          seen[i] = true
+          if patches == definition.collapse.bridges then
+            equal(board:has_floor(cell.x, cell.y), true, "floor on a bridge of Board " .. place)
+          end
+        end
+      end
+    end
+    equal(count, board.floor_count, "Cells of Board " .. place)
+  end
+end
+
 tests["collapse: World 1 has none"] = function()
   for place, definition in ipairs(Boards) do equal(Round.new(definition).collapse, nil, "Collapse on Board " .. place) end
 end
 
--- The same on the second Board of World 2.
+-- The same with Exploders.
 local function exploder_round()
-  local round = Round.new(World2[2])
+  local round = Round.new(EXPLODER_BOARD)
   round.spawn_wait = math.huge
   round.collapse.wait = math.huge
   round.board.shards = {}
@@ -2109,7 +2173,7 @@ tests["exploder: where two patches overlap, a Cell is back once both are"] = fun
 end
 
 tests["exploder: it walks to the Noise around the fallen patches, over the bridges"] = function()
-  for _, bridge in ipairs(World2[2].collapse.bridges) do
+  for _, bridge in ipairs(EXPLODER_BOARD.collapse.bridges) do
     local round = exploder_round()
     let_fall(round, bridge)
     round.collapse.left = math.huge
@@ -2134,7 +2198,7 @@ tests["exploder: on the last bridge, or beside it, it waits near you and then gi
   for _, spot in ipairs({ { 10, 8 }, { 12, 8 }, { 7, 8 } }) do
     local round = exploder_round()
     stand(round, 16, 2)
-    let_fall(round, World2[2].collapse.bridges[1])
+    let_fall(round, EXPLODER_BOARD.collapse.bridges[1])
     round.collapse.left = 4
     local exploder = swelling(round, spot[1], spot[2])
     exploder.wait = 3
@@ -2160,7 +2224,7 @@ tests["exploder: while its Collapse cuts a bridge, no ordinary Collapse takes th
 end
 
 tests["exploder: with one bridge down it takes no part of the other, however thin"] = function()
-  local bridges = World2[2].collapse.bridges
+  local bridges = EXPLODER_BOARD.collapse.bridges
   for i, rows in ipairs({ { 7, 8, 9 }, { 2, 3, 4 } }) do
     for _, row in ipairs(rows) do
       local round = exploder_round()
@@ -2172,7 +2236,7 @@ tests["exploder: with one bridge down it takes no part of the other, however thi
 end
 
 tests["exploder: with a part of one bridge gone, no ordinary Collapse takes the other"] = function()
-  local bridges = World2[2].collapse.bridges
+  local bridges = EXPLODER_BOARD.collapse.bridges
   for i, row in ipairs({ 2, 9 }) do
     local round = exploder_round()
     stand(round, 17, 6)
@@ -2991,7 +3055,7 @@ local function detail_of(round, seconds, changes, name)
 end
 
 tests["the Door hides on floor that isn't yours, away from you"] = function()
-  for _, definition in ipairs({ Boards[1], Boards[2] }) do
+  for _, definition in ipairs({ Boards[1], PIT_BOARD }) do
     for seed = 1, 40 do
       math.randomseed(seed)
       local round = Round.new(definition)
@@ -3115,7 +3179,8 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
         table.insert(queue, spot)
         for _, cell in ipairs(player:cells()) do spots[board:index(cell.x, cell.y)] = spot end
       end
-      stand(round, 9, 5, size)
+      stand(round, 1, 1, size)
+      player.x, player.y, player.rotation = Forms.fit(board, size, 0, 1, 1)
       arrive()
       for _, spot in ipairs(queue) do
         for _, step in ipairs(STEPS) do
@@ -3245,7 +3310,7 @@ local function ghost_round(x, y, definition)
 end
 
 tests["the Ghost never moves diagonally, pauses, and gets faster"] = function()
-  local round = ghost_round(17.5, 9.5, Boards[2])
+  local round = ghost_round(17.5, 9.5, PIT_BOARD)
   round.player.lives = 99
   local speeds, last_mood = {}, "pausing"
   for i = 1, 60 * 40 do
@@ -3731,8 +3796,8 @@ end
 
 -- A quiet round against the Gatekeeper, whose body has its top left Cell on (x, y). It has just
 -- started to pace, and no patch shakes unless you say so. You are on your first Cell.
-local function gate_round(x, y)
-  local round = Round.new(World2[3])
+local function gate_round(x, y, definition)
+  local round = Round.new(definition or GATE_BOARD)
   round.spawn_wait = math.huge
   round.collapse.wait = math.huge
   round.board.shards = {}
@@ -3753,7 +3818,7 @@ local function run_while(round, test)
   end
 end
 
-local TOP, BOTTOM = World2[3].collapse.bridges[1], World2[3].collapse.bridges[2]
+local TOP, BOTTOM = GATE_BOARD.collapse.bridges[1], GATE_BOARD.collapse.bridges[2]
 
 -- Its gate opens now, right where it is.
 local function open_gate(round)
@@ -3776,7 +3841,7 @@ local function bridge_taken(round)
 end
 
 tests["gatekeeper: it comes in the hall you aren't in, and starts to pace after 3 s"] = function()
-  local round = Round.new(World2[3])
+  local round = Round.new(GATE_BOARD)
   equal(round.boss.kind, "gatekeeper", "Boss")
   run(round, 2.9)
   equal(round.boss.mood, "arriving", "mood")
@@ -3893,7 +3958,7 @@ end
 tests["gatekeeper: below a Share of 30% its Armor is closed, and your bridge holds it"] = function()
   for cells, toughness in pairs({ [49] = 3, [50] = 2 }) do -- of 164
     local round, boss = gate_round()
-    round.board.armor = World2[3].armor
+    round.board.armor = GATE_BOARD.armor
     lure(round)
     own_first(round, cells)
     local held = 0
@@ -3957,6 +4022,26 @@ tests["gatekeeper: after a fall it crosses at once by a bridge that isn't all yo
   local round = fallen_once({ x = 11, y = 9 })
   equal(bridge_taken(round), "bottom", "bridge")
   equal(round.board:has_floor(TOP.x, TOP.y), false, "the other is still gone")
+end
+
+tests["gatekeeper: on its own Board it crosses both bridges, and falls through them until it is destroyed"] = function()
+  local bridges = World2[3].collapse.bridges
+  for _, bridge in ipairs(bridges) do
+    local round, boss = gate_round(14, 4, World2[3])
+    round.player.invulnerable = math.huge
+    stand(round, 1, 1)
+    for fall = 1, 3 do
+      local toughness = boss.toughness
+      run_while(round, function()
+        for _, patch in ipairs(bridges) do own(round, patch_cells(patch)) end
+        call(round, boss.x > 9 and 3.5 or 15.5, bridge.y + 1)
+        return boss.toughness == toughness
+      end)
+      equal(boss.toughness, 3 - fall, "toughness after fall " .. fall)
+    end
+    run(round, GONE + 1)
+    equal(round.calm and round.board.door ~= nil, true, "calm, with a Door")
+  end
 end
 
 tests["gatekeeper: 3 s after a fall it is back up in the hall you aren't in"] = function()
@@ -4406,7 +4491,7 @@ end
 -- From every Cell in reach of its gate at (left, top), walk out from the moment it trembles.
 -- Its reach stays the same for you and it stays where it is, whatever you do.
 local function escape_all(left, top)
-  local round, boss = gate_round(left, top)
+  local round, boss = gate_round(left, top, World2[3])
   local reach, player, tried = Tuning.gatekeeper_reach, round.player, 0
   for y = 1, Board.ROWS do
     for x = 1, Board.COLS do

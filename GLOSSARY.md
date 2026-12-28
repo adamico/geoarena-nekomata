@@ -11,7 +11,7 @@ One floor of **Cells** to clear, and everything on it.
 _Avoid_: Arena, level, stage, map
 
 **World**:
-A group of **Boards** that share an outline and end in a **Boss**.
+A group of **Boards** that share one idea and end in a **Boss**. In World 1 they are all floor, in World 2 each has a floor of its own.
 _Avoid_: Level, stage
 
 **Cell**:
