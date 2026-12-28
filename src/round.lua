@@ -30,7 +30,8 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
--- extra ones come after the Goal.
+-- extra ones come after the Goal. One that `is_fragile` dies as it touches you. Eggs and larvae
+-- aren't in this list, as they never arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
@@ -40,7 +41,7 @@ local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper }
 local ALARMING = { angry = true, aiming = true }
 
 -- Moods of a Monster that is after you.
-local AFTER_YOU = { angry = true, lining_up = true, aiming = true, dashing = true }
+local AFTER_YOU = { angry = true, lining_up = true, aiming = true, dashing = true, swarming = true }
 
 local CLEARANCE = 0.001 -- keeps rounding from leaving a bounced Monster in touch
 
@@ -369,9 +370,14 @@ function Round:update_drops()
   end)
 end
 
--- `steps` is how far it raises the Multiplier, if not as far as a shot does.
+-- `steps` is how far it raises the Multiplier, if not as far as a shot does. An egg or a larva
+-- is worth nothing: there is no end of them.
 function Round:kill(monster, steps)
   monster.dead = true
+  if monster.is_fragile then
+    self:emit("squashed", monster.x, monster.y)
+    return
+  end
   if self.collapse then self.collapse:call_off(monster) end
   if self.spree:raise(steps or Tuning.shot_steps) then
     self:emit("spree_up", monster.x, monster.y, self.spree.multiplier)
@@ -481,6 +487,10 @@ function Round:is_ground_at(x, y)
   return self.board:is_solid_ground(math.floor(x) + 1, math.floor(y) + 1)
 end
 
+function Round:is_blight_at(x, y)
+  return self.board:is_blight(math.floor(x) + 1, math.floor(y) + 1)
+end
+
 -- Is there floor at the spot (x, y)?
 function Round:is_floor_at(x, y)
   return self.board:has_floor(math.floor(x) + 1, math.floor(y) + 1)
@@ -537,19 +547,23 @@ function Round:update_monsters(dt)
   for _, monster in ipairs(self.monsters) do
     monster.x = util.clamp(monster.x, MONSTER_RADIUS, Board.COLS - MONSTER_RADIUS)
     monster.y = util.clamp(monster.y, MONSTER_RADIUS, Board.ROWS - MONSTER_RADIUS)
-    if self:touches_body(monster.x, monster.y) then
+    if monster.dead or not self:touches_body(monster.x, monster.y) then goto continue end
+    if monster.is_fragile then
+      self:kill(monster)
+    else
       local fate = self:trap(monster)
       if fate then
         self:kill_by(fate, monster, player.x - player.from_x, player.y - player.from_y)
         goto continue
       end
       self:bounce(monster)
-      if not monster.is_harmless and player.invulnerable <= 0 and not player:is_safe(self.board) then
-        self:hurt_player()
-      end
+    end
+    if not monster.is_harmless and player.invulnerable <= 0 and not player:is_safe(self.board) then
+      self:hurt_player()
     end
     ::continue::
   end
+  self:remove_dead()
 end
 
 -- Is any cell of your body under the Boss?
@@ -669,11 +683,12 @@ function Round:may_blight(x, y)
   return self.blight:may_take(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
 end
 
--- The `monster` leaves Blight on the cell at the spot (x, y), if it may.
+-- The `monster` leaves Blight on the cell at the spot (x, y), if it may. Returns true if it did.
 function Round:leave_blight(monster, x, y)
-  if not self:may_blight(x, y) then return end
+  if not self:may_blight(x, y) then return false end
   self.board:blight(math.floor(x) + 1, math.floor(y) + 1, monster)
   self:emit("trailed", x, y)
+  return true
 end
 
 -- For the Blight, which takes neither a cell your body is on nor the one under a Blighter: that

@@ -67,6 +67,7 @@ local HINTS = {
   exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
   heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
   blighter = "A BLIGHTER! SHOOT IT OR TRAP IT AT AN EDGE!",
+  egg = "IT LAID AN EGG! BREAK IT BEFORE IT HATCHES!",
   given_away = "ON BLIGHT, EVERY MONSTER KNOWS WHERE YOU ARE!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
@@ -255,11 +256,24 @@ local reactions = {
     effect.screen_shake(0.2, 3)
   end,
   purged = function(juice, event) drop(juice, event) end,
-  trailed = function(juice)
-    hint(juice, "blighter")
-    synth.sfx(blip(110, 120, -7, 0.2))
+  trailed = function() synth.sfx(blip(110, 120, -7, 0.2)) end,
+  laid = function(juice)
+    hint(juice, "egg")
+    synth.sfx(blip(147, 160, 12, 0.35))
   end,
-  fled = function() synth.sfx(blip(587, 110, 7, 0.2)) end,
+  hatched = function(juice, event)
+    table.insert(juice.flashes, { x = event.x, y = event.y, color = gfx.COLOR_RED, left = 0.25, duration = 0.25 })
+    synth.sfx(noise(1200, 140, 0.35))
+    synth.sfx(blip(587, 180, 12, 0.3))
+  end,
+  squashed = function(juice, event)
+    table.insert(juice.flashes, { x = event.x, y = event.y, color = gfx.COLOR_INDIGO, left = 0.15, duration = 0.15 })
+    synth.sfx(noise(1800, 80, 0.3))
+  end,
+  fled = function(juice)
+    hint(juice, "blighter")
+    synth.sfx(blip(587, 110, 7, 0.2))
+  end,
   trail_undone = function(juice, event)
     flash_won_back(juice, event.detail.cells)
     for i, freq in ipairs({ 440, 659 }) do synth.sfx(blip(freq, 250 + 150 * i, 5, 0.3)) end

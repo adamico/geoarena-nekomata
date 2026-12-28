@@ -64,13 +64,21 @@ local Tuning = {
   exploder_bounce_speed = 6,
 
   -- Blighters
-  blighter_toughness = 1,
+  blighter_toughness = 4,
   blighter_speed = 1, -- from cell to cell, over your ground...
   blighter_hurry_speed = 3, -- ...and on its way there
   blighter_flee_speed = 5, -- keep it below your slowest speed
   blighter_sight = 4, -- how close you can come before it runs...
   blighter_calm = 0.5, -- ...and for how long it runs on after that
   blighter_fright = 0.4, -- how long it hesitates in a corner once there is a way out again
+  lay_interval = 5, -- from one egg to the next, the first comes with its first Blight
+  egg_toughness = 1,
+  egg_time = 4, -- until it hatches...
+  brood = 3, -- ...into so many larvae
+  most_larvae = 9, -- on the board, and in the eggs: with this many it lays no more
+  larva_toughness = 1,
+  larva_speed = 4.5, -- keep it below your slowest speed
+  larva_pause = 0.6, -- between steps, while it doesn't find you
 
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it

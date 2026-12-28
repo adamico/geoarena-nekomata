@@ -19,6 +19,7 @@ Canvas.BOSS, Canvas.BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
 
 Canvas.MONSTER_COLORS = {
   hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK, exploder = gfx.COLOR_ORANGE, blighter = gfx.COLOR_INDIGO,
+  egg = gfx.COLOR_INDIGO, larva = gfx.COLOR_INDIGO,
 }
 
 -- From cells to pixels.

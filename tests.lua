@@ -10,12 +10,14 @@ local Blighter = require("src.blighter")
 local Boards = require("src.boards")
 local Controls = require("src.controls")
 local Dasher = require("src.dasher")
+local Egg = require("src.egg")
 local Exploder = require("src.exploder")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
 local Keep = require("src.keep")
+local Larva = require("src.larva")
 local Music = require("src.music")
 local Outlines = require("src.outlines")
 local Round = require("src.round")
@@ -5088,13 +5090,185 @@ tests["blighter: its touch is harmless"] = function()
   equal(round:touches_body(blighter.x, blighter.y), false, "your body is still solid")
 end
 
-tests["blighter: one shot destroys it"] = function()
+local function count_kind(round, kind)
+  local count = 0
+  for _, monster in ipairs(round.monsters) do
+    if monster.kind == kind and not monster.dead then count = count + 1 end
+  end
+  return count
+end
+
+tests["blighter: it takes four shots to destroy"] = function()
+  local round = winding_round()
+  local blighter = add_blighter(round, 6, 9)
+  blighter.pulled = true -- it stays there
+  for shot = 1, 4 do
+    equal(blighter.dead, nil, "dead before shot " .. shot)
+    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+    run(round, 0.2)
+  end
+  equal(blighter.dead, true, "dead after four")
+end
+
+tests["blighter: a shot from far away makes it run"] = function()
   local round = winding_round()
   stand(round, 1, 9)
-  round.player.ranks.laser = 1
-  local blighter = add_blighter(round, 6, 9)
-  equal(saw(round, 0.7, { aim_x = 1 }, "killed"), true, "a kill")
-  equal(blighter.dead, true, "the Blighter")
+  local blighter = add_blighter(round, 8, 9)
+  run(round, DT)
+  equal(blighter.mood, "roaming", "before")
+  table.insert(round.shots, { x = 7, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+  run(round, 3 * DT)
+  equal(blighter.mood, "fleeing", "after")
+end
+
+-- A Blighter that eats a big piece of your Ground, far from you.
+local function laying_round()
+  local round = winding_round()
+  own_area(round, 14, 1, 18, 10)
+  stand(round, 1, 10)
+  return round, add_blighter(round, 16, 5)
+end
+
+tests["blighter: it lays its first egg at once, on the Blight it leaves, and the next 5 s later"] = function()
+  local round = laying_round()
+  equal(saw(round, 1.5, nil, "laid"), true, "an egg")
+  local egg = round.monsters[#round.monsters]
+  equal(egg.kind, "egg", "what it laid")
+  equal(round.board:is_blight(cell_under(egg)), true, "it is on Blight")
+  equal(saw(round, 4.4, nil, "laid"), false, "another one too soon")
+  equal(saw(round, 1.8, nil, "laid"), true, "the second")
+end
+
+tests["blighter: it lays nothing where it leaves no Blight"] = function()
+  local round = winding_round()
+  add_blighter(round, 14, 9)
+  equal(saw(round, 8, nil, "laid"), false, "an egg on free floor")
+end
+
+tests["blighter: it lays no more while there are nine larvae, eggs included"] = function()
+  local round, most = laying_round(), 0
+  stand(round, 1, 1) -- Hidden, so that no larva dies on you
+  for _ = 1, 30 do
+    run(round, 1)
+    most = math.max(most, count_kind(round, "larva") + 3 * count_kind(round, "egg"))
+  end
+  equal(most, 9, "the most larvae, eggs included")
+end
+
+local function add_egg(round, x, y)
+  round.board:blight(x, y, {})
+  local egg = Egg.new(x - 0.5, y - 0.5)
+  table.insert(round.monsters, egg)
+  return egg
+end
+
+local function add_larva(round, x, y)
+  local larva = Larva.new(x - 0.5, y - 0.5)
+  table.insert(round.monsters, larva)
+  return larva
+end
+
+tests["egg: it hatches into three larvae after 4 s"] = function()
+  local round = winding_round()
+  add_egg(round, 16, 5)
+  run(round, 3.9)
+  equal(count_kind(round, "larva"), 0, "larvae after 3.9 s")
+  equal(saw(round, 0.2, nil, "hatched"), true, "it hatches")
+  equal(count_kind(round, "larva"), 3, "larvae")
+  equal(count_kind(round, "egg"), 0, "eggs")
+end
+
+tests["egg: it is gone once its Cell isn't Blight any more"] = function()
+  local round = winding_round()
+  add_egg(round, 16, 5)
+  round.board:claim(16, 5)
+  run(round, DT)
+  equal(#round.monsters, 0, "Monsters")
+end
+
+tests["egg: destroying the Blighter takes the eggs on its fresh trail along"] = function()
+  local round, blighter = laying_round()
+  equal(saw(round, 1.5, nil, "laid"), true, "an egg")
+  round:kill(blighter)
+  run(round, 5)
+  equal(count_kind(round, "egg") + count_kind(round, "larva"), 0, "eggs and larvae")
+end
+
+tests["egg: a shot or your body breaks it, and it doesn't hurt you"] = function()
+  local round = winding_round()
+  add_egg(round, 16, 5)
+  table.insert(round.shots, { x = 14, y = 4.5, dx = 1, dy = 0, left = 3, struck = {} })
+  run(round, 0.3)
+  equal(#round.monsters, 0, "Monsters after a shot")
+  add_egg(round, 16, 6)
+  stand(round, 16, 6)
+  run(round, DT)
+  equal(#round.monsters, 0, "Monsters under you")
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["larva: it comes at you from anywhere, around Pits, a little slower than you are without Speed"] = function()
+  local round = winding_round()
+  stand(round, 3, 1)
+  round.player.invulnerable = math.huge
+  local larva = add_larva(round, 9, 1) -- 20 steps, as the way leads around the Pit
+  run(round, 3)
+  equal(larva.dead, nil, "there after 3 s")
+  run(round, 3)
+  equal(larva.dead, true, "there after 6 s")
+  equal(Tuning.larva_speed < Tuning.speed[1], true, "slower than you")
+end
+
+tests["larva: it doesn't find you while you are Hidden"] = function()
+  local round = winding_round()
+  own_area(round, 1, 8, 3, 10)
+  stand(round, 2, 9)
+  local larva = add_larva(round, 9, 9)
+  run(round, 2 * DT)
+  equal(larva.mood, "roaming", "while you are Hidden")
+  stand(round, 4, 9)
+  run(round, DT)
+  equal(larva.mood, "swarming", "once you aren't")
+end
+
+tests["larva: its touch is a Hit and destroys it, but on your Ground it only dies"] = function()
+  for _, is_safe in ipairs({ true, false }) do
+    local round = winding_round()
+    if is_safe then own_area(round, 9, 9, 9, 9) end
+    stand(round, 9, 9)
+    round.player.shields = 1
+    round.player.exposed = 9 -- so that it comes
+    local larva = add_larva(round, 11, 9)
+    run(round, 1)
+    equal(larva.dead, true, "the larva")
+    equal(round.stats.hits, is_safe and 0 or 1, is_safe and "Hits when Safe" or "Hits")
+    equal(round.player.shields, is_safe and 1 or 0, "Shields")
+  end
+end
+
+tests["larva: neither larvae nor eggs give Shards or raise the Multiplier, or delay what comes next"] = function()
+  local round = winding_round()
+  round.spawn_wait = 0.5
+  for i = 1, 30 do
+    local brood = i % 2 == 0 and add_larva(round, 16, 5) or add_egg(round, 16, 5)
+    round:kill(brood)
+    equal(brood.dead, true, "dead")
+  end
+  equal(#round.drops, 0, "Shards")
+  equal(round.spree.multiplier, 1, "Multiplier")
+  equal(round.spawn_wait, 0.5, "the wait for the next Monster")
+end
+
+tests["larva: they don't count for the Pressure"] = function()
+  local round = winding_round()
+  local before = {}
+  for place in ipairs(round.kinds) do before[place] = round:most_of(place) end
+  for x = 14, 18 do add_larva(round, x, 5) end
+  for place in ipairs(round.kinds) do equal(round:most_of(place), before[place], "the most of kind " .. place) end
+  for _ = 1, 20 do
+    local kind = round:missing_kind()
+    equal(kind.kind ~= "larva" and kind.kind ~= "egg", true, "what comes next")
+  end
 end
 
 tests["blighter: in a corner of your Ground you can Crush it, and beside a Pit Drop it"] = function()

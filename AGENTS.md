@@ -18,8 +18,8 @@ engines are not maintained.
   Pressure, and in World 2 their floor and the patches that can Collapse. `src/run.lua` plays both Worlds in order and carries
   the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the first two Boards of World 3, which no Run plays yet.
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`,
-  `walker` (what the last three share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`, its `egg` and `larva`,
+  `walker` (what those from the Dasher on share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
   `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.

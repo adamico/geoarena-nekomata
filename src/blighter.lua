@@ -1,8 +1,9 @@
--- The Blighter: walks from cell to cell over your Ground and leaves a trail of Blight there. It
--- never comes for you: it runs from your Noise and from you, also when you are Hidden. Its way
+-- The Blighter: walks from cell to cell over your Ground, leaves a trail of Blight there and lays
+-- its eggs on it. Its larvae come for you, but it never does: it runs from your Noise and from you, also when you are Hidden. Its way
 -- ends in a corner, where you can catch it. The Board it is on has to have `hearts`.
 -- Positions are in cells from the board's top left corner.
 
+local Egg = require("src.egg")
 local Search = require("src.search")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
@@ -18,7 +19,7 @@ local function shuffled_sides()
 end
 
 local function is_scared(blighter, round)
-  if Walker.hears(blighter, round) then return true end
+  if blighter.flash > 0 or Walker.hears(blighter, round) then return true end -- or just shot
   for _, cell in ipairs(round.player:cells()) do
     if util.vec_dist(blighter, { x = cell.x - 0.5, y = cell.y - 0.5 }) <= Tuning.blighter_sight then return true end
   end
@@ -61,11 +62,23 @@ local function step_away(blighter, round)
   return best
 end
 
--- The cell it has just left becomes Blight.
+local function has_room_to_lay(round)
+  local larvae = 0
+  for _, monster in ipairs(round.monsters) do
+    larvae = larvae + (monster.kind == "larva" and 1 or monster.kind == "egg" and Tuning.brood or 0)
+  end
+  return larvae + Tuning.brood <= Tuning.most_larvae
+end
+
+-- The cell it has just left becomes Blight, now and then with an egg on it.
 local function leave_trail(blighter, round)
   local x, y = Walker.centre_of(blighter.x), Walker.centre_of(blighter.y)
   if x == blighter.on_x and y == blighter.on_y then return end
-  round:leave_blight(blighter, blighter.on_x, blighter.on_y)
+  if round:leave_blight(blighter, blighter.on_x, blighter.on_y) and blighter.lay_wait <= 0 and has_room_to_lay(round) then
+    blighter.lay_wait = Tuning.lay_interval
+    table.insert(round.monsters, Egg.new(blighter.on_x, blighter.on_y))
+    round:emit("laid", blighter.on_x, blighter.on_y)
+  end
   blighter.on_x, blighter.on_y = x, y
 end
 
@@ -110,6 +123,7 @@ function Blighter.new(x, y)
     dx = 1, dy = 0, angle = 0,
     toughness = Tuning.blighter_toughness,
     flash = 0,
+    lay_wait = 0, -- until it can lay its next egg
   }, Blighter)
   moods:change(blighter, "roaming")
   return blighter
@@ -120,8 +134,9 @@ function Blighter:bounce(nx, ny, round)
 end
 
 function Blighter:update(dt, round)
-  self.flash = math.max(0, self.flash - dt)
+  self.lay_wait = self.lay_wait - dt
   moods:update(self, dt, round)
+  self.flash = math.max(0, self.flash - dt)
   leave_trail(self, round)
 end
 

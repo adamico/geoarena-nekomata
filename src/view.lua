@@ -480,6 +480,29 @@ local function draw_blighter(blighter, outline, _, player)
   draw_eye(x, y, 6, angle)
 end
 
+local HATCHING = 1.5 -- the last seconds of an egg, when it flashes red
+
+local function draw_egg(egg, outline)
+  local x, y = px(egg.x), py(egg.y)
+  local is_soon = egg.left < HATCHING
+  local swell = is_soon and util.flash(egg.left, 7) and 1.25 or 1
+  draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 0.7, 1.4 * swell)
+  draw_outline(outline, x, y, 0, egg.flash > 0 and TEXT or swell > 1 and DANGER or MONSTER_COLORS.egg, 1, swell)
+  gfx.rect_fill(x - 2, y - 2, 2, 2, TEXT)
+end
+
+local WRIGGLES = 3 -- in each cell it crawls
+
+-- It wriggles as it comes. Its eye is red while it is after you.
+local function draw_larva(larva, outline)
+  local wriggle = 0.35 * math.sin((larva.x + larva.y) * WRIGGLES * 2 * math.pi)
+  local x, y, angle = px(larva.x), py(larva.y), larva.angle + wriggle
+  draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, 1.4)
+  draw_outline(outline, x, y, angle, larva.flash > 0 and TEXT or MONSTER_COLORS.larva)
+  local head = util.vec_from_angle(angle, 2)
+  gfx.rect_fill(x - 1 + util.round(head.x), y - 1 + util.round(head.y), 2, 2, larva.mood == "swarming" and DANGER or TEXT)
+end
+
 -- Dropped Monsters slide out over the pit, spinning, and shrink to nothing.
 local function draw_falls(falls)
   for _, fall in ipairs(falls) do
@@ -493,7 +516,10 @@ local function draw_falls(falls)
   end
 end
 
-local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter }
+local DRAW_MONSTER = {
+  hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter,
+  egg = draw_egg, larva = draw_larva,
+}
 
 local function draw_shots(shots)
   for _, shot in ipairs(shots) do

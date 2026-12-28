@@ -35,6 +35,9 @@ local BALL, SWOLLEN = ball(7), ball(11.5)
 local SQUARE = { { 7, 7 }, { -7, 7 }, { -7, -7 }, { 7, -7 } }
 local SWEPT = { { 8, 5 }, { -8, 8 }, { -8, -8 }, { 8, -5 } } -- narrow in front
 
+local OVAL = { { 0, -5 }, { 3, -2 }, { 4, 1 }, { 2, 4 }, { -2, 4 }, { -4, 1 }, { -3, -2 } }
+local LARVA = { { 5, 0 }, { 1, 4 }, { -5, 2 }, { -5, -2 }, { 1, -4 } } -- a drop, its head in front
+
 -- The outline for each mood, and how fast it gets there: a rate of 10 covers
 -- two thirds of the way in a tenth of a second.
 local BY_MOOD = {
@@ -60,6 +63,11 @@ local BY_MOOD = {
     roaming = { points = SQUARE, rate = 12 },
     fleeing = { points = SWEPT, rate = 20 },
   },
+  egg = { lying = { points = OVAL, rate = 12 } },
+  larva = {
+    roaming = { points = LARVA, rate = 12 },
+    swarming = { points = LARVA, rate = 12 },
+  },
 }
 
 local CLOSE = 0.3 -- pixels
@@ -78,7 +86,8 @@ end
 
 -- The outline a kind of Monster has while it isn't up to anything.
 function Outlines.at_rest(kind)
-  return BY_MOOD[kind].roaming.points
+  local moods = BY_MOOD[kind]
+  return (moods.roaming or moods.lying).points
 end
 
 -- The outlines of `monsters` a moment later, by Monster. Those of Monsters that

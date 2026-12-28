@@ -166,8 +166,16 @@ The round, orange **Monster** that walks slowly to **Noise**, stops near it and 
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Blighter**:
-The **Monster** that walks over your **Ground** and leaves a trail of **Blight**, and runs from you and your **Noise**. Its touch is harmless. Destroying it gives you back the part of its trail that is still fresh.
+The **Monster** that walks over your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it gives you back the part of its trail that is still fresh, and the **Eggs** there are gone.
 _Avoid_: Sneaker, eraser
+
+**Egg**:
+What a **Blighter** lays on the **Blight** it leaves. It hatches into three **Larvae** unless a shot or your body breaks it first, or its **Cell** stops being **Blight**.
+_Avoid_: Nest, spawn
+
+**Larva**:
+The small **Monster** that hatches from an **Egg**. It comes at you from anywhere unless you are **Hidden**, and dies with its first touch, also when you are **Safe** and it isn't a **Hit**. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
+_Avoid_: Baby, minion, spawn
 
 **Ghost**:
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
