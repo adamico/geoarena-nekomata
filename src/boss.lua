@@ -29,6 +29,8 @@
 --                   reactions      by event, for its own events and on top of the shared ones
 --                   killers        the text for each `killer` that costs a Life
 --                   above(event)   where a text goes that shows over it
+--                   beside(event, round)   where the text of a lost Life goes, if not right
+--                                  where you were
 --                   update(juice, round)   every frame, for hints that no event brings
 --   music.lua     its song, with a section for its armor `closed` and one for `open`
 

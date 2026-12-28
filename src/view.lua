@@ -13,7 +13,7 @@ local Tuning = require("src.tuning")
 local View = {}
 
 -- How each Boss is drawn. boss.lua says what these modules have.
-local BOSS_VIEWS = { stomper = require("src.stomper_view") }
+local BOSS_VIEWS = { stomper = require("src.stomper_view"), gatekeeper = require("src.gatekeeper_view") }
 
 local CELL = Canvas.CELL
 local BOARD_X, BOARD_Y = Canvas.BOARD_X, Canvas.BOARD_Y
@@ -25,7 +25,7 @@ local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
-local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK, exploder = gfx.COLOR_ORANGE }
+local MONSTER_COLORS = Canvas.MONSTER_COLORS
 local ARMOR, ARMOR_EDGE = Canvas.ARMOR, Canvas.ARMOR_EDGE
 local CRACKED = gfx.COLOR_RED
 local BOSS, BOSS_EDGE = Canvas.BOSS, Canvas.BOSS_EDGE
