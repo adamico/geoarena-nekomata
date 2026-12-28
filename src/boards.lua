@@ -14,6 +14,8 @@
 --             time adds to the last step
 --
 --   collapse  the patches of floor that can Collapse, if any: see world_2.lua
+--   start     the Cell you start on, the top left one if left out: see world_3.lua
+--   hearts    if true, Hearts come and spread Blight: see world_3.lua
 --
 -- Every other number is shared by all Boards, in tuning.lua.
 
