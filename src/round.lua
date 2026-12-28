@@ -30,8 +30,9 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
--- extra ones come after the Goal. One that `is_fragile` dies as it touches you. Eggs and larvae
--- aren't in this list, as they never arrive by themselves.
+-- extra ones come after the Goal. One that `is_fragile` dies as it touches you. A `pause` is
+-- how many seconds none of its kind comes at first, and again after you destroy one. Eggs and
+-- larvae aren't in this list, as they never arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
@@ -60,6 +61,13 @@ local function kinds_in(pressure)
     if most > 0 then table.insert(kinds, kind) end
   end
   return kinds
+end
+
+-- How long each kind that has a `pause` stays away at first.
+local function first_pauses()
+  local pauses = {}
+  for _, kind in ipairs(KINDS) do pauses[kind.kind] = kind.pause end
+  return pauses
 end
 
 -- `definition` is an entry of boards.lua, the first one if it is left out.
@@ -91,6 +99,7 @@ function Round.new(definition, player)
     uncounted = 0, -- captured cells that haven't brought a new shard yet
     events = {},
     spawn_wait = board.pressure[1].interval,
+    pauses = first_pauses(), -- seconds until one of that kind can come again
     points = 0, -- earned on this board
     spree = Spree.new(),
     outcome = nil, -- "cleared" or "lost"
@@ -384,6 +393,7 @@ function Round:kill(monster, steps)
     self:emit("spree_up", monster.x, monster.y, self.spree.multiplier)
   end
   self.spawn_wait = math.max(self.spawn_wait, Tuning.respite)
+  self.pauses[monster.kind] = monster.pause
   self:emit("killed", monster.x, monster.y)
   local trail = self.board:fresh_blight(monster)
   if #trail > 0 then
@@ -759,7 +769,8 @@ function Round:missing_kind()
   for _, monster in ipairs(self.monsters) do count[monster.kind] = (count[monster.kind] or 0) + 1 end
   for _, warning in ipairs(self.warnings) do count[warning.kind.kind] = (count[warning.kind.kind] or 0) + 1 end
   for place, kind in ipairs(self.kinds) do
-    if (count[kind.kind] or 0) < self:most_of(place) then table.insert(missing, kind) end
+    local can_come = (self.pauses[kind.kind] or 0) <= 0
+    if can_come and (count[kind.kind] or 0) < self:most_of(place) then table.insert(missing, kind) end
   end
   return missing[math.random(math.max(1, #missing))]
 end
@@ -792,6 +803,7 @@ function Round:update_spawns(dt)
     table.insert(self.monsters, warning.kind.new(warning.x, warning.y))
     return true
   end)
+  for kind, left in pairs(self.pauses) do self.pauses[kind] = left - dt end
   self.spawn_wait = self.spawn_wait - dt
   if self.spawn_wait > 0 then return end
   self.spawn_wait = self:pressure().interval

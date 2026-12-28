@@ -8,7 +8,10 @@ local Search = require("src.search")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
-local Blighter = { kind = "blighter", on_grid = true, is_harmless = true, is_in_cell = Walker.is_in_cell }
+local Blighter = {
+  kind = "blighter", on_grid = true, is_harmless = true, is_in_cell = Walker.is_in_cell,
+  pause = Tuning.blighter_break,
+}
 Blighter.__index = Blighter
 
 -- The four sides, in another order each time.

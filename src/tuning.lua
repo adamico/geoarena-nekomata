@@ -64,7 +64,8 @@ local Tuning = {
   exploder_bounce_speed = 6,
 
   -- Blighters
-  blighter_toughness = 4,
+  blighter_break = 20, -- seconds until the first one comes, and until the next after you destroy one
+  blighter_toughness = 2,
   blighter_speed = 1, -- from cell to cell, while it spreads Blight...
   blighter_hurry_speed = 3, -- ...and over Blight, on its way to what it can still take
   blighter_taste = 3, -- how many steps farther than to free floor it goes for your ground

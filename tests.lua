@@ -5143,16 +5143,16 @@ local function count_kind(round, kind)
   return count
 end
 
-tests["blighter: it takes four shots to destroy"] = function()
+tests["blighter: it takes two shots to destroy"] = function()
   local round = winding_round()
   local blighter = add_blighter(round, 6, 9)
   blighter.pulled = true -- it stays there
-  for shot = 1, 4 do
+  for shot = 1, 2 do
     equal(blighter.dead, nil, "dead before shot " .. shot)
     table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
     run(round, 0.2)
   end
-  equal(blighter.dead, true, "dead after four")
+  equal(blighter.dead, true, "dead after two")
 end
 
 tests["blighter: a shot from far away makes it run"] = function()
@@ -5427,6 +5427,38 @@ tests["blighter: a Heart doesn't take the Cell it is on"] = function()
   round.blight:beat_at(8, 8)
   run(round, 5)
   equal(round.board:owns(9, 8), true, "still your Ground")
+end
+
+-- The seconds until a Blighter is about to arrive on 3-2, where nothing else can, or nil.
+local function wait_for_blighter(round, limit)
+  local seconds = 0
+  round.spawn_wait = 0
+  while seconds < limit do
+    round:update(DT, intent())
+    round.monsters = {}
+    for _, warning in ipairs(round.warnings) do
+      if warning.kind.kind == "blighter" then return seconds end
+    end
+    seconds = seconds + DT
+  end
+end
+
+tests["blighter: the first comes after 20 s, and the next 20 s after you have destroyed one"] = function()
+  local round = winding_round()
+  local first = wait_for_blighter(round, 40)
+  equal(first ~= nil and first >= 19.9 and first <= 30, true, "the first after " .. tostring(first) .. " s")
+  round.warnings = {}
+  local blighter = add_blighter(round, 16, 5)
+  round:kill(blighter)
+  local next_one = wait_for_blighter(round, 40)
+  equal(next_one ~= nil and next_one >= 19.9 and next_one <= 30, true, "the next after " .. tostring(next_one) .. " s")
+end
+
+tests["blighter: the break doesn't hold back other Monsters"] = function()
+  local round = winding_round()
+  round.spawn_wait = 0
+  equal(saw(round, 0.1, nil, "warning"), true, "a warning at once")
+  equal(round.warnings[1].kind.kind ~= "blighter", true, "of another kind")
 end
 
 -- Chases the Blighter like a simple player: beside it, then onto it towards an edge or a Pit.
