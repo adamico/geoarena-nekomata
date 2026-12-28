@@ -4501,13 +4501,18 @@ end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
-local FRAMES = 55
+local FRAMES = 40
 
 function _init()
   local names = {}
   for name in pairs(tests) do table.insert(names, name) end
   table.sort(names)
-  State = { names = names, passed = 0 }
+  -- Neighbours in the alphabet are often slow together, so they go to different frames.
+  local dealt = {}
+  for first = 1, FRAMES do
+    for i = first, #names, FRAMES do table.insert(dealt, names[i]) end
+  end
+  State = { names = dealt, passed = 0 }
 end
 
 function _update()
