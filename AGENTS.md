@@ -18,8 +18,8 @@ engines are not maintained.
   them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
   `src/world_2.lua` holds a Board that no Run plays yet, for a test page (issue #34).
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`,
-  `shockwave`, `collapse`, `ghost`, `forms`)
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
+  `walker` (what the last two share), `stomper`, `shockwave`, `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
@@ -36,8 +36,8 @@ engines are not maintained.
 - Rules measure in cells; only `src/view.lua` knows about pixels.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
-- Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
-  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse.
+- Colour: blue is you and your ground, red (Hunter, Stomper), pink (Dasher)
+  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder.
 
 ### Test
 

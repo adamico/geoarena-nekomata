@@ -21,7 +21,7 @@ local CHARGE_FREQ = { 294, 247, 220, 185, 147 }
 local SLOT_FREQ = { piece = 659, speed = 784, capture = 880, laser = 988, shield = 1175 }
 
 local ARMOR_TIME = 0.5 -- how long the Boss's armor takes to open or close
-local FALL_TIME = 0.4 -- how long a dropped Dasher takes to vanish
+local FALL_TIME = 0.4 -- how long a dropped Monster takes to vanish
 
 local function blip(freq, decay, slide, volume)
   return { model = synth.VA, morph = 1, freq = freq, decay = decay, slide = slide or 0, volume = volume or 0.35 }
@@ -93,6 +93,7 @@ local HINTS = {
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
   paths = "STAY OUT OF THE RED PATHS OR LOSE A LIFE!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
+  exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
 local HINT_TIME = 6
@@ -117,6 +118,15 @@ local HURRY_TIME = 3
 -- What the Boss took a Life with.
 local KILLERS = { stomp = "STOMPED!", touch = "TOUCHED IT!", shockwave = "SHOCKWAVE!" }
 local KILLER_TIME = 2
+
+-- A Monster falls, as its push goes on.
+local function drop(juice, event)
+  local push = event.detail
+  table.insert(juice.falls, {
+    x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle, kind = push.kind,
+    left = FALL_TIME, duration = FALL_TIME,
+  })
+end
 
 local reactions = {
   goal_reached = function(juice)
@@ -200,11 +210,7 @@ local reactions = {
     effect.screen_shake(0.15, 2)
   end,
   dropped = function(juice, event)
-    local push = event.detail
-    table.insert(juice.falls, {
-      x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle,
-      left = FALL_TIME, duration = FALL_TIME,
-    })
+    drop(juice, event)
     synth.sfx(blip(880, 420, -31, 0.45)) -- a long whistle down, where a Crush is a thud
   end,
   spotted = function() synth.sfx(blip(740, 90, 5, 0.25)) end,
@@ -235,6 +241,16 @@ local reactions = {
     synth.sfx(blip(82, 700, -17, 0.6))
     synth.sfx(noise(600, 600, 0.55))
     effect.screen_shake(0.3, 3)
+  end,
+  heard = function(juice)
+    hint(juice, "exploder")
+    synth.sfx(blip(147, 220, 5, 0.35))
+  end,
+  swelled = function() synth.sfx(blip(110, Tuning.exploder_swell * 1000, 19, 0.5)) end, -- until it bursts
+  burst = function(juice, event)
+    drop(juice, event)
+    table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.25, duration = 0.25 })
+    synth.sfx(noise(1200, 300, 0.55))
   end,
   restored = function() synth.sfx(blip(165, 260, 7, 0.35)) end,
   fell = function(juice, event) float(juice, event, "YOU FELL!", gfx.COLOR_RED, KILLER_TIME) end,
@@ -275,7 +291,9 @@ local reactions = {
   end,
   deflected = function() synth.sfx(blip(1500, 30, 0, 0.12)) end,
   vanished = function(juice, event)
-    table.insert(juice.falls, { x = event.x, y = event.y, dx = 0, dy = 0, angle = 0, left = FALL_TIME, duration = FALL_TIME })
+    table.insert(juice.falls, {
+      x = event.x, y = event.y, dx = 0, dy = 0, angle = 0, kind = event.detail.kind, left = FALL_TIME, duration = FALL_TIME,
+    })
   end,
   destroyed = function(juice, event)
     hint(juice, "door")

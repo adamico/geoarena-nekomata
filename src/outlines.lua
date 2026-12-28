@@ -21,6 +21,17 @@ local TRIANGLE = { { 9, 0 }, { -6, 7 }, { -6, 0 }, { -6, -7 } }
 local SQUASHED = { { 5, 0 }, { -8, 10 }, { -5, 0 }, { -8, -10 } }
 local DART = { { 14, 0 }, { -12, 6 }, { -6, 0 }, { -12, -6 } }
 
+-- Round, from twelve straight sides.
+local function ball(radius)
+  local points = {}
+  for i = 1, 12 do
+    local corner = util.vec_from_angle(i * math.pi / 6, radius)
+    points[i] = { corner.x, corner.y }
+  end
+  return points
+end
+local BALL, SWOLLEN = ball(7), ball(11.5)
+
 -- The outline for each mood, and how fast it gets there: a rate of 10 covers
 -- two thirds of the way in a tenth of a second.
 local BY_MOOD = {
@@ -35,6 +46,12 @@ local BY_MOOD = {
     aiming = { points = SQUASHED, rate = 8 },
     dashing = { points = DART, rate = 30 },
     resting = { points = TRIANGLE, rate = 12 },
+  },
+  exploder = {
+    roaming = { points = BALL, rate = 12 },
+    coming = { points = BALL, rate = 12 },
+    swelling = { points = SWOLLEN, rate = 4 },
+    resting = { points = BALL, rate = 12 },
   },
 }
 

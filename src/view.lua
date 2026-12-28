@@ -1,6 +1,6 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, red and pink are monsters, yellow is loot. Whatever is about to hurt
+-- ground, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
 -- you is red, whichever monster it comes from.
 
 local Board = require("src.board")
@@ -21,10 +21,11 @@ local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
-local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
+local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK, exploder = gfx.COLOR_ORANGE }
 local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
 local CRACKED = gfx.COLOR_RED
 local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
+local FOOT = gfx.COLOR_BROWN
 local DANGER, LOOT = gfx.COLOR_RED, gfx.COLOR_YELLOW
 local SHIELD_ALPHA = 0.85 -- much lower and the blue underneath turns it green
 -- Which cell of the Square each shield lights: its corners, clockwise from the top
@@ -135,8 +136,9 @@ local SOON = 1 -- the last second of a warning, when it flashes faster
 
 -- How far a shaking cell is from its place, in pixels. Each cell goes its own way.
 local function tremor(collapse, x, y)
-  if not collapse or not collapse:is_shaking(x, y) then return 0, 0 end
-  local reach, phase = collapse.left < SOON and 2 or 1, collapse.left * 40 + x * 2.3 + y * 3.7
+  local fall = collapse and collapse:fall_at(x, y, "shaking")
+  if not fall then return 0, 0 end
+  local reach, phase = fall.left < SOON and 2 or 1, fall.left * 40 + x * 2.3 + y * 3.7
   return util.round(reach * math.sin(phase)), util.round(reach * math.cos(phase * 1.3))
 end
 
@@ -149,25 +151,29 @@ local function draw_fallen_cell(board, collapse, x, y)
   local left, top = px(x - 1), py(y - 1)
   local is_yours = board:owns(x, y)
   if is_yours then gfx.rect_fill(left + 1, top + 1, CELL - 2, CELL - 2, GROUND, 0.4) end
-  local sunk = (Tuning.collapse_gone - collapse.left) / SINK_TIME
+  local sunk = (Tuning.collapse_gone - collapse:fall_at(x, y, "gone").left) / SINK_TIME
   if sunk >= 1 then return end
   local side = util.round(CELL * (1 - sunk))
   local inset = (CELL - side) // 2
   gfx.rect_fill(left + inset, top + inset, side, side, is_yours and GROUND or GRID)
 end
 
--- The frame of a patch: red while it shakes, and light just before it is back. Nothing else
+-- The frame of each patch: red while it shakes, and light just before it is back. Nothing else
 -- that is red is only a frame.
-local function draw_collapse(collapse)
-  if not collapse or collapse.mood == "still" then return end
-  local is_shaking, is_soon = collapse.mood == "shaking", collapse.left < SOON
+local function draw_frame(fall)
+  local is_shaking, is_soon = fall.mood == "shaking", fall.left < SOON
   if not is_shaking and not is_soon then return end
   local color = is_shaking and DANGER or PIT_RIM
-  local alpha = util.flash(collapse.left, is_soon and 10 or 4) and 1 or 0.5
-  local patch = collapse.patch
+  local alpha = util.flash(fall.left, is_soon and 10 or 4) and 1 or 0.5
+  local patch = fall.patch
   local left, top, w, h = px(patch.x - 1), py(patch.y - 1), patch.w * CELL, patch.h * CELL
   gfx.rect(left, top, w, h, color, alpha)
   gfx.rect(left + 1, top + 1, w - 2, h - 2, color, alpha)
+end
+
+local function draw_collapse(collapse)
+  if not collapse then return end
+  for _, fall in ipairs(collapse:falls()) do draw_frame(fall) end
 end
 
 local function draw_floor(board, collapse)
@@ -421,7 +427,26 @@ local function draw_dasher(dasher, outline)
   if sign then gfx.text(sign, x - 2, y - 21, sign == "!" and DANGER or LOOT) end
 end
 
--- Dropped Dashers slide out over the pit, spinning, and shrink to nothing.
+local FOOT_STEPS = 6 -- a second, while it walks
+
+-- A ball on two feet. It flashes faster and faster while it swells.
+local function draw_exploder(exploder, outline)
+  local x, y = px(exploder.x), py(exploder.y)
+  local is_swelling = exploder.mood == "swelling"
+  local alpha = exploder.mood == "resting" and 0.5 or 1
+  local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, exploder.fall.left < 0.5 and 14 or 7)
+  local bottom, walked = outline[3][2], (exploder.x + exploder.y) * FOOT_STEPS
+  for side = -1, 1, 2 do
+    local lift = not is_swelling and math.sin(walked * math.pi) * side > 0.3 and 1 or 0
+    gfx.rect_fill(x + side * 4 - 2, util.round(y + bottom) - 1 - lift, 4, 3, FOOT, alpha)
+  end
+  draw_outline(outline, x, y, 0, is_lit and TEXT or MONSTER_COLORS.exploder, alpha)
+  draw_eye(x, y - 1, 6, exploder.angle, alpha)
+  local sign = exploder.mood == "coming" and "?" or is_swelling and "!"
+  if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21), is_swelling and DANGER or LOOT) end
+end
+
+-- Dropped Monsters slide out over the pit, spinning, and shrink to nothing.
 local function draw_falls(falls)
   for _, fall in ipairs(falls) do
     local left = fall.left / fall.duration
@@ -429,7 +454,7 @@ local function draw_falls(falls)
     -- Out first, down after: it is over the pit before it gets small.
     local slid, scale = 1 - left * left, 1 - gone * gone
     local x, y, angle = px(fall.x + fall.dx * slid), py(fall.y + fall.dy * slid), fall.angle + 2 * math.pi * gone
-    draw_outline(Outlines.at_rest("dasher"), x, y, angle, MONSTER_COLORS.dasher, 1, scale)
+    draw_outline(Outlines.at_rest(fall.kind), x, y, angle, MONSTER_COLORS[fall.kind], 1, scale)
     if scale > 0.5 then draw_eye(x, y, 4, angle) end
   end
 end
@@ -575,7 +600,7 @@ local function draw_debris(debris)
   end
 end
 
-local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher }
+local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder }
 
 local function draw_shots(shots)
   for _, shot in ipairs(shots) do

@@ -269,9 +269,12 @@ function Board:erase(cells)
 end
 
 -- These cells fall. What is yours, or hidden there, waits for them to come back, but the
--- progress made on them is lost.
+-- progress made on them is lost. A pit stays a pit.
 function Board:let_fall(cells)
-  for _, cell in ipairs(cells) do self.fallen[self:index(cell.x, cell.y)] = true end
+  for _, cell in ipairs(cells) do
+    local i = self:index(cell.x, cell.y)
+    if not self.pits[i] then self.fallen[i] = true end
+  end
   self:spoil(cells)
 end
 

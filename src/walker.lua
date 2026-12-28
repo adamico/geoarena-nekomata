@@ -1,0 +1,100 @@
+-- What the Monsters that walk from cell to cell have in common. Such a Monster has the
+-- middle of the cell it is on or heading for in `goal_x` and `goal_y`, and `on_grid`: other
+-- Monsters give way to it, because a nudge off its cell would keep it from ever arriving.
+-- Those on the grid avoid one another by picking free cells.
+
+local Board = require("src.board")
+local Tuning = require("src.tuning")
+
+local Walker = {}
+
+Walker.SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+function Walker.centre_of(position) return math.floor(position) + 0.5 end
+
+-- Head for the middle of the goal cell. Returns true once there.
+function Walker.advance(monster, dt, speed)
+  local dx, dy = monster.goal_x - monster.x, monster.goal_y - monster.y
+  local distance, step = math.sqrt(dx * dx + dy * dy), speed * dt
+  if distance <= step then
+    monster.x, monster.y = monster.goal_x, monster.goal_y
+    return true
+  end
+  monster.x, monster.y = monster.x + dx / distance * step, monster.y + dy / distance * step
+  return false
+end
+
+function Walker.face(monster, dx, dy)
+  monster.dx, monster.dy = dx, dy
+  monster.angle = math.atan(dy, dx)
+end
+
+function Walker.step_towards(monster, dx, dy)
+  Walker.face(monster, dx, dy)
+  monster.goal_x, monster.goal_y = monster.goal_x + dx, monster.goal_y + dy
+end
+
+-- Is another Monster on that cell, or on its way there?
+function Walker.is_taken(monster, round, x, y)
+  for _, other in ipairs(round.monsters) do
+    if other ~= monster and other.on_grid and other.goal_x == x and other.goal_y == y then return true end
+  end
+  return false
+end
+
+-- Is it in that cell, or will it be on its way to its goal?
+function Walker.is_in_cell(monster, x, y)
+  local left, right = math.min(monster.x, monster.goal_x), math.max(monster.x, monster.goal_x)
+  local top, bottom = math.min(monster.y, monster.goal_y), math.max(monster.y, monster.goal_y)
+  return x > left and x - 1 < right and y > top and y - 1 < bottom
+end
+
+-- A step to any free cell beside it.
+function Walker.wander(monster, round)
+  local open = {}
+  for _, side in ipairs(Walker.SIDES) do
+    local x, y = monster.goal_x + side[1], monster.goal_y + side[2]
+    if round:is_open_at(x, y) and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y) then
+      table.insert(open, side)
+    end
+  end
+  if #open == 0 then return end
+  local side = open[math.random(#open)]
+  Walker.step_towards(monster, side[1], side[2])
+end
+
+function Walker.hears(monster, round)
+  local x, y = round.player:centre()
+  local noise = round:noise()
+  return noise > 0 and util.vec_dist(monster, { x = x, y = y }) <= noise
+end
+
+-- Is there floor all the way between two spots, going straight? It looks at the
+-- whole rectangle between them, so a Monster doesn't cut the corner of a pit.
+local function is_floor_between(round, x1, y1, x2, y2)
+  for y = Walker.centre_of(math.min(y1, y2)), math.max(y1, y2) + 0.5 do
+    for x = Walker.centre_of(math.min(x1, x2)), math.max(x1, x2) + 0.5 do
+      if not round:is_open_at(x, y) then return false end
+    end
+  end
+  return true
+end
+
+-- Thrown back from your body in the direction (nx, ny), a unit vector, to the
+-- nearest cell your body leaves free, on this side of any pit.
+function Walker.throw_back(monster, nx, ny, round)
+  local landing = { x = monster.x + nx * Tuning.bounce_distance, y = monster.y + ny * Tuning.bounce_distance }
+  local nearest = math.huge
+  monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
+  for y = 0.5, Board.ROWS do
+    for x = 0.5, Board.COLS do
+      local distance = util.vec_dist(landing, { x = x, y = y })
+      if distance < nearest and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
+        and is_floor_between(round, monster.x, monster.y, x, y) then
+        nearest, monster.goal_x, monster.goal_y = distance, x, y
+      end
+    end
+  end
+end
+
+return Walker

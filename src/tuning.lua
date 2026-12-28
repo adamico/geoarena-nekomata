@@ -53,6 +53,15 @@ local Tuning = {
   dasher_rest = 1.5, -- after a dash or a bounce, when it notices nothing
   dasher_bounce_speed = 6,
 
+  -- Exploders
+  exploder_toughness = 5,
+  exploder_speed = 1.5, -- from cell to cell
+  exploder_pause = 0.8, -- between steps, until it hears you
+  exploder_swell = 1, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_rest = 1.5, -- after a bounce, when it hears nothing
+  exploder_bounce_speed = 6,
+
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
   stomper_side = 4, -- cells along each side of it
