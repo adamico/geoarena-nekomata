@@ -4,35 +4,39 @@
 -- you is red, whichever monster it comes from.
 
 local Board = require("src.board")
+local Canvas = require("src.canvas")
 local Forms = require("src.forms")
 local Outlines = require("src.outlines")
-local Plates = require("src.plates")
 local PowerBar = require("src.power_bar")
-local Shockwave = require("src.shockwave")
 local Tuning = require("src.tuning")
 
 local View = {}
 
-local CELL = 16
-local BOARD_X, BOARD_Y = 16, 19
-local BOARD_W, BOARD_H = Board.COLS * CELL, Board.ROWS * CELL
+-- How each Boss is drawn. boss.lua says what these modules have.
+local BOSS_VIEWS = { stomper = require("src.stomper_view") }
+
+local CELL = Canvas.CELL
+local BOARD_X, BOARD_Y = Canvas.BOARD_X, Canvas.BOARD_Y
+local BOARD_W, BOARD_H = Canvas.BOARD_W, Canvas.BOARD_H
+local px, py = Canvas.px, Canvas.py
+local draw_outline, draw_eye = Canvas.draw_outline, Canvas.draw_eye
 
 local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
 local MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK }
-local ARMOR, ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
+local ARMOR, ARMOR_EDGE = Canvas.ARMOR, Canvas.ARMOR_EDGE
 local CRACKED = gfx.COLOR_RED
-local BOSS, BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
-local DANGER, LOOT = gfx.COLOR_RED, gfx.COLOR_YELLOW
+local BOSS, BOSS_EDGE = Canvas.BOSS, Canvas.BOSS_EDGE
+local DANGER, LOOT = Canvas.DANGER, gfx.COLOR_YELLOW
 local SHIELD_ALPHA = 0.85 -- much lower and the blue underneath turns it green
 -- Which cell of the Square each shield lights: its corners, clockwise from the top
 -- left. The other forms light their cells in order.
 local SQUARE_SHIELDS = { 1, 3, 9, 7 }
-local DOOR = gfx.COLOR_GREEN
+local DOOR = Canvas.DOOR
 local SPREE = gfx.COLOR_GREEN
-local TEXT, DIM = gfx.COLOR_WHITE, gfx.COLOR_INDIGO
+local TEXT, DIM = Canvas.TEXT, gfx.COLOR_INDIGO
 -- The signs of the Power Bar's slots, drawn by hand: the font only scales in
 -- whole steps.
 local SLOT_SIGNS = {
@@ -92,9 +96,6 @@ local SLOT_SIGNS = {
     "######",
   },
 }
-
-local function px(x) return BOARD_X + util.round(x * CELL) end
-local function py(y) return BOARD_Y + util.round(y * CELL) end
 
 local function text_centred(text, x, y, color, scale, alpha)
   scale = scale or 1
@@ -225,17 +226,6 @@ local function draw_door(round)
   gfx.rect(left + 1, top + 1, CELL - 2, CELL - 2, DOOR, util.flash(round.stats.time, 2) and 1 or 0.4)
 end
 
--- Where the Boss came down for the last time, as long as its Door isn't found.
-local function draw_crater(round)
-  if #round.crater == 0 or round.board:is_door_found() then return end
-  local alpha = 0.25 + 0.12 * math.sin(round.stats.time * 4)
-  for _, cell in ipairs(round.crater) do
-    if not round.board:owns(cell.x, cell.y) then
-      gfx.rect_fill(px(cell.x - 1), py(cell.y - 1), CELL, CELL, DOOR, alpha)
-    end
-  end
-end
-
 local function draw_flashes(flashes)
   for _, flash in ipairs(flashes) do
     local half = CELL / 2
@@ -315,27 +305,6 @@ local function draw_noise(round)
 end
 
 local MOOD_SIGNS = { curious = "?", angry = "!" }
-
--- Fills an outline from its middle, so every point has to be in sight of it.
-local function draw_outline(points, x, y, angle, color, alpha, scale)
-  scale = scale or 1
-  local cos, sin = math.cos(angle) * scale, math.sin(angle) * scale
-  local function place(point)
-    return x + point[1] * cos - point[2] * sin, y + point[1] * sin + point[2] * cos
-  end
-  for i, point in ipairs(points) do
-    local x1, y1 = place(point)
-    local x2, y2 = place(points[i % #points + 1])
-    gfx.tri_fill(x, y, x1, y1, x2, y2, color, alpha)
-  end
-end
-
--- An eye of `size` pixels that looks along `angle`.
-local function draw_eye(x, y, size, angle, alpha)
-  local look = util.vec_from_angle(angle, size / 2 - 1)
-  gfx.rect_fill(x - size / 2, y - size / 2, size, size, gfx.COLOR_WHITE, alpha)
-  gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
-end
 
 local HUNTER_EDGE = 1.4 -- how much wider than a Hunter its dark edge is
 
@@ -434,147 +403,6 @@ local function draw_falls(falls)
   end
 end
 
--- The shadows of its plates, with a soft edge that gets sharper near the floor.
-local function draw_plate_shadows(boss, time, color, darkest)
-  local mx, my = boss:cells_centre()
-  local x, y = px(mx), py(my)
-  local function layer(shadow, grow, alpha)
-    local size = util.round(shadow.size) + grow
-    gfx.rect_fill(x + util.round(shadow.x) - size // 2, y + util.round(shadow.y) - size // 2, size, size, color, alpha)
-  end
-  for _, shadow in ipairs(Plates.shadows(boss, time)) do
-    if shadow.dark > 0 then
-      layer(shadow, 4, 0.3 * darkest * (1 - shadow.dark))
-      layer(shadow, 0, darkest * shadow.dark)
-    end
-  end
-end
-
--- The cells the Stomper is about to land on, under its shadow. Those that aren't yours
--- yet glow: filling them hurts it, or saves the others if its armor is closed.
-local function draw_stomp_zone(round)
-  local boss = round.boss
-  if not boss or boss.mood ~= "aloft" then return end
-  local bright = util.flash(boss.wait, boss.wait < 0.8 and 12 or 5)
-  local missing = {}
-  for _, cell in ipairs(boss:cells()) do
-    if not round.board:owns(cell.x, cell.y) then
-      table.insert(missing, cell)
-      gfx.rect_fill(px(cell.x - 1), py(cell.y - 1), CELL, CELL, DANGER, bright and 0.6 or 0.45)
-    end
-  end
-  draw_plate_shadows(boss, round.stats.time, gfx.COLOR_BLACK, 0.75)
-  for _, cell in ipairs(missing) do gfx.rect(px(cell.x - 1), py(cell.y - 1), CELL, CELL, DANGER, bright and 1 or 0.7) end
-  local side = Tuning.stomper_side * CELL
-  gfx.rect(px(boss.x - 1), py(boss.y - 1), side, side, DANGER)
-end
-
-local function fill_cell(x, y, color, alpha)
-  gfx.rect_fill(px(x - 1), py(y - 1), CELL, CELL, color, alpha)
-end
-
-local PATH_GAP, PATH_SPEED = 6, 8 -- cells between two lights that run along a path, and cells per second
-
--- Where the Shockwave will go, under its shadow: gone once you have filled all of it.
-local function draw_wave_paths(round)
-  local boss = round.boss
-  if not boss or boss.mood ~= "aloft" or round.board:owns_all(boss:cells()) then return end
-  local alpha = boss.wait < 0.8 and util.flash(boss.wait, 12) and 0.32 or 0.14
-  local light = math.floor(round.stats.time * PATH_SPEED) % PATH_GAP
-  for _, lane in ipairs(Shockwave.lanes_from(boss)) do
-    for step = 1, lane.length do
-      local lit = step % PATH_GAP == light
-      fill_cell(lane.x + lane.dx * step, lane.y + lane.dy * step, DANGER, lit and alpha + 0.14 or alpha)
-    end
-  end
-end
-
-local FRONT_WIDTH = 3 -- pixels
-
--- The Shockwave: a white front, then cells that glow less and less.
-local function draw_wave(wave)
-  if not wave then return end
-  for _, lane in ipairs(wave.lanes) do
-    for step = math.max(1, wave.front - Shockwave.TAIL), math.min(wave.front, lane.length) do
-      local x, y = lane.x + lane.dx * step, lane.y + lane.dy * step
-      fill_cell(x, y, DANGER, 1 - (wave.front - step) / (Shockwave.TAIL + 1))
-      if step == wave.front then
-        local left = px(x - 1) + (lane.dx > 0 and CELL - FRONT_WIDTH or 0)
-        local top = py(y - 1) + (lane.dy > 0 and CELL - FRONT_WIDTH or 0)
-        gfx.rect_fill(left, top, lane.dx ~= 0 and FRONT_WIDTH or CELL, lane.dy ~= 0 and FRONT_WIDTH or CELL, TEXT)
-      end
-    end
-  end
-end
-
-local function draw_plate(x, y, size, color, edge)
-  local half = size // 2
-  gfx.rect_fill(x - half, y - half, size, size, color)
-  gfx.rect_fill(x - half, y - half + size - 2, size, 2, edge)
-end
-
-local EYE, PUPIL = 14, 6 -- pixels
-
--- Its eye looks where it heard you, or else where it is going.
-local function draw_stomper_eye(boss, x, y)
-  if boss.mood == "stunned" then
-    gfx.rect_fill(x - EYE // 2, y - EYE // 2, EYE, EYE, TEXT)
-    for i = -5, 4 do
-      gfx.rect_fill(x + i, y + i, 1, 1, gfx.COLOR_BLACK)
-      gfx.rect_fill(x + i, y - 1 - i, 1, 1, gfx.COLOR_BLACK)
-    end
-    return
-  end
-  local look = { x = boss.dx, y = boss.dy }
-  if boss.heard then
-    local mx, my = boss:centre()
-    look = { x = boss.heard.x - mx, y = boss.heard.y - my }
-  end
-  look = util.vec_normalize(look)
-  gfx.rect_fill(x - EYE // 2, y - EYE // 2, EYE, EYE, TEXT)
-  gfx.rect_fill(x - PUPIL // 2 + util.round(look.x * 4), y - PUPIL // 2 + util.round(look.y * 4), PUPIL, PUPIL, gfx.COLOR_BLACK)
-end
-
--- The colors of one plate. `opened` goes from 0 to 1 while the armor opens.
-local function plate_colors(boss, plate, opened)
-  if boss.mood == "stunned" then return BOSS_EDGE, gfx.COLOR_INDIGO end
-  local since = opened - Plates.armor_turn(plate.column, plate.row)
-  if opened > 0 and opened < 1 and math.abs(since) < 0.12 then return TEXT, TEXT end -- it is turning
-  if since > 0 then return BOSS, BOSS_EDGE end
-  return ARMOR, ARMOR_EDGE
-end
-
-local function draw_stomper(boss, time, opened)
-  local mx, my = boss:cells_centre()
-  local x, y = px(mx), py(my)
-  local plates = Plates.of(boss, time)
-  local eye_x, eye_y, holders = 0, 0, 0
-  -- On the way down draw_stomp_zone has drawn them, under you.
-  if boss.mood ~= "aloft" then draw_plate_shadows(boss, time, BOSS_EDGE, 0.6) end
-  for _, plate in ipairs(plates) do
-    local left, top = x + util.round(plate.x), y + util.round(plate.y - plate.up)
-    local color, edge = plate_colors(boss, plate, opened)
-    draw_plate(left, top, util.round(plate.size), color, edge)
-    if Plates.holds_eye(plate.column, plate.row) then
-      eye_x, eye_y, holders = eye_x + left, eye_y + top, holders + 1
-    end
-  end
-  -- Across the plates in its middle, wherever those are right now.
-  if holders > 0 then draw_stomper_eye(boss, util.round(eye_x / holders), util.round(eye_y / holders)) end
-end
-
-local PLATE_OUTLINE = { { 7, 7 }, { -7, 7 }, { -7, -7 }, { 7, -7 } }
-
--- Plates that broke off, spinning away.
-local function draw_debris(debris)
-  for _, piece in ipairs(debris) do
-    local gone = 1 - piece.left / piece.duration
-    local x, y = px(piece.x + piece.dx * gone), py(piece.y + piece.dy * gone)
-    draw_outline(PLATE_OUTLINE, x, y, piece.spin * gone, BOSS, math.min(1, 2 * (1 - gone)), 1 - 0.4 * gone)
-    if piece.eye then draw_eye(x, y, 8, piece.spin * gone) end
-  end
-end
-
 local DRAW_MONSTER = { hunter = draw_hunter, dasher = draw_dasher }
 
 local function draw_shots(shots)
@@ -646,11 +474,11 @@ local function draw_share(board)
   gfx.text(("%d/%d%%"):format(math.floor(share * 100 + 1e-6), util.round(goal * 100)), 102, 3, TEXT)
 end
 
--- One plate for each Stomp the Boss can still take, over your share. The line in the
+-- One plate for each blow the Boss can still take, over your share. The line in the
 -- middle of the bar is where its armor opens.
 local function draw_boss_state(round)
   local armored = round:is_boss_armored()
-  for i = 1, Tuning.stomper_toughness do
+  for i = 1, round.boss.full_toughness do
     local left = 16 + (i - 1) * 17
     if i <= round.boss.toughness then
       gfx.rect_fill(left, 2, 14, 6, armored and ARMOR or BOSS)
@@ -750,32 +578,37 @@ local function draw_monsters(round, juice, flying)
   end
 end
 
+-- What the Boss has to draw in that layer, if anything.
+local function draw_boss(round, juice, layer)
+  local draw = round.boss and BOSS_VIEWS[round.boss.kind][layer]
+  if draw then draw(round, juice) end
+end
+
 -- `score` is the Run's: the round only knows the Points of its own board.
 function View.draw(round, juice, score)
   gfx.clear(gfx.COLOR_BLACK)
   draw_floor(round.board, round.collapse)
-  draw_crater(round)
+  draw_boss(round, juice, "on_floor")
   draw_glint(juice.glint)
   draw_noise(round)
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)
   draw_warnings(round.warnings)
-  draw_stomp_zone(round)
+  draw_boss(round, juice, "under_lines")
   for _, monster in ipairs(round.monsters) do
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
-  draw_wave_paths(round)
-  draw_wave(round.wave)
+  draw_boss(round, juice, "under_player")
   draw_player(round)
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)
   draw_monsters(round, juice, false)
-  if round.boss then draw_stomper(round.boss, round.stats.time, juice.opened) end
+  draw_boss(round, juice, "body")
   draw_monsters(round, juice, true)
   draw_ghost(round.ghost, round.player, round.stats.time)
-  draw_debris(juice.debris)
+  draw_boss(round, juice, "over_monsters")
   draw_hurry(juice.hurry)
   draw_boss_name(round)
   draw_hint(juice.hint, round)
