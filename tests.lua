@@ -1145,6 +1145,51 @@ tests["a Run can be made of other Boards"] = function()
   equal(game:outcome(), "run_cleared", "outcome")
 end
 
+tests["a World's end isn't the Run's end while another World follows"] = function()
+  local game = Run.new({ Boards[1] }, { Boards[2], Boards[1] })
+  equal(game.world, 1, "World at the start")
+  for _, case in ipairs({ { 1, "world_cleared" }, { 2, "board_cleared" }, { 2, "run_cleared" } }) do
+    equal(game.world, case[1], "World")
+    clear(game)
+    equal(game:outcome(), case[2], "outcome in World " .. case[1])
+    if case[2] ~= "run_cleared" then game:advance() end
+  end
+end
+
+tests["beating the Stomper leads to World 2, with your Lives, your Score and one Power's Ranks"] = function()
+  local game = Run.new()
+  for _ = 1, 2 do
+    clear(game)
+    game:advance()
+  end
+  beat_boss(game.round)
+  equal(game:outcome(), "world_cleared", "outcome")
+  local player, score = game.round.player, game:score()
+  equal(score > 0, true, "Points for the Stomper")
+  player.lives, player.ranks = 2, { speed = 3, capture = 2, laser = 0 }
+  game:advance("speed")
+  equal(game.round.board.pressure, World2[1].pressure, "pressure")
+  equal(game.round.collapse ~= nil, true, "a floor that Collapses")
+  equal(game:outcome(), nil, "outcome on the new Board")
+  player = game.round.player
+  equal(player.lives, 2, "Lives")
+  equal(game:score(), score, "Score")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "310", "Ranks")
+end
+
+tests["a Run plays every Board of World 1 and then of World 2"] = function()
+  local game, outcomes = Run.new(), {}
+  for _ = 1, #Boards + #World2 do
+    game.round.outcome = "cleared"
+    table.insert(outcomes, game:outcome())
+    if game:outcome() ~= "run_cleared" then game:advance() end
+  end
+  for place, outcome in ipairs(outcomes) do
+    local expected = place == #Boards and "world_cleared" or place == #outcomes and "run_cleared" or "board_cleared"
+    equal(outcome, expected, "outcome of Board " .. place)
+  end
+end
+
 tests["losing the last Life ends the Run on any Board"] = function()
   local game = Run.new()
   lose(game)
@@ -1545,7 +1590,7 @@ tests["a Hunter shot over a pit leaves its Shard on the nearest Cell"] = functio
   equal(drop.x .. "," .. drop.y, "6,5", "cell of the shard")
 end
 
--- Those of a Run, then those of World 2, which no Run has yet.
+-- Those of World 1, then those of World 2.
 local every_board = {}
 for _, list in ipairs({ Boards, World2 }) do
   for _, definition in ipairs(list) do table.insert(every_board, definition) end

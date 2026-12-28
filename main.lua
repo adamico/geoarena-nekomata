@@ -1,5 +1,6 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
--- and leave before the Ghost gets you, then use your ground to beat the Boss.
+-- and leave before the Ghost gets you, then use your ground to beat the Boss. After it,
+-- in World 2, the floor itself falls.
 
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
@@ -90,11 +91,19 @@ local function draw_controls()
   end
 end
 
-local function draw_victory(game)
+local function draw_victory(game, cleared, prompt)
   local score, totals = game.run:score(), game.run:totals()
   Victory.draw(game.shown, game.run.round.player, {
     score = score, best = best_score(game), is_best = score > game.best_before, time = totals.time, hits = totals.hits,
-  }, key(input.BTN1))
+  }, cleared, ("Press %s to %s"):format(key(input.BTN1), prompt))
+end
+
+local function draw_world_cleared(game)
+  draw_victory(game, "WORLD " .. game.run.world, "continue")
+end
+
+local function draw_run_cleared(game)
+  draw_victory(game, "ALL WORLDS", "play again")
 end
 
 local function draw_result(game, title, color, prompt)
@@ -160,6 +169,7 @@ end
 
 -- A new record only counts once the Run is over: until then it can still grow.
 local function board_jingles() return { "jingle_board" } end
+local function world_jingles() return { "jingle_world" } end
 local function victory_jingles(is_best)
   return is_best and { "jingle_world", "jingle_record", "title" } or { "jingle_world", "title" }
 end
@@ -216,7 +226,8 @@ local scenes = util.state_machine({
       game.keep:draw(key(input.BTN1))
     end,
   },
-  run_cleared = result_scene(draw_victory, victory_jingles, start_run),
+  world_cleared = result_scene(draw_world_cleared, world_jingles, leave_board),
+  run_cleared = result_scene(draw_run_cleared, victory_jingles, start_run),
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, start_run),
 }, { field = "scene" })
 

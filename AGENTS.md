@@ -9,15 +9,14 @@ particular to this game.
 Mode: code
 
 Geoarena is a single-screen arcade puzzle/shooter: capture 60% of the floor
-while Monsters come for the noise, then find the Door out, and end
-World 1 with its Boss. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
+while Monsters come for the noise, then find the Door out. World 1
+ends with its Boss, and World 2 follows in the same Run. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
 changing a rule. This repository is the game's only home: older versions for other
 engines are not maintained.
 
-- **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
+- **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
   them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
-  `src/world_2.lua` holds a Board that no Run plays yet, for a test page (issue #34).
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `boss`, `stomper`,
   `shockwave`, `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
@@ -29,7 +28,7 @@ engines are not maintained.
   and effects). What they share with those of a Boss is in `src/canvas.lua` and `src/juice.lua`.
   `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
-  `src/title.lua` and `src/victory.lua` draw the first and the last one, and `src/keep.lua`
+  `src/title.lua` draws the first one, `src/victory.lua` the end of a World and of the Run, and `src/keep.lua`
   the card between two Boards.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what

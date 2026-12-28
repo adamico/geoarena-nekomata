@@ -1,5 +1,5 @@
--- The Boards of World 2, whose floor changes. They aren't part of a Run yet: Andrea plays
--- them on a test page first (issue #34). They are data like those in boards.lua, and have:
+-- The Boards of World 2, whose floor changes, in the order a Run plays them after World 1.
+-- They are data like those in boards.lua, and have:
 --
 --   collapse  the patches of floor that can Collapse, each { x, y, w, h } from its top
 --             left Cell: one of the `bridges` as a whole, or a part of one of the `halls`
