@@ -92,6 +92,7 @@ local HINTS = {
   cracks = "CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!",
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
   paths = "STAY OUT OF THE RED PATHS OR LOSE A LIFE!",
+  shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
 local HINT_TIME = 6
@@ -224,6 +225,19 @@ local reactions = {
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
   end,
+  shook = function(juice)
+    hint(juice, "shaking")
+    synth.sfx(blip(98, 900, 3, 0.5))
+    synth.sfx(noise(300, 900, 0.35))
+    effect.screen_shake(0.25, 1)
+  end,
+  collapsed = function()
+    synth.sfx(blip(82, 700, -17, 0.6))
+    synth.sfx(noise(600, 600, 0.55))
+    effect.screen_shake(0.3, 3)
+  end,
+  restored = function() synth.sfx(blip(165, 260, 7, 0.35)) end,
+  fell = function(juice, event) float(juice, event, "YOU FELL!", gfx.COLOR_RED, KILLER_TIME) end,
   hopped = function() synth.sfx(blip(98, 70, -6, 0.2)) end,
   leapt = function() synth.sfx(blip(165, 420, 24, 0.4)) end,
   loomed = function() synth.sfx(blip(392, 500, -8, 0.25)) end,
@@ -290,7 +304,7 @@ local function update_glint(juice, board, dt)
   local glint = juice.glint
   if glint then
     glint.left = glint.left - dt
-    if glint.left <= 0 or not board.shards[board:index(glint.x, glint.y)] then juice.glint = nil end
+    if glint.left <= 0 or not board:shows_shard(glint.x, glint.y) then juice.glint = nil end
     return
   end
   juice.glint_wait = juice.glint_wait - dt
@@ -300,10 +314,8 @@ local function update_glint(juice, board, dt)
   for y = 1, board.rows do
     for x = 1, board.cols do
       local i = board:index(x, y)
-      if board.shards[i] and i == juice.last_glint then
-        last = { x = x, y = y }
-      elseif board.shards[i] then
-        table.insert(cells, { x = x, y = y })
+      if board:shows_shard(x, y) then
+        if i == juice.last_glint then last = { x = x, y = y } else table.insert(cells, { x = x, y = y }) end
       end
     end
   end

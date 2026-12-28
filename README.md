@@ -34,7 +34,7 @@ default keys for capture, buy and fire.
 
 ## Run it from source
 
-It needs Nekomata 4.0.0 or a later 4.x, which
+It needs Nekomata 4.2.0 or a later 4.x, which
 [installs with one command](https://github.com/nekomata-engine/nekomata#readme).
 
 ```bash

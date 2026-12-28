@@ -8,12 +8,15 @@ local Round = require("src.round")
 local Run = {}
 Run.__index = Run
 
--- For one player if `player_count` is left out.
-function Run.new(player_count)
+-- `boards` is a list like boards.lua, which is played if it is left out. `player_count` is
+-- one or two, one if it is left out. Two players only play the first Board.
+function Run.new(boards, player_count)
+  boards = boards or Boards
   return setmetatable({
+    boards = boards,
     place = 1,
-    last_place = player_count == 2 and 1 or #Boards,
-    round = Round.new(Boards[1], player_count),
+    last_place = player_count == 2 and 1 or #boards,
+    round = Round.new(boards[1], player_count),
     banked = 0, -- Points of the Boards before this one...
     earlier = { time = 0, hits = 0 }, -- ...and their stats
   }, Run)
@@ -43,7 +46,7 @@ function Run:advance(kept)
   self.round.players[1]:keep(kept)
   self.place = self.place + 1
   self.banked, self.earlier = self:score(), self:totals()
-  self.round = Round.after(Boards[self.place], self.round)
+  self.round = Round.after(self.boards[self.place], self.round)
 end
 
 return Run

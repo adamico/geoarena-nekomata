@@ -17,8 +17,9 @@ engines are not maintained.
 - **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
   them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
+  `src/world_2.lua` holds a Board that no Run plays yet, for a test page (issue #34).
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`,
-  `shockwave`, `ghost`, `forms`)
+  `shockwave`, `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
@@ -36,7 +37,7 @@ engines are not maintained.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, orange is your Partner, red (Hunter, Stomper) and pink (Dasher)
-  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, and red stripes are Cracked Cells.
+  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse.
   One exception: orange next to yellow is loot too, outlining the Shards on the floor and filling the pips left to buy in
   the lit Slot.
 
@@ -46,6 +47,8 @@ engines are not maintained.
 ./run_tests.sh        # the rules, inside the engine without a window or sound
 nekomata check .      # starts the game without a window
 ```
+
+CI runs both on every pull request, with the workflow Nekomata shares between games.
 
 The oldest supported engine version is in `.nekomata-version`, and nowhere else but
 the README. Run `nekomata refresh` with that version, so that the manual and the API

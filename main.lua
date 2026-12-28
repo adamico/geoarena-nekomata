@@ -1,6 +1,7 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
 -- and leave before the Ghost gets you, then use your ground to beat the Boss.
 
+local Boards = require("src.boards")
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
@@ -138,7 +139,7 @@ end
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
 local function start_run(game, count)
-  game.run = Run.new(count)
+  game.run = Run.new(Boards, count)
   game.title = nil -- it begins again when you come back to it
   game.best_before = best_score(game, count) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })

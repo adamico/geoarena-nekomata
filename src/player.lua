@@ -131,7 +131,7 @@ end
 -- Every cell of the body on your own ground, so none over a pit: nothing can hurt
 -- you there. It counts from the moment a step onto it starts.
 function Player:is_safe(board)
-  return board:owns_all(self:cells())
+  return board:is_all_solid_ground(self:cells())
 end
 
 -- Safe and also unseen: not just after firing, nor halfway through a step. Nothing sees
@@ -140,7 +140,7 @@ function Player:is_hidden(board)
   if self.is_out then return true end
   if self.exposed > 0 or not self:is_safe(board) then return false end
   return not self:is_moving()
-    or board:owns_all(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
+    or board:is_all_solid_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
 end
 
 -- Is there room for your body on those cells? Your Partner's is as solid as the edge of
@@ -189,6 +189,12 @@ function Player:push_out(board, is_taken)
   self.pushed = true
   self.queued = nil
   self.capturing = false
+end
+
+-- With nothing under your pivot, slide to the nearest floor where your Partner leaves room.
+function Player:keep_on_floor(board)
+  if board:has_floor(self.x, self.y) then return end
+  self:push_out(board, function(x, y) return self:is_partner_on(x, y) end)
 end
 
 -- Holding a diagonal alternates between its two directions.
@@ -242,6 +248,7 @@ function Player:resize(board, size)
   self.size = size
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
+  self:keep_on_floor(board)
   return true
 end
 
