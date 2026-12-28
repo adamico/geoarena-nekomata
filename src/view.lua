@@ -534,17 +534,34 @@ local function draw_hurry(hurry)
   text_centred("HURRY UP", 160, y - 5, DANGER, 2)
 end
 
-local NAME_TIME, NAME_FADE = 2.8, 0.4 -- seconds, over before the Boss's first shadow
+local BOSS_TIME = 2.8 -- seconds, over before the Boss's first shadow
+local BOARD_TIME = 2 -- over before the first Monster
+local NAME_FADE = 0.4
 
--- The Boss's name and a warning, as its board begins.
-local function draw_boss_name(round)
-  local left = NAME_TIME - round.stats.time
-  if not round.boss or left <= 0 then return end
+-- A band across the board, `height` pixels high, between two lines.
+local function draw_band(y, height, color, alpha)
+  gfx.rect_fill(BOARD_X, y, BOARD_W, height, gfx.COLOR_BLACK, 0.65 * alpha)
+  gfx.rect_fill(BOARD_X, y, BOARD_W, 1, color, alpha)
+  gfx.rect_fill(BOARD_X, y + height - 1, BOARD_W, 1, color, alpha)
+end
+
+-- Where you are, as a board begins. A Boss has its name and a warning there too.
+local function draw_announcement(run)
+  local round = run.round
+  local left = (round.boss and BOSS_TIME or BOARD_TIME) - round.stats.time
+  if left <= 0 then return end
   local alpha = math.min(1, left / NAME_FADE)
-  local y = BOARD_Y + BOARD_H // 2 - 22
-  gfx.rect_fill(BOARD_X, y, BOARD_W, 44, gfx.COLOR_BLACK, 0.65 * alpha)
-  gfx.rect_fill(BOARD_X, y, BOARD_W, 1, BOSS, alpha)
-  gfx.rect_fill(BOARD_X, y + 43, BOARD_W, 1, BOSS, alpha)
+  local where = ("WORLD %d - BOARD %d"):format(run.world, run.place)
+  local middle = BOARD_Y + BOARD_H // 2
+  if not round.boss then
+    draw_band(middle - 15, 30, BODY, alpha)
+    text_centred(where, 160, middle - 13, TEXT, 2, alpha)
+    return
+  end
+  local y = middle - 22
+  gfx.rect_fill(BOARD_X, y - 16, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
+  text_centred(where, 160, y - 14, TEXT, 1, alpha)
+  draw_band(y, 44, BOSS, alpha)
   text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
   gfx.rect_fill(BOARD_X, y + 44, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
   text_centred("ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
@@ -581,6 +598,14 @@ local function draw_lives(lives)
   for life = 1, lives do gfx.rect_fill(4, BOARD_Y - 9 + life * 11, 8, 8, BODY) end
 end
 
+-- World and Board, at the bottom of the same margin. The font's own dash is too wide for it.
+local function draw_place(run)
+  local y = BOARD_Y + BOARD_H - 13
+  gfx.text(tostring(run.world), 0, y, gfx.COLOR_LIGHT_GRAY)
+  gfx.rect_fill(6, y + 6, 2, 1, gfx.COLOR_LIGHT_GRAY)
+  gfx.text(tostring(run.place), 9, y, gfx.COLOR_LIGHT_GRAY)
+end
+
 local function draw_strip(round, score)
   if round.board.door then
     draw_door_state(round.board)
@@ -609,8 +634,8 @@ local function draw_boss(round, juice, layer)
   if draw then draw(round, juice) end
 end
 
--- `score` is the Run's: the round only knows the Points of its own board.
-function View.draw(round, juice, score)
+function View.draw(run, juice)
+  local round = run.round
   gfx.clear(gfx.COLOR_BLACK)
   draw_floor(round.board, round.collapse)
   draw_boss(round, juice, "on_floor")
@@ -635,13 +660,14 @@ function View.draw(round, juice, score)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_boss(round, juice, "over_monsters")
   draw_hurry(juice.hurry)
-  draw_boss_name(round)
+  draw_announcement(run)
   draw_hint(juice.hint, round)
   draw_floats(juice.floats)
   -- The strip goes last, over the part of the noise ring that spills onto it.
   gfx.rect_fill(0, 0, neko.GAME_W, BOARD_Y - 1, gfx.COLOR_BLACK)
-  draw_strip(round, score)
+  draw_strip(round, run:score())
   draw_lives(round.player.lives)
+  draw_place(run)
 end
 
 -- A Monster with its middle at (x, y) in pixels, outside of any round.

@@ -109,7 +109,7 @@ end
 local function draw_result(game, title, color, prompt)
   local round, score = game.run.round, game.run:score()
   local stats = round.stats
-  View.draw(round, game.juice, score)
+  View.draw(game.run, game.juice)
   gfx.rect_fill(60, 34, 200, 128, gfx.COLOR_BLACK)
   gfx.rect(60, 34, 200, 128, color)
   View.text_centred(title, MIDDLE, 42, color, 2)
@@ -211,7 +211,7 @@ local scenes = util.state_machine({
       Feedback.update(game.juice, game.run.round, dt)
       return game.run:outcome()
     end,
-    draw = function(game) View.draw(game.run.round, game.juice, game.run:score()) end,
+    draw = function(game) View.draw(game.run, game.juice) end,
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, leave_board),
   keeping = {
@@ -222,7 +222,7 @@ local scenes = util.state_machine({
       if game.keep:update(dt) and Controls.pressed(input.BTN1) then return continue_run(game, game.keep:power()) end
     end,
     draw = function(game)
-      View.draw(game.run.round, game.juice, game.run:score())
+      View.draw(game.run, game.juice)
       game.keep:draw(key(input.BTN1))
     end,
   },
