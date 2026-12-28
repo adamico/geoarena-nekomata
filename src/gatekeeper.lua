@@ -21,11 +21,14 @@ local Gatekeeper = setmetatable({
 Gatekeeper.__index = Gatekeeper
 
 local ON_FLOOR = { walking = true, pacing = true, trembling = true, pulling = true, stunned = true }
+local BUSY = { trembling = true, pulling = true, falling = true, gone = true, climbing = true } -- it answers later
+local HEARS = { walking = true, pacing = true, stunned = true } -- and while it is busy
+for mood in pairs(BUSY) do HEARS[mood] = true end
 local COMING = { arriving = true, climbing = true } -- its cells are taken, but it isn't there yet
 
 local SIDE = 3
 local HALF = SIDE / 2
-local ELSEWHERE = 3 -- how far away it opens the gate next, if it hears nothing
+local ELSEWHERE = 3 -- how far from the last time it opens the gate, if it hears nothing
 
 local function is_in(patch, x, y)
   return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
@@ -270,23 +273,19 @@ local function count_yours(board, hall)
 end
 
 -- Where to open the gate when it hears nothing: on your ground, in the hall where you have
--- most. If it still hears nothing after that it goes to the other hall, so that waiting never
--- keeps it on one side.
+-- most, but not again where it did last time.
 local function pick_target(keeper, round)
   local board = round.board
   local here = hall_at(board, keeper.x + 1, keeper.y + 1)
   local best, most = nil, -1
   for _, hall in ipairs(board.collapse.halls) do
     local count = count_yours(board, hall)
-    if keeper.has_waited then count = hall == here and 0 or 1 end
-    if count > most or (count == most and best == here) then best, most = hall, count end
+    if count > most or (count == most and hall == here) then best, most = hall, count end
   end
-  keeper.has_waited = true
-  local mx, my = keeper:cells_centre()
   local places, others = {}, {}
   for _, cell in ipairs(Collapse.cells({ patch = best })) do
     local spot = { x = cell.x - 0.5, y = cell.y - 0.5 }
-    if util.vec_dist(spot, { x = mx, y = my }) >= ELSEWHERE then
+    if not keeper.opened_at or util.vec_dist(spot, keeper.opened_at) >= ELSEWHERE then
       table.insert(board:is_solid_ground(cell.x, cell.y) and places or others, spot)
     end
   end
@@ -294,12 +293,21 @@ local function pick_target(keeper, round)
   return places[math.random(#places)]
 end
 
--- It hears a Capture anywhere on the Board, and remembers the last one.
+local function has_captured(round)
+  for _, event in ipairs(round.events) do
+    if event.name == "captured" then return true end
+  end
+  return false
+end
+
+-- It hears a Capture anywhere on the Board, and remembers the last one. While it is busy only
+-- one that you finish counts, or it would come again for the one it is already here for.
 local function listen(keeper, round)
-  if round:noise() == 0 or keeper.deaf > 0 then return end
-  local x, y = round.player:centre()
-  keeper.heard = { x = x, y = y }
-  keeper.has_waited = false
+  if keeper.deaf > 0 or not HEARS[keeper.mood] then return end
+  if has_captured(round) or (not BUSY[keeper.mood] and round:noise() > 0) then
+    local x, y = round.player:centre()
+    keeper.heard = { x = x, y = y }
+  end
 end
 
 -- The gate ------------------------------------------------------------------------------------
@@ -361,7 +369,7 @@ local function fall(keeper, round)
   keeper.toughness = keeper.toughness - 1
   keeper.fallen_bridge, keeper.fall = bridge, round.collapse:drop(bridge)
   keeper.crossing, keeper.was_held = false, false
-  keeper.heard, keeper.target, keeper.has_waited = nil, nil, false
+  keeper.heard, keeper.target = nil, nil
   round:earn(Tuning.fall_points, x, y, { boss = true })
   round:emit("gatekeeper_fell", x, y, { bridge = bridge, hurts = true })
   board:erase(cells)
@@ -434,6 +442,7 @@ moods = util.state_machine({
           keeper.must_pace = true -- then it tries again
           return "pacing"
         end
+        keeper.heard = nil -- what it hears from now on it answers later
         round:emit("gate_warning", keeper:centre())
         return "trembling"
       end
@@ -448,8 +457,9 @@ moods = util.state_machine({
   },
   -- The warning.
   trembling = timed("gatekeeper_warning", function(keeper, round)
-    keeper.heard, keeper.target = nil, nil
-    round:emit("gate_opened", keeper:centre())
+    local x, y = keeper:centre()
+    keeper.target, keeper.opened_at = nil, { x = x, y = y }
+    round:emit("gate_opened", x, y)
     return "pulling"
   end),
   pulling = {
@@ -495,12 +505,12 @@ function Gatekeeper.new(board)
     dx = 0, dy = 1, -- the way it walks or walked last
     step_count = 0,
     toughness = Gatekeeper.full_toughness,
-    heard = nil, -- { x, y }, the last Capture since it opened the gate
+    heard = nil, -- { x, y }, the last Capture that it has yet to answer
     target = nil, -- { x, y }, where it goes: there, or a place it picked itself
     deaf = 0, -- seconds until it hears you again, after you lost a Life
     must_pace = false, -- for a step, before it tries again?
     quiet = 0, -- seconds of pacing without a Noise
-    has_waited = false, -- has it gone somewhere for want of a Noise, and heard nothing since?
+    opened_at = nil, -- { x, y }, its middle when it last opened the gate
     bridge = nil, -- the patch it is heading across, or is on...
     crossing = false, -- ...once it has started onto it
     has_chosen = false, -- has it told so?
@@ -530,7 +540,7 @@ end
 -- The gate shuts, and it forgets where it heard you and hears nothing for a moment, so that you
 -- can get away from where you start again.
 function Gatekeeper:life_lost(round)
-  self.heard, self.target, self.has_waited = nil, nil, false
+  self.heard, self.target = nil, nil
   self.quiet, self.deaf = 0, Tuning.gatekeeper_respite
   if self.mood == "pulling" then shut(self, round, true) end
   if self.mood == "pulling" or self.mood == "trembling" then moods:change(self, "pacing") end
@@ -553,7 +563,7 @@ end
 function Gatekeeper:update(dt, round)
   round.collapse.held = function(patch) return needs(self, patch) end
   self.deaf = math.max(0, self.deaf - dt)
-  if self:is_on_floor() then listen(self, round) end
+  listen(self, round)
   moods:update(self, dt, round)
   test_bridge(self, round)
   if not round.calm then test_player(self, round) end

@@ -2114,8 +2114,8 @@ tests["exploder: it walks to the Noise around the holes, over the bridges"] = fu
     let_fall(round, bridge)
     round.collapse.left = math.huge
     local other = bridge.y == 2 and 8 or 3
-    stand(round, 7, 5, Forms.SQUARE)
-    local exploder = add_exploder(round, 13, 5)
+    stand(round, 4, 5, Forms.SQUARE)
+    local exploder = add_exploder(round, 12, 5)
     round.player.invulnerable = math.huge
     local crossed = false
     for _ = 1, 12 / DT do
@@ -2159,6 +2159,42 @@ tests["exploder: while its hole cuts a bridge, no ordinary Collapse takes the ot
   end
 end
 
+tests["exploder: with one bridge down it takes no part of the other, however thin"] = function()
+  local bridges = World2[2].collapse.bridges
+  for i, rows in ipairs({ { 7, 8, 9 }, { 2, 3, 4 } }) do
+    for _, row in ipairs(rows) do
+      local round = exploder_round()
+      stand(round, 17, 6)
+      let_fall(round, bridges[i])
+      equal(swelling(round, 10, row).mood == "swelling", false, "it swells at row " .. row)
+    end
+  end
+end
+
+tests["exploder: with a part of one bridge gone, no ordinary Collapse takes the other"] = function()
+  local bridges = World2[2].collapse.bridges
+  for i, row in ipairs({ 2, 9 }) do
+    local round = exploder_round()
+    stand(round, 17, 6)
+    swelling(round, 10, row) -- one row of the bridge stays
+    equal(round.collapse:may_take(bridges[3 - i]), false, "the other bridge while it swells at row " .. row)
+    run(round, SWELLS + 0.1)
+    equal(round.collapse:may_take(bridges[3 - i]), false, "the other bridge once it has blown")
+    run(round, GONE)
+    equal(round.collapse:may_take(bridges[3 - i]), true, "the other bridge in the end")
+  end
+end
+
+local function count_whole_bridges(board)
+  local count = 0
+  for _, bridge in ipairs(board.collapse.bridges) do
+    local whole = true
+    for _, cell in ipairs(patch_cells(bridge)) do whole = whole and board:has_floor(cell.x, cell.y) end
+    if whole then count = count + 1 end
+  end
+  return count
+end
+
 -- Is all the floor for a Pivot still in one piece, `margin` Cells away from the edge?
 local function is_whole(board, margin)
   local count, seen, first = 0, {}, nil
@@ -2194,6 +2230,7 @@ tests["exploder: with every kind of Collapse at once, no Form is ever cut off, a
       if count_events(round, "collapsed") > 0 then
         equal(is_whole(round.board, 0), true, "one piece for a Dot")
         equal(is_whole(round.board, 1), true, "one piece for a Square")
+        equal(count_whole_bridges(round.board) > 0, true, "a bridge that is all there")
         equal(round.board:has_floor(1, 1), true, "your first Cell")
         if #round.collapse:falls() > 1 then both = both + 1 end
       end
@@ -4158,21 +4195,79 @@ tests["gatekeeper: a shot Stuns it once between two openings, and never while th
   end
 end
 
-tests["gatekeeper: after 6 s without a Noise it opens the gate in the hall where you own most, then in the other"] = function()
-  local round, boss = gate_round(14, 5)
-  own(round, patch_cells({ x = 13, y = 8, w = 2, h = 2 }))
-  stand(round, 1, 1)
-  local quiet = 0
-  while boss.mood == "pacing" and quiet < 10 do
-    round:update(DT, intent())
-    quiet = quiet + DT
+tests["gatekeeper: after 6 s without a Noise it opens the gate in the hall where you own most, each time elsewhere"] = function()
+  for _, case in ipairs({ { x = 13, name = "right" }, { x = 3, name = "left" } }) do
+    local round, boss = gate_round(14, 5)
+    own(round, patch_cells({ x = case.x, y = 7, w = 3, h = 3 }))
+    stand(round, case.x == 13 and 1 or 18, 1)
+    local quiet, x, y = 0, nil, nil
+    while boss.mood == "pacing" and quiet < 10 do
+      round:update(DT, intent())
+      quiet = quiet + DT
+    end
+    equal(quiet >= 5.9 and quiet < 6.5, true, "patience of " .. quiet)
+    for _ = 1, 4 do
+      until_mood(round, "pulling")
+      equal(boss.x >= 12 and "right" or boss.x <= 5 and "left", case.name, "hall")
+      equal(boss.x == x and boss.y == y, false, "the same spot again")
+      x, y = boss.x, boss.y
+      until_mood(round, "pacing")
+    end
   end
-  equal(quiet >= 5.9 and quiet < 6.5, true, "patience of " .. quiet)
-  until_mood(round, "pulling")
-  equal(boss.x >= 12, true, "in the right hall")
+end
+
+-- Finish a Capture on (x, y) right now.
+local function finish_capture(round, x, y)
+  stand(round, x, y)
+  round.board:erase({ { x = x, y = y } })
+  round.board:capture({ { x = x, y = y } }, 0.999)
+  round:update(DT, intent({ capture = true }))
+  equal(count_events(round, "captured"), 1, "Captures finished")
+end
+
+tests["gatekeeper: a Capture finished while it trembles or its gate is open is answered afterwards, the last one first"] = function()
+  for _, mood in ipairs({ "trembling", "pulling" }) do
+    local round, boss = gate_round(15, 7)
+    stand(round, 1, 1)
+    call(round, 15.5, 7.5)
+    until_mood(round, mood)
+    finish_capture(round, 3, 9)
+    finish_capture(round, 3, 3)
+    stand(round, 1, 10)
+    equal(boss.mood, mood, "mood")
+    if mood == "trembling" then until_mood(round, "pulling") end
+    equal(boss.x .. "," .. boss.y, "15,7", "where the gate opens")
+    until_mood(round, "pacing")
+    until_mood(round, "trembling")
+    equal(boss.x .. "," .. boss.y, "2,2", "where it goes next")
+    until_mood(round, "pacing")
+    run(round, 1)
+    equal(boss.mood, "pacing", "each Capture is answered once")
+  end
+end
+
+tests["gatekeeper: a Capture finished while it falls, is gone or climbs is answered afterwards"] = function()
+  for _, mood in ipairs({ "falling", "gone", "climbing" }) do
+    local round, boss = gate_round()
+    stand(round, 2, 9)
+    lure(round)
+    until_mood(round, mood)
+    finish_capture(round, 16, 3)
+    equal(boss.mood, mood, "mood")
+    until_mood(round, "trembling")
+    equal(boss.x .. "," .. boss.y, "15,2", "where it goes, after " .. mood)
+  end
+end
+
+tests["gatekeeper: a Capture you give up while it trembles brings it nowhere"] = function()
+  local round, boss = gate_round(15, 7)
+  stand(round, 3, 3)
+  call(round, 15.5, 7.5)
+  until_mood(round, "trembling")
+  run(round, 0.5, { capture = true })
   until_mood(round, "pacing")
-  until_mood(round, "pulling")
-  equal(boss.x <= 5, true, "in the left hall")
+  run(round, 2)
+  equal(boss.mood, "pacing", "mood")
 end
 
 tests["gatekeeper: with no way across it paces in its hall until there is one"] = function()
@@ -4203,15 +4298,20 @@ tests["gatekeeper: what it stands on, or needs on its way across, falls only onc
 end
 
 tests["gatekeeper: while its bridge is gone nothing else that would cut off more can fall"] = function()
-  local round, boss = gate_round()
-  lure(round)
-  put_on_bridge(boss)
-  local exploder = swelling(round, 9, 8) -- on the other bridge
-  equal(boss.toughness, 2, "toughness")
-  equal(exploder.mood ~= "swelling" or exploder.fall.mood == "still", true, "it swells no more")
-  equal(round.collapse:may_take(BOTTOM), false, "the last bridge")
-  run(round, 7)
-  equal(round.board:is_all_solid_ground(patch_cells(BOTTOM)), true, "the last bridge still stands")
+  for row = 7, 9 do
+    local round, boss = gate_round()
+    lure(round)
+    local exploder = add_exploder(round, 9, row) -- on the other bridge
+    exploder.fall = round.collapse:shake_for(exploder, { x = 8, y = row - 1, w = 3, h = 3 }, SWELLS)
+    exploder.mood = "swelling"
+    put_on_bridge(boss)
+    round:update(DT, intent())
+    equal(boss.toughness, 2, "toughness")
+    equal(saw(round, 0.1, {}, "burst") or exploder.mood == "swelling", false, "it swells on at row " .. row)
+    equal(round.collapse:may_take(BOTTOM), false, "the last bridge")
+    run(round, 7)
+    equal(round.board:is_all_solid_ground(patch_cells(BOTTOM)), true, "the last bridge still stands")
+  end
 end
 
 tests["gatekeeper: ordinary Collapses stay inside the halls"] = function()

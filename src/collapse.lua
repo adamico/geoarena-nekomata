@@ -22,6 +22,10 @@ local function covers(patch, x, y)
   return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
 end
 
+local function overlap(a, b)
+  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
 -- Every patch inside a hall, except those with the cell you start on.
 local function hall_patches(halls, start_x, start_y)
   local patches, w, h = {}, Tuning.collapse_columns, Tuning.collapse_rows
@@ -133,11 +137,25 @@ local function stays_whole(board, patches, falls, place)
   return is_one_piece(board, floor_without(board, patches, 0)) and is_one_piece(board, floor_without(board, patches, 1))
 end
 
--- May this patch fall too, whatever makes it? Not with the cell you start on, and only if
--- you can still get everywhere: so one bridge always stands, and no hole closes off a
--- corner, nor a patch that shakes before you could leave it.
+-- If this patch takes any part of a bridge, is another bridge all there, with nothing on it
+-- that shakes or is gone?
+function Collapse:spares_a_bridge(patch)
+  local takes_one, stands = false, false
+  for _, bridge in ipairs(self.bridges) do
+    local is_taken = overlap(patch, bridge)
+    takes_one = takes_one or is_taken
+    for _, fall in ipairs(self:falls()) do is_taken = is_taken or overlap(fall.patch, bridge) end
+    stands = stands or not is_taken
+  end
+  return stands or not takes_one
+end
+
+-- May this patch fall too, whatever makes it? Not with the cell you start on, and only if one
+-- bridge stays all there and you can still get everywhere: no gap closes off a corner, nor a
+-- patch that shakes before you could leave it.
 function Collapse:may_take(patch)
-  return not covers(patch, self.start_x, self.start_y) and stays_whole(self.board, { patch }, self:falls(), 1)
+  return not covers(patch, self.start_x, self.start_y) and self:spares_a_bridge(patch)
+    and stays_whole(self.board, { patch }, self:falls(), 1)
 end
 
 -- The ordinary Collapse takes that patch.
@@ -162,14 +180,14 @@ function Collapse:call_off(owner)
 end
 
 -- This patch falls right now, whatever it cuts off: the only one that doesn't ask. What
--- shakes and would cut off more stays where it is. Returns the fall.
+-- shakes and would cut off more, or break the other bridge, stays where it is. Returns the fall.
 function Collapse:drop(patch)
   local fall = { patch = patch, mood = "gone", left = Tuning.collapse_gone }
   table.insert(self.others, fall)
   for _, other in ipairs(self:falls()) do
-    if other.mood == "shaking" and not stays_whole(self.board, { patch, other.patch }, self:falls(), 1) then
-      self:cancel(other)
-    end
+    local may_go_on = other.mood ~= "shaking"
+      or self:spares_a_bridge(other.patch) and stays_whole(self.board, { patch, other.patch }, self:falls(), 1)
+    if not may_go_on then self:cancel(other) end
   end
   return fall
 end
