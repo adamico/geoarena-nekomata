@@ -1,11 +1,18 @@
--- The Collapse: a patch of floor that shakes, falls, and comes back later, one at a time.
--- This decides which patch and when. What it does to you and to Monsters is in round.lua,
--- and a patch that has fallen is a kind of Cell in board.lua.
+-- The Collapse: a patch of floor that shakes, falls, and comes back later. This decides
+-- which patch and when. What it does to you and to Monsters is in round.lua, and a patch
+-- that has fallen is a kind of Cell in board.lua.
+--
+-- Each one is a "fall": its `patch` { x, y, w, h }, its `mood`, "shaking" and then "gone",
+-- and the seconds `left` of that. The ordinary one, of which there is one at a time, is kept
+-- in the Collapse itself. An Exploder's comes on top of it, in `others`, with that Monster as
+-- its `owner`. Patches can overlap: a Cell is back once no patch over it is gone.
 
 local Tuning = require("src.tuning")
 
 local Collapse = {}
 Collapse.__index = Collapse
+
+local RETRY = 1 -- seconds until it looks again, when no patch may fall
 
 local function covers(patch, x, y)
   return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
@@ -29,62 +36,183 @@ local function time_to_next()
   return util.lerp(Tuning.collapse_interval[1], Tuning.collapse_interval[2], math.random())
 end
 
--- `plan` is the `collapse` of a Board: see world_2.lua.
-function Collapse.new(plan, start_x, start_y)
+-- What can fall is the `collapse` of the Board: see world_2.lua.
+function Collapse.new(board, start_x, start_y)
   return setmetatable({
-    bridges = plan.bridges,
-    halls = hall_patches(plan.halls, start_x, start_y),
-    wait = time_to_next(), -- until the next patch shakes
-    patch = nil, -- the one that shakes or is gone: { x, y, w, h }
-    mood = "still", -- "shaking", then "gone"
-    left = 0, -- seconds of that mood
+    board = board,
+    start_x = start_x, start_y = start_y,
+    bridges = board.collapse.bridges,
+    halls = hall_patches(board.collapse.halls, start_x, start_y),
+    wait = time_to_next(), -- until the next ordinary patch shakes
+    patch = nil, -- these three are the ordinary fall
+    mood = "still", -- when there is none
+    left = 0,
+    others = {},
   }, Collapse)
 end
 
-function Collapse:cells()
-  local cells, patch = {}, self.patch
+-- All that shakes or is gone right now.
+function Collapse:falls()
+  local falls = { table.unpack(self.others) }
+  if self.mood ~= "still" then table.insert(falls, 1, self) end
+  return falls
+end
+
+function Collapse.cells(fall)
+  local cells, patch = {}, fall.patch
   for y = patch.y, patch.y + patch.h - 1 do
     for x = patch.x, patch.x + patch.w - 1 do table.insert(cells, { x = x, y = y }) end
   end
   return cells
 end
 
--- The middle of the patch.
-function Collapse:centre()
-  return self.patch.x - 1 + self.patch.w / 2, self.patch.y - 1 + self.patch.h / 2
+-- The middle of its patch.
+function Collapse.centre(fall)
+  return fall.patch.x - 1 + fall.patch.w / 2, fall.patch.y - 1 + fall.patch.h / 2
 end
 
-function Collapse:is_shaking(x, y)
-  return self.mood == "shaking" and covers(self.patch, x, y)
+-- The first fall of that mood over the cell, the one with the least time left, or nil.
+function Collapse:fall_at(x, y, mood)
+  local first
+  for _, fall in ipairs(self:falls()) do
+    if fall.mood == mood and covers(fall.patch, x, y) and not (first and first.left <= fall.left) then first = fall end
+  end
+  return first
 end
 
+-- Can you get from any of these cells to any other? `open` is by cell index.
+local function is_one_piece(board, open)
+  local start, count = next(open), 0
+  if not start then return true end
+  local seen, queue = { [start] = true }, { start }
+  while #queue > 0 do
+    local i = table.remove(queue)
+    count = count + 1
+    local column = (i - 1) % board.cols
+    for _, step in ipairs({ column > 0 and -1 or 0, column < board.cols - 1 and 1 or 0, -board.cols, board.cols }) do
+      local to = i + step
+      if open[to] and not seen[to] then
+        seen[to] = true
+        table.insert(queue, to)
+      end
+    end
+  end
+  for _ in pairs(open) do count = count - 1 end
+  return count == 0
+end
+
+-- The floor by cell index, `margin` cells away from the edge, without these patches.
+local function floor_without(board, patches, margin)
+  local open = {}
+  for y = 1 + margin, board.rows - margin do
+    for x = 1 + margin, board.cols - margin do
+      local stays = not board.pits[board:index(x, y)]
+      for _, patch in ipairs(patches) do stays = stays and not covers(patch, x, y) end
+      if stays then open[board:index(x, y)] = true end
+    end
+  end
+  return open
+end
+
+-- Does the floor stay in one piece without `patches`, whichever of the falls from `place` on
+-- are down at the same time?
+local function stays_whole(board, patches, falls, place)
+  local fall = falls[place]
+  if fall then
+    local more = { fall.patch, table.unpack(patches) }
+    return stays_whole(board, patches, falls, place + 1) and stays_whole(board, more, falls, place + 1)
+  end
+  -- For a Dot, and for a Square, whose Pivot stays one cell away from the edge of the board.
+  -- No other Form needs more room.
+  return is_one_piece(board, floor_without(board, patches, 0)) and is_one_piece(board, floor_without(board, patches, 1))
+end
+
+-- May this patch fall too, whatever makes it? Not with the cell you start on, and only if
+-- you can still get everywhere: so one bridge always stands, and no hole closes off a
+-- corner, nor a patch that shakes before you could leave it.
+function Collapse:may_take(patch)
+  return not covers(patch, self.start_x, self.start_y) and stays_whole(self.board, { patch }, self:falls(), 1)
+end
+
+-- The ordinary Collapse takes that patch.
 function Collapse:shake(patch)
   self.patch, self.mood, self.left = patch, "shaking", Tuning.collapse_warning
 end
 
-function Collapse:pick()
-  local patches = math.random() < Tuning.collapse_bridge_chance and self.bridges or self.halls
-  return patches[math.random(#patches)]
+-- Another one, with its own `warning` in seconds. Returns the fall, or nil if it may not.
+function Collapse:shake_for(owner, patch, warning)
+  if not self:may_take(patch) then return nil end
+  local fall = { patch = patch, mood = "shaking", left = warning, owner = owner }
+  table.insert(self.others, fall)
+  return fall
 end
 
--- Returns what has just happened, or nil: "shook" as a patch starts to shake, "collapsed"
--- as it falls, "restored" as it comes back. The patch is still there to look at.
+-- What is still shaking because of that Monster stays where it is.
+function Collapse:call_off(owner)
+  for i = #self.others, 1, -1 do
+    local fall = self.others[i]
+    if fall.owner == owner and fall.mood == "shaking" then table.remove(self.others, i) end
+  end
+end
+
+-- One of `patches` that may fall, or nil.
+function Collapse:pick_from(patches)
+  local left = { table.unpack(patches) }
+  while #left > 0 do
+    local patch = table.remove(left, math.random(#left))
+    if self:may_take(patch) then return patch end
+  end
+end
+
+function Collapse:pick()
+  local first, second = self.halls, self.bridges
+  if math.random() < Tuning.collapse_bridge_chance then first, second = second, first end
+  return self:pick_from(first) or self:pick_from(second)
+end
+
+-- The cells of a patch that is back, without those that another one still holds down.
+function Collapse:cells_back(fall)
+  local cells = {}
+  for _, cell in ipairs(Collapse.cells(fall)) do
+    if not self:fall_at(cell.x, cell.y, "gone") then table.insert(cells, cell) end
+  end
+  return cells
+end
+
+-- Lets `dt` go by for one fall. Returns the change it brings, or nil.
+function Collapse:advance(fall, dt)
+  fall.left = fall.left - dt
+  if fall.left > 0 then return nil end
+  if fall.mood == "shaking" then
+    fall.mood, fall.left = "gone", Tuning.collapse_gone
+    return { name = "collapsed", fall = fall, cells = Collapse.cells(fall) }
+  end
+  fall.mood = "still"
+  return { name = "restored", fall = fall, cells = self:cells_back(fall) }
+end
+
+-- Returns what has just happened, in order. Each change has the `fall`, its `cells` and a
+-- `name`: "shook" as an ordinary patch starts to shake, "collapsed" as one falls, "restored"
+-- as it comes back.
 function Collapse:update(dt)
+  local changes = {}
   self.wait = self.wait - dt
-  if self.mood == "still" then
-    if self.wait > 0 then return nil end
-    self.wait = time_to_next()
-    self:shake(self:pick())
-    return "shook"
+  for _, fall in ipairs(self:falls()) do
+    local change = self:advance(fall, dt)
+    if change then table.insert(changes, change) end
   end
-  self.left = self.left - dt
-  if self.left > 0 then return nil end
-  if self.mood == "shaking" then
-    self.mood, self.left = "gone", Tuning.collapse_gone
-    return "collapsed"
+  for i = #self.others, 1, -1 do
+    if self.others[i].mood == "still" then table.remove(self.others, i) end
   end
-  self.mood = "still"
-  return "restored"
+  if self.mood == "still" and self.wait <= 0 then
+    local patch = self:pick()
+    self.wait = patch and time_to_next() or RETRY
+    if patch then
+      self:shake(patch)
+      table.insert(changes, { name = "shook", fall = self, cells = Collapse.cells(self) })
+    end
+  end
+  return changes
 end
 
 return Collapse

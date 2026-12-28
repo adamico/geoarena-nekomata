@@ -17,8 +17,8 @@ engines are not maintained.
 - **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
   them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `boss`, `stomper`,
-  `shockwave`, `collapse`, `ghost`, `forms`)
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
+  `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **A Boss** brings its own rules (`src/stomper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
@@ -39,8 +39,8 @@ engines are not maintained.
 - Rules measure in cells; only the drawing modules know about pixels, through `src/canvas.lua`.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
-- Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
-  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse.
+- Colour: blue is you and your ground, red (Hunter, Stomper), pink (Dasher)
+  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder.
 
 ### Test
 

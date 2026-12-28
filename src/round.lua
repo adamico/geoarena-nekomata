@@ -5,6 +5,7 @@
 local Board = require("src.board")
 local Collapse = require("src.collapse")
 local Dasher = require("src.dasher")
+local Exploder = require("src.exploder")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
@@ -24,7 +25,7 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`.
-local KINDS = { Dasher, Hunter }
+local KINDS = { Dasher, Hunter, Exploder }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
 local BOSSES = { stomper = Stomper }
@@ -43,6 +44,17 @@ local function on_board(x, y)
     and y >= MONSTER_RADIUS and y <= Board.ROWS - MONSTER_RADIUS
 end
 
+-- The kinds of Monster that a board's `pressure` brings at some time, in the order of KINDS.
+local function kinds_in(pressure)
+  local kinds = {}
+  for _, kind in ipairs(KINDS) do
+    local most = 0
+    for _, step in ipairs(pressure) do most = math.max(most, step[kind.kind] or 0) end
+    if most > 0 then table.insert(kinds, kind) end
+  end
+  return kinds
+end
+
 -- `definition` is an entry of boards.lua, the first one if it is left out.
 -- `player` comes from the round before; without one, a new player starts.
 function Round.new(definition, player)
@@ -51,10 +63,11 @@ function Round.new(definition, player)
   return setmetatable({
     board = board,
     player = player or Player.new(START_X, START_Y),
+    kinds = kinds_in(board.pressure),
     monsters = {},
     boss = board.boss and BOSSES[board.boss].new(),
     was_armored = true, -- was the Boss's armor closed a moment ago?
-    collapse = board.collapse and Collapse.new(board.collapse, START_X, START_Y),
+    collapse = board.collapse and Collapse.new(board, START_X, START_Y),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
@@ -326,6 +339,7 @@ end
 -- `steps` is how far it raises the Multiplier, if not as far as a shot does.
 function Round:kill(monster, steps)
   monster.dead = true
+  if self.collapse then self.collapse:call_off(monster) end
   if self.spree:raise(steps or Tuning.shot_steps) then
     self:emit("spree_up", monster.x, monster.y, self.spree.multiplier)
   end
@@ -344,7 +358,7 @@ end
 
 -- `fate` is "crushed" or "dropped", with a push of (dx, dy).
 function Round:kill_by(fate, monster, dx, dy)
-  self:emit(fate, monster.x, monster.y, { dx = dx, dy = dy, angle = monster.angle })
+  self:emit(fate, monster.x, monster.y, { dx = dx, dy = dy, angle = monster.angle, kind = monster.kind })
   self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
 end
 
@@ -533,7 +547,7 @@ function Round:destroy_boss()
   self.calm = true
   self.board:mend_all()
   self:emit("destroyed", self.boss:centre())
-  for _, monster in ipairs(self.monsters) do self:emit("vanished", monster.x, monster.y) end
+  for _, monster in ipairs(self.monsters) do self:emit("vanished", monster.x, monster.y, { kind = monster.kind }) end
   self.monsters, self.warnings = {}, {}
 end
 
@@ -557,13 +571,18 @@ function Round:update_boss(dt)
   self.was_armored = armored
 end
 
--- What lies on the patch goes with it, and so do the Monsters that walk there.
-function Round:collapse_patch()
-  local board, cells = self.board, self.collapse:cells()
+-- What lies on the patch goes with it, and so do the Monsters that walk there. The
+-- `owner` that made it fall is no kill of yours.
+function Round:collapse_patch(cells, owner)
+  local board = self.board
+  if owner and not owner.dead then
+    owner.dead = true
+    self:emit("burst", owner.x, owner.y, { dx = 0, dy = 0, angle = owner.angle, kind = owner.kind })
+  end
   board:let_fall(cells)
   remove_where(self.drops, function(drop) return board:is_fallen(drop.x, drop.y) end)
   for _, monster in ipairs(self.monsters) do
-    if not monster.flies and not self:is_floor_at(monster.x, monster.y) then
+    if not monster.dead and not monster.flies and not self:is_floor_at(monster.x, monster.y) then
       self:kill_by("dropped", monster, 0, 0)
     end
   end
@@ -586,11 +605,11 @@ end
 function Round:update_collapse(dt)
   local collapse = self.collapse
   if not collapse then return end
-  local change = collapse:update(dt)
-  if not change then return end
-  self:emit(change, collapse:centre())
-  if change == "collapsed" then self:collapse_patch() end
-  if change == "restored" then self.board:restore(collapse:cells()) end
+  for _, change in ipairs(collapse:update(dt)) do
+    self:emit(change.name, Collapse.centre(change.fall))
+    if change.name == "collapsed" then self:collapse_patch(change.cells, change.fall.owner) end
+    if change.name == "restored" then self.board:restore(change.cells) end
+  end
 end
 
 -- How far the round is, from 0 to 1.
@@ -618,10 +637,11 @@ function Round:extra_monsters()
   return math.min(Tuning.most_extra, (self.overtime or 0) // Tuning.extra_interval)
 end
 
--- The most Monsters of the kind at that place of KINDS. They take turns to get the
+-- The most Monsters of the kind at that place of `kinds`. They take turns to get the
 -- extra ones.
 function Round:most_of(place)
-  return self:pressure()[KINDS[place].kind] + (self:extra_monsters() + #KINDS - place) // #KINDS
+  local count = #self.kinds
+  return (self:pressure()[self.kinds[place].kind] or 0) + (self:extra_monsters() + count - place) // count
 end
 
 -- A kind of Monster there is still room for, or nil.
@@ -629,7 +649,7 @@ function Round:missing_kind()
   local count, missing = {}, {}
   for _, monster in ipairs(self.monsters) do count[monster.kind] = (count[monster.kind] or 0) + 1 end
   for _, warning in ipairs(self.warnings) do count[warning.kind.kind] = (count[warning.kind.kind] or 0) + 1 end
-  for place, kind in ipairs(KINDS) do
+  for place, kind in ipairs(self.kinds) do
     if (count[kind.kind] or 0) < self:most_of(place) then table.insert(missing, kind) end
   end
   return missing[math.random(math.max(1, #missing))]

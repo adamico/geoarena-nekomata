@@ -9,6 +9,7 @@ local Board = require("src.board")
 local Boards = require("src.boards")
 local Controls = require("src.controls")
 local Dasher = require("src.dasher")
+local Exploder = require("src.exploder")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
@@ -1941,6 +1942,309 @@ tests["collapse: World 1 has none"] = function()
   for place, definition in ipairs(Boards) do equal(Round.new(definition).collapse, nil, "Collapse on Board " .. place) end
 end
 
+-- The same on the second Board of World 2.
+local function exploder_round()
+  local round = Round.new(World2[2])
+  round.spawn_wait = math.huge
+  round.collapse.wait = math.huge
+  round.board.shards = {}
+  return round
+end
+
+local function add_exploder(round, x, y)
+  local exploder = Exploder.new(x - 0.5, y - 0.5)
+  table.insert(round.monsters, exploder)
+  return exploder
+end
+
+-- An Exploder that stands on (x, y) and swells, because it has heard you there.
+local function swelling(round, x, y)
+  local exploder = add_exploder(round, x, y)
+  exploder.target_x, exploder.target_y, exploder.mood = x - 0.5, y - 0.5, "coming"
+  exploder.wait = 0
+  round:update(DT, intent())
+  return exploder
+end
+
+-- "x,y" of every Cell that has fallen, from the top left on.
+local function fallen_cells(round)
+  local cells = {}
+  for y = 1, Board.ROWS do
+    for x = 1, Board.COLS do if round.board:is_fallen(x, y) then table.insert(cells, x .. "," .. y) end end
+  end
+  return table.concat(cells, " ")
+end
+
+local SWELLS = 1 -- seconds, from the ticket
+
+tests["exploder: it comes for your Noise, swells for 1 s, then the floor falls under it and around it"] = function()
+  local round = exploder_round()
+  stand(round, 3, 5)
+  local exploder = add_exploder(round, 6, 5)
+  equal(saw(round, 1, {}, "swelled"), false, "swelling in silence")
+  exploder.x, exploder.goal_x, exploder.y, exploder.goal_y = 5.5, 5.5, 4.5, 4.5
+  equal(saw(round, 3, { capture = true }, "swelled"), true, "swelling near your Noise")
+  equal(exploder.x .. "," .. exploder.y, "3.5,4.5", "where it stops")
+  run(round, SWELLS - 0.1)
+  equal(fallen_cells(round), "", "what has fallen while it swells")
+  run(round, 0.2)
+  equal(fallen_cells(round), "3,4 4,4 5,4 3,5 4,5 5,5 3,6 4,6 5,6", "what falls")
+  equal(#round.monsters, 0, "it falls too")
+  equal(round.stats.hits, 1, "Hits for you, who stayed")
+  run(round, GONE)
+  equal(fallen_cells(round), "", "it comes back")
+end
+
+tests["exploder: it stays inside the edge of the Board, and a Pit there stays a Pit"] = function()
+  local round = exploder_round()
+  stand(round, 1, 9)
+  swelling(round, 18, 6)
+  run(round, SWELLS + 0.1)
+  equal(fallen_cells(round), "17,5 18,5 17,6 18,6 17,7 18,7", "what falls at the edge")
+  round = exploder_round()
+  stand(round, 1, 9)
+  swelling(round, 12, 5)
+  run(round, SWELLS + 0.1)
+  equal(fallen_cells(round), "11,4 12,4 13,4 12,5 13,5 12,6 13,6", "what falls beside Pits")
+  run(round, GONE)
+  equal(round.board:is_pit(11, 5), true, "the Pit afterwards")
+end
+
+tests["exploder: its Collapse keeps your Share and brings your Ground back"] = function()
+  local round = exploder_round()
+  own(round, patch_cells({ x = 2, y = 3, w = 5, h = 4 }))
+  stand(round, 15, 9)
+  local share = round.board:share()
+  swelling(round, 4, 5)
+  run(round, SWELLS + 0.1)
+  equal(round.board:share(), share, "Share while it is gone")
+  run(round, GONE)
+  equal(round.board:is_solid_ground(4, 5), true, "your Ground afterwards")
+end
+
+tests["exploder: five shots destroy it, and that saves the floor"] = function()
+  local round = exploder_round()
+  stand(round, 3, 5)
+  round.player.ranks.laser = 2
+  local exploder = swelling(round, 6, 5)
+  exploder.fall.left = 5 -- time enough for all five
+  local struck = 0
+  for _ = 1, 4 / DT do
+    round:update(DT, intent({ aim_x = 1 }))
+    struck = struck + count_events(round, "struck")
+    if count_events(round, "killed") > 0 then break end
+  end
+  equal(struck, 4, "shots before the last one")
+  equal(#round.monsters, 0, "Monsters")
+  equal(round.collapse:fall_at(6, 5, "shaking"), nil, "the shaking")
+  run(round, 5)
+  equal(fallen_cells(round), "", "what falls")
+end
+
+tests["exploder: its hole Drops the Dashers beside it, and not the Hunters, and pays only for those"] = function()
+  local round = exploder_round()
+  stand(round, 17, 9)
+  swelling(round, 4, 5)
+  run(round, SWELLS - 0.1)
+  for _, x in ipairs({ 3, 5 }) do
+    local dasher = add_dasher(round, x, 5)
+    dasher.mood, dasher.wait = "resting", 5
+  end
+  add_hunter(round, 4.5, 5.5)
+  run(round, 0.2)
+  equal(count_monsters(round), "0,1", "Dashers and Hunters left")
+  equal(round.spree.multiplier, 5, "Multiplier for two Drops")
+  round = exploder_round()
+  stand(round, 17, 9)
+  swelling(round, 4, 5)
+  run(round, SWELLS + 0.1)
+  equal(round.spree.multiplier, 1, "Multiplier for an Exploder that took itself along")
+end
+
+tests["exploder: you can Drop it, also while it swells, and the floor stays"] = function()
+  local round = exploder_round()
+  own(round, { { x = 8, y = 7 }, { x = 8, y = 8 } })
+  stand(round, 8, 8)
+  local exploder = swelling(round, 8, 7)
+  equal(exploder.mood, "swelling", "mood")
+  equal(saw(round, 0.5, { move_y = -1 }, "dropped"), true, "Dropped")
+  run(round, SWELLS)
+  equal(fallen_cells(round), "", "what falls")
+end
+
+tests["exploder: another Collapse can take it away while it swells"] = function()
+  local round = exploder_round()
+  stand(round, 17, 9)
+  round.collapse:shake(LEFT_PATCH)
+  run(round, SHAKES - 0.5)
+  swelling(round, 6, 6)
+  run(round, 0.6)
+  equal(#round.monsters, 0, "Monsters")
+  run(round, SWELLS)
+  equal(round.board:has_floor(7, 6), true, "floor that only it would have taken")
+end
+
+tests["exploder: where two patches overlap, a Cell is back once both are"] = function()
+  local round = exploder_round()
+  stand(round, 17, 9)
+  let_fall(round, LEFT_PATCH) -- columns 3 to 6, rows 4 to 6
+  run(round, GONE - 2)
+  swelling(round, 6, 7) -- columns 5 to 7, rows 6 to 8
+  run(round, SWELLS + 0.1)
+  equal(round.board:has_floor(3, 4), false, "the first patch, still gone")
+  run(round, 1)
+  equal(round.board:has_floor(3, 4), true, "the first patch, back")
+  equal(fallen_cells(round), "5,6 6,6 7,6 5,7 6,7 7,7 5,8 6,8 7,8", "all of the second one")
+  run(round, GONE - 1)
+  equal(fallen_cells(round), "", "what is gone in the end")
+  -- And the other way round: the later one goes first.
+  round = exploder_round()
+  stand(round, 17, 9)
+  swelling(round, 6, 7)
+  run(round, SWELLS + 0.1)
+  let_fall(round, LEFT_PATCH)
+  run(round, GONE - SHAKES)
+  equal(round.board:has_floor(7, 8), true, "the first one, back")
+  equal(round.board:has_floor(6, 6), false, "the Cells the other one still holds")
+end
+
+tests["exploder: it walks to the Noise around the holes, over the bridges"] = function()
+  for _, bridge in ipairs(World2[2].collapse.bridges) do
+    local round = exploder_round()
+    let_fall(round, bridge)
+    round.collapse.left = math.huge
+    local other = bridge.y == 2 and 8 or 3
+    stand(round, 7, 5, Forms.SQUARE)
+    local exploder = add_exploder(round, 13, 5)
+    round.player.invulnerable = math.huge
+    local crossed = false
+    for _ = 1, 12 / DT do
+      round.board.owned, round.board.owned_count = {}, 0 -- so that you go on with the Noise
+      round:update(DT, intent({ capture = true }))
+      if #round.monsters == 0 then break end
+      equal(round:is_floor_at(exploder.x, exploder.y), true, "floor under it")
+      if exploder.x > 9 and exploder.x < 10 and math.abs(exploder.y + 0.5 - other) <= 1 then crossed = true end
+    end
+    equal(crossed, true, "over the bridge that stands, with the one at row " .. bridge.y .. " gone")
+    equal(#round.monsters, 0, "it swells on your side")
+  end
+end
+
+tests["exploder: on the last bridge, or beside it, it waits near you and then gives up"] = function()
+  for _, spot in ipairs({ { 10, 8 }, { 12, 8 }, { 7, 8 } }) do
+    local round = exploder_round()
+    stand(round, 16, 2)
+    let_fall(round, World2[2].collapse.bridges[1])
+    round.collapse.left = 4
+    local exploder = swelling(round, spot[1], spot[2])
+    exploder.wait = 3
+    equal(saw(round, 3.5, {}, "swelled"), false, "swelling at column " .. spot[1])
+    equal(exploder.mood, "roaming", "in the end")
+    round.monsters = {}
+    run(round, 1)
+    equal(swelling(round, spot[1], spot[2]).mood, "swelling", "with both bridges up")
+  end
+end
+
+tests["exploder: while its hole cuts a bridge, no ordinary Collapse takes the other"] = function()
+  for _, column in ipairs({ 7, 9, 12 }) do
+    local round = exploder_round()
+    stand(round, 16, 9)
+    swelling(round, column, 3)
+    run(round, SWELLS + 0.1)
+    for _ = 1, 200 do
+      local patch = round.collapse:pick()
+      equal(patch.y >= 7 and patch.x > 4 and patch.x < 12, false, "the bridge, or its end")
+    end
+  end
+end
+
+-- Is all the floor for a Pivot still in one piece, `margin` Cells away from the edge?
+local function is_whole(board, margin)
+  local count, seen, first = 0, {}, nil
+  for y = 1 + margin, Board.ROWS - margin do
+    for x = 1 + margin, Board.COLS - margin do
+      if board:has_floor(x, y) then count, first = count + 1, first or { x, y } end
+    end
+  end
+  local function visit(x, y)
+    if x <= margin or y <= margin or x > Board.COLS - margin or y > Board.ROWS - margin then return end
+    if seen[x .. "," .. y] or not board:has_floor(x, y) then return end
+    seen[x .. "," .. y] = true
+    count = count - 1
+    visit(x + 1, y) visit(x - 1, y) visit(x, y + 1) visit(x, y - 1)
+  end
+  visit(first[1], first[2])
+  return count == 0
+end
+
+tests["exploder: with every kind of Collapse at once, no Form is ever cut off, and your first Cell stays"] = function()
+  local both = 0
+  for seed = 1, 12 do
+    math.randomseed(seed)
+    local round = Round.new(World2[2])
+    round.spawn_wait, round.player.invulnerable = math.huge, math.huge
+    for step = 1, 40 / DT do
+      round.collapse.wait = math.min(round.collapse.wait, 0.5) -- one after another
+      if step % 60 == 1 then
+        local x, y = math.random(18), math.random(10)
+        if round.board:has_floor(x, y) and #round.monsters < 5 then swelling(round, x, y) end
+      end
+      round:update(DT, intent())
+      if count_events(round, "collapsed") > 0 then
+        equal(is_whole(round.board, 0), true, "one piece for a Dot")
+        equal(is_whole(round.board, 1), true, "one piece for a Square")
+        equal(round.board:has_floor(1, 1), true, "your first Cell")
+        if #round.collapse:falls() > 1 then both = both + 1 end
+      end
+    end
+  end
+  equal(both > 20, true, "several at once: " .. both)
+end
+
+tests["exploder: each patch of World 2 may fall when nothing else does"] = function()
+  local round = exploder_round()
+  for _, patches in ipairs({ round.collapse.halls, round.collapse.bridges }) do
+    for _, patch in ipairs(patches) do
+      equal(round.collapse:may_take(patch), true, "patch at " .. patch.x .. "," .. patch.y)
+    end
+  end
+end
+
+tests["exploder: touching it is a Hit, and on your Ground it only bounces"] = function()
+  for _, safe in ipairs({ true, false }) do
+    local round = exploder_round()
+    stand(round, 4, 5)
+    if safe then own(round, { { x = 4, y = 5 }, { x = 5, y = 5 } }) end
+    local exploder = add_exploder(round, 5, 5)
+    run(round, 0.1, { move_x = 1 })
+    run(round, 1)
+    equal(round.stats.hits, safe and 0 or 1, "Hits")
+    equal(round:touches_body(exploder.x, exploder.y), false, "it touches you")
+  end
+end
+
+tests["exploder: every mood has an outline, and all that happens can be heard and seen"] = function()
+  local round, juice = exploder_round(), Feedback.new()
+  stand(round, 3, 5)
+  local exploder, seen, said = add_exploder(round, 6, 4), {}, {}
+  local function pass(seconds, changes)
+    for _ = 1, seconds / DT do
+      round:update(DT, intent(changes))
+      Feedback.update(juice, round, DT)
+      seen[exploder.mood] = true
+      if juice.hint then said[juice.hint.text] = true end
+      if juice.falls[1] then seen[juice.falls[1].kind .. " falls"] = true end
+    end
+  end
+  pass(0.1)
+  exploder:bounce(0, 0, round)
+  pass(Tuning.exploder_rest + 0.1)
+  pass(5, { capture = true })
+  for _, what in ipairs({ "roaming", "resting", "coming", "swelling", "exploder falls" }) do equal(seen[what], true, what) end
+  equal(said["AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!"], true, "the hint")
+end
+
 -- A quiet round against the Stomper, on the floor with its top left plate on
 -- cell (x, y). It has just
 -- started to roam and doesn't hop until its wait is over.
@@ -2848,6 +3152,37 @@ tests["after the Goal one more Monster can come every so often, up to four"] = f
   end
   round.board.door, round.overtime = nil, nil
   equal(round:most_of(1) .. "," .. round:most_of(2), "4,3", "without the Goal")
+end
+
+tests["World 1 shares its extra Monsters out over Dashers and Hunters, Dashers first"] = function()
+  local most = { { "4,3", "5,3", "5,4", "6,4", "6,5" }, { "5,4", "6,4", "6,5", "7,5", "7,6" } }
+  for place, by_extra in ipairs(most) do
+    local round = door_round(18, 10, Boards[place])
+    for extra = 0, 4 do
+      round.overtime = (extra + 0.1) * Tuning.extra_interval
+      equal(("%d,%d"):format(round:most_of(1), round:most_of(2)), by_extra[extra + 1], "board " .. place .. " with " .. extra .. " extra")
+    end
+    -- And nothing else comes, however long you wait.
+    round.player.invulnerable, round.spawn_wait = math.huge, 0
+    for _ = 1, 40 / DT do
+      round.overtime = 4 * Tuning.extra_interval
+      round:update(DT, intent())
+    end
+    equal(count_monsters(round), by_extra[5], "Monsters on board " .. place .. " in the end")
+  end
+end
+
+tests["exploder: it comes on the second Board of World 2 only, and takes its turn after the Goal"] = function()
+  for place, expected in ipairs({ "5,4 5,4,2", "6,4 6,4,2", "6,5 6,5,2", "7,5 6,5,3", "7,6 7,5,3" }) do
+    local counts = {}
+    for i, definition in ipairs(World2) do
+      local round, most = door_round(18, 10, definition), {}
+      round.overtime = (place - 0.9) * Tuning.extra_interval
+      for kind = 1, #round.kinds do most[kind] = ("%d"):format(round:most_of(kind)) end
+      counts[i] = table.concat(most, ",")
+    end
+    equal(table.concat(counts, " "), expected, "the most of each kind with " .. place - 1 .. " extra")
+  end
 end
 
 tests["the Ghost comes some time after the Goal, found or not, with a warning"] = function()
