@@ -73,7 +73,8 @@ local moods = util.state_machine({
   roaming = {
     update = function(blighter, dt, round)
       if is_scared(blighter, round) then return "fleeing" end
-      if not Walker.advance(blighter, dt, Tuning.blighter_speed) then return end
+      local on_ground = round:is_ground_at(blighter.x, blighter.y)
+      if not Walker.advance(blighter, dt, on_ground and Tuning.blighter_speed or Tuning.blighter_hurry_speed) then return end
       local step = step_to_ground(blighter, round)
       if step then
         Walker.step_towards(blighter, step[1], step[2])

@@ -4980,6 +4980,18 @@ tests["blighter: it walks to your Ground and leaves a trail of Blight there"] = 
   equal(round.board:blight_taker(cell_under(blighter)), nil, "what took the Cell it is on")
 end
 
+tests["blighter: it hurries to your Ground, then takes it slowly"] = function()
+  local round = winding_round()
+  own_area(round, 8, 1, 12, 3)
+  add_blighter(round, 14, 9) -- 9 steps away
+  run(round, 5)
+  equal(count_blight(round) >= 1, true, "Blight after 5 s")
+  local before = count_blight(round)
+  run(round, 4)
+  local more = count_blight(round) - before
+  equal(more >= 3 and more <= 5, true, more .. " Cells in 4 s")
+end
+
 tests["blighter: a Cell turns only as it steps off it"] = function()
   local round = winding_round()
   own_area(round, 14, 5, 18, 5)
