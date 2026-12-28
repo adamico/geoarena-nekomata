@@ -26,7 +26,9 @@ function Board.new(start_x, start_y, definition)
     armor = definition.armor,
     scarce = definition.scarce,
     pressure = definition.pressure,
+    collapse = definition.collapse,
     pits = {}, -- cell index -> true, where there is no floor
+    fallen = {}, -- cell index -> true, while a Collapse has taken it. It still counts
     floor_count = Board.COLS * Board.ROWS,
     cols = Board.COLS,
     rows = Board.ROWS,
@@ -60,17 +62,23 @@ function Board:index(x, y)
   return (y - 1) * self.cols + x
 end
 
--- Is (x, y) inside the edge of the board? There may be a pit there.
+-- Is (x, y) inside the edge of the board? There may be no floor there.
 function Board:has(x, y)
   return x >= 1 and x <= self.cols and y >= 1 and y <= self.rows
 end
 
+-- A fallen cell acts like a pit.
 function Board:is_pit(x, y)
-  return self:has(x, y) and self.pits[self:index(x, y)] == true
+  return self:has(x, y) and not self:has_floor(x, y)
 end
 
 function Board:has_floor(x, y)
-  return self:has(x, y) and not self.pits[self:index(x, y)]
+  local i = self:index(x, y)
+  return self:has(x, y) and not self.pits[i] and not self.fallen[i]
+end
+
+function Board:is_fallen(x, y)
+  return self.fallen[self:index(x, y)] == true
 end
 
 function Board:has_all(cells)
@@ -92,6 +100,8 @@ function Board:nearest_cell(px, py)
   return best_x, best_y
 end
 
+-- Is that cell yours? It may have fallen: then it still counts, but it is no ground to
+-- stand on.
 function Board:owns(x, y)
   return self.owned[self:index(x, y)] == true
 end
@@ -99,6 +109,17 @@ end
 function Board:owns_all(cells)
   for _, cell in ipairs(cells) do
     if not self:owns(cell.x, cell.y) then return false end
+  end
+  return true
+end
+
+function Board:is_ground(x, y)
+  return self:owns(x, y) and not self:is_fallen(x, y)
+end
+
+function Board:is_all_ground(cells)
+  for _, cell in ipairs(cells) do
+    if not self:is_ground(cell.x, cell.y) then return false end
   end
   return true
 end
@@ -144,6 +165,11 @@ function Board:hide_first_shards(start_x, start_y)
     return math.abs(x - start_x) + math.abs(y - start_y) <= Tuning.first_shard_reach
   end))
   for i = 1, math.min(Tuning.first_shards, #near) do self.shards[near[i]] = true end
+end
+
+-- Is a shard hidden there that can glint? Not while its cell has fallen.
+function Board:shows_shard(x, y)
+  return self.shards[self:index(x, y)] == true and self:has_floor(x, y)
 end
 
 -- Hide the Door under a cell that isn't yours and that `test(x, y)` accepts. There may
@@ -235,6 +261,17 @@ function Board:erase(cells)
   end
   self:spoil(cells)
   return lost
+end
+
+-- These cells fall. What is yours, or hidden there, waits for them to come back, but the
+-- progress made on them is lost.
+function Board:let_fall(cells)
+  for _, cell in ipairs(cells) do self.fallen[self:index(cell.x, cell.y)] = true end
+  self:spoil(cells)
+end
+
+function Board:restore(cells)
+  for _, cell in ipairs(cells) do self.fallen[self:index(cell.x, cell.y)] = nil end
 end
 
 -- Break these cells: they can't be captured until they have mended.

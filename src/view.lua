@@ -131,12 +131,54 @@ local function draw_cracks(board, x, y, left, top)
   end
 end
 
-local function draw_floor(board)
+local SOON = 1 -- the last second of a warning, when it flashes faster
+
+-- How far a shaking cell is from its place, in pixels. Each cell goes its own way.
+local function tremor(collapse, x, y)
+  if not collapse or not collapse:is_shaking(x, y) then return 0, 0 end
+  local reach, phase = collapse.left < SOON and 2 or 1, collapse.left * 40 + x * 2.3 + y * 3.7
+  return util.round(reach * math.sin(phase)), util.round(reach * math.cos(phase * 1.3))
+end
+
+local SINK_TIME = 0.4 -- how long a fallen cell can be seen going down
+
+-- A fallen cell gets smaller at first, then it is a pit. A shade of your color stays where
+-- it is still yours.
+local function draw_fallen_cell(board, collapse, x, y)
+  draw_pit_cell(board, x, y)
+  local left, top = px(x - 1), py(y - 1)
+  local is_yours = board:owns(x, y)
+  if is_yours then gfx.rect_fill(left + 1, top + 1, CELL - 2, CELL - 2, GROUND, 0.4) end
+  local sunk = (Tuning.collapse_gone - collapse.left) / SINK_TIME
+  if sunk >= 1 then return end
+  local side = util.round(CELL * (1 - sunk))
+  local inset = (CELL - side) // 2
+  gfx.rect_fill(left + inset, top + inset, side, side, is_yours and GROUND or GRID)
+end
+
+-- The frame of a patch: red while it shakes, and light just before it is back. Nothing else
+-- that is red is only a frame.
+local function draw_collapse(collapse)
+  if not collapse or collapse.mood == "still" then return end
+  local is_shaking, is_soon = collapse.mood == "shaking", collapse.left < SOON
+  if not is_shaking and not is_soon then return end
+  local color = is_shaking and DANGER or PIT_RIM
+  local alpha = util.flash(collapse.left, is_soon and 10 or 4) and 1 or 0.5
+  local patch = collapse.patch
+  local left, top, w, h = px(patch.x - 1), py(patch.y - 1), patch.w * CELL, patch.h * CELL
+  gfx.rect(left, top, w, h, color, alpha)
+  gfx.rect(left + 1, top + 1, w - 2, h - 2, color, alpha)
+end
+
+local function draw_floor(board, collapse)
   gfx.rect_fill(BOARD_X, BOARD_Y, BOARD_W, BOARD_H, FLOOR)
   for y = 1, board.rows do
     for x = 1, board.cols do
-      local left, top = px(x - 1), py(y - 1)
-      if board:is_pit(x, y) then
+      local shift_x, shift_y = tremor(collapse, x, y)
+      local left, top = px(x - 1) + shift_x, py(y - 1) + shift_y
+      if board:is_fallen(x, y) then
+        draw_fallen_cell(board, collapse, x, y)
+      elseif board:is_pit(x, y) then
         draw_pit_cell(board, x, y)
       elseif board:owns(x, y) then
         gfx.rect_fill(left, top, CELL, CELL, GROUND)
@@ -174,7 +216,7 @@ end
 -- The Door, once found. It fills from the bottom while you leave.
 local function draw_door(round)
   local door = round.board.door
-  if not door or not round.board:is_door_found() then return end
+  if not door or not round.board:is_door_found() or not round.board:has_floor(door.x, door.y) then return end
   local left, top = px(door.x - 1), py(door.y - 1)
   local height = math.ceil((CELL - 4) * round.leaving)
   gfx.rect_fill(left + 2, top + 2, CELL - 4, CELL - 4, gfx.COLOR_BLACK, 0.7)
@@ -711,7 +753,7 @@ end
 -- `score` is the Run's: the round only knows the Points of its own board.
 function View.draw(round, juice, score)
   gfx.clear(gfx.COLOR_BLACK)
-  draw_floor(round.board)
+  draw_floor(round.board, round.collapse)
   draw_crater(round)
   draw_glint(juice.glint)
   draw_noise(round)
@@ -725,6 +767,7 @@ function View.draw(round, juice, score)
   draw_wave_paths(round)
   draw_wave(round.wave)
   draw_player(round)
+  draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)
   draw_falls(juice.falls)

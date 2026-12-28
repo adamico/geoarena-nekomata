@@ -110,14 +110,14 @@ end
 -- Every cell of the body on your own ground, so none over a pit: nothing can hurt
 -- you there. It counts from the moment a step onto it starts.
 function Player:is_safe(board)
-  return board:owns_all(self:cells())
+  return board:is_all_ground(self:cells())
 end
 
 -- Safe and also unseen: not just after firing, nor halfway through a step.
 function Player:is_hidden(board)
   if self.exposed > 0 or not self:is_safe(board) then return false end
   return not self:is_moving()
-    or board:owns_all(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
+    or board:is_all_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
 end
 
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.
@@ -156,6 +156,12 @@ function Player:push_out(board, is_taken)
   self.pushed = true
   self.queued = nil
   self.capturing = false
+end
+
+-- With nothing under your pivot, slide to the nearest floor.
+function Player:keep_on_floor(board)
+  if board:has_floor(self.x, self.y) then return end
+  self:push_out(board, function() return false end)
 end
 
 -- Holding a diagonal alternates between its two directions.
@@ -204,6 +210,7 @@ function Player:resize(board, size)
   local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y)
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
+  self:keep_on_floor(board)
 end
 
 -- Is there nothing left to buy in this slot of the Power Bar?

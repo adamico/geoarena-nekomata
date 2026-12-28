@@ -67,6 +67,14 @@ local Tuning = {
   stomper_leap = 0.7, -- from the floor to off the screen
   stomper_stun = { 0, 1, 2, 3 }, -- by L rank
 
+  -- The Collapse, on Boards that have one
+  collapse_interval = { 15, 20 }, -- from one patch that starts to shake to the next: the least and the most
+  collapse_warning = 3, -- how long it shakes...
+  collapse_gone = 8, -- ...and then is gone
+  collapse_bridge_chance = 0.5, -- that it takes a bridge, and not a patch of a hall...
+  collapse_columns = 4, -- ...of this size
+  collapse_rows = 3,
+
   -- The Door, and what comes for you if you stay after the Goal
   door_distance = 4, -- it hides at least this far from you, if it can
   door_hot = 3, -- a Capture within this many cells of it is hot...
