@@ -27,6 +27,7 @@ function Board.new(start_x, start_y, definition)
     scarce = definition.scarce,
     pressure = definition.pressure,
     collapse = definition.collapse,
+    hearts = definition.hearts,
     pits = {}, -- cell index -> true, where there is no floor
     fallen = {}, -- cell index -> true, while a Collapse has taken it. It still counts
     floor_count = Board.COLS * Board.ROWS,
@@ -34,7 +35,7 @@ function Board.new(start_x, start_y, definition)
     rows = Board.ROWS,
     owned = {}, -- cell index -> true
     owned_count = 0,
-    blighted = {}, -- cell index -> { source, age }: what took it from you, and how many seconds ago
+    blighted = {}, -- cell index -> { taker, age }: what took it from you, and how many seconds ago
     progress = {}, -- cell index -> 0..1, only while a capture is under way
     linger = {}, -- cell index -> seconds until that progress is lost
     cracks = {}, -- cell index -> seconds until that cell can be captured again
@@ -269,10 +270,10 @@ function Board:erase(cells)
   return lost
 end
 
--- That cell becomes Blight. `source` is what took it.
-function Board:blight(x, y, source)
+-- That cell becomes Blight. `taker` is what took it, such as a Heart.
+function Board:blight(x, y, taker)
   self:erase({ { x = x, y = y } })
-  self.blighted[self:index(x, y)] = { source = source, age = 0 }
+  self.blighted[self:index(x, y)] = { taker = taker, age = 0 }
 end
 
 function Board:is_blight(x, y)
@@ -280,8 +281,8 @@ function Board:is_blight(x, y)
 end
 
 -- What took that cell, or nil if it isn't Blight.
-function Board:blight_source(x, y)
-  return self:is_blight(x, y) and self.blighted[self:index(x, y)].source or nil
+function Board:blight_taker(x, y)
+  return self:is_blight(x, y) and self.blighted[self:index(x, y)].taker or nil
 end
 
 -- Blight that a Purge can still bring back.
@@ -289,12 +290,17 @@ function Board:is_fresh_blight(x, y)
   return self:is_blight(x, y) and self.blighted[self:index(x, y)].age < Tuning.blight_set
 end
 
--- The cells that `source` took and that are still fresh.
-function Board:fresh_blight(source)
+-- Has `taker` taken that cell, and is it still fresh?
+function Board:is_fresh_blight_of(taker, x, y)
+  return self:is_fresh_blight(x, y) and self:blight_taker(x, y) == taker
+end
+
+-- All such cells.
+function Board:fresh_blight(taker)
   local cells = {}
   for y = 1, self.rows do
     for x = 1, self.cols do
-      if self:is_fresh_blight(x, y) and self:blight_source(x, y) == source then table.insert(cells, { x = x, y = y }) end
+      if self:is_fresh_blight_of(taker, x, y) then table.insert(cells, { x = x, y = y }) end
     end
   end
   return cells

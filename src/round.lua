@@ -74,7 +74,7 @@ function Round.new(definition, player)
     boss = board.boss and BOSSES[board.boss].new(board),
     was_armored = true, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, start.x, start.y),
-    blight = definition and definition.hearts and Blight.new(board, start.x, start.y) or nil,
+    blight = board.hearts and Blight.new(board, start.x, start.y),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
     was_given_away = false, -- the same
@@ -268,23 +268,18 @@ end
 -- If the Heart is under one of the cells you have just captured, all its fresh Blight is yours
 -- again, and the Monsters on it are destroyed.
 function Round:purge_heart(captured)
-  local blight, board = self.blight, self.board
-  if not blight then return end
-  local is_heart = false
-  for _, cell in ipairs(captured) do is_heart = is_heart or blight:is_beating_at(cell.x, cell.y) end
-  if not is_heart then return end
-  local heart = blight.heart
+  local board, heart = self.board, self.blight and self.blight:purge(captured)
+  if not heart then return end
   local cells = board:fresh_blight(heart)
   self:emit("heart_purged", heart.x - 0.5, heart.y - 0.5, { cells = cells })
   for _, monster in ipairs(self.monsters) do
     local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
-    if board:is_fresh_blight(x, y) and board:blight_source(x, y) == heart then self:kill_by("purged", monster, 0, 0) end
+    if board:is_fresh_blight_of(heart, x, y) then self:kill_by("purged", monster, 0, 0) end
   end
   self:remove_dead()
   for _, cell in ipairs(cells) do
     if board:claim(cell.x, cell.y) then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
   end
-  blight:lose_heart()
 end
 
 -- Hold the capture button with any part of your body on the Door to leave: a Square's

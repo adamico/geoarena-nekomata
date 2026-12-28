@@ -4683,6 +4683,18 @@ tests["heart: the next one comes 15 to 20 s after it is gone, one at a time"] = 
   equal(saw(round, 5.5, nil, "heart_warned"), true, "a warning")
 end
 
+tests["heart: the time to the next one goes by while you own too little for it"] = function()
+  local round = heart_round()
+  round.blight:lose_heart()
+  round.board:erase({ { x = 6, y = 4 }, { x = 7, y = 4 }, { x = 8, y = 4 }, { x = 9, y = 4 }, { x = 10, y = 4 }, { x = 11, y = 4 } })
+  round.board:erase({ { x = 6, y = 5 }, { x = 7, y = 5 }, { x = 8, y = 5 }, { x = 9, y = 5 }, { x = 10, y = 5 }, { x = 11, y = 5 } })
+  round.board:erase({ { x = 14, y = 4 }, { x = 15, y = 4 }, { x = 16, y = 4 } })
+  equal(round.board.owned_count < 12, true, "less than 12 Cells")
+  equal(saw(round, 21, nil, "heart_warned"), false, "a warning with so few")
+  own_area(round, 6, 4, 11, 5)
+  equal(saw(round, 0.1, nil, "heart_warned"), true, "a warning with enough again")
+end
+
 tests["heart: Blight takes neither free floor nor Pits nor the Cell you start on"] = function()
   local round = blight_round()
   own_area(round, 1, 4, 5, 4)

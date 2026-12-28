@@ -3,7 +3,7 @@
 -- is in board.lua.
 --
 -- There is one Heart at a time, in `heart`: its Cell { x, y }, its `mood`, "warning" and then
--- "beating", and the seconds `left` of that.
+-- "beating", the seconds `left` of that, and the `pace`: the seconds until it takes one more cell.
 
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
@@ -63,21 +63,29 @@ function Blight:beat_at(x, y)
   self.board:blight(x, y, self.heart)
 end
 
-function Blight:is_beating_at(x, y)
-  local heart = self.heart
-  return heart ~= nil and heart.mood == "beating" and heart.x == x and heart.y == y
-end
-
 -- Its time is over, or it was purged.
 function Blight:lose_heart()
   self.heart = nil
   self.wait = time_to_next()
 end
 
+-- You have captured these cells. If the Heart was under one of them it is gone, and this
+-- returns it.
+function Blight:purge(captured)
+  local heart = self.heart
+  if not heart or heart.mood ~= "beating" then return nil end
+  for _, cell in ipairs(captured) do
+    if cell.x == heart.x and cell.y == heart.y then
+      self:lose_heart()
+      return heart
+    end
+  end
+end
+
 -- The next cell it takes: one of those beside its Blight, near the Heart. Nil if there is none.
 function Blight:next_cell(is_held)
   local board, heart = self.board, self.heart
-  local cells = self:cells_beside(function(x, y) return board:blight_source(x, y) == heart end, is_held)
+  local cells = self:cells_beside(function(x, y) return board:blight_taker(x, y) == heart end, is_held)
   local nearest, best = math.huge, nil
   for _, cell in ipairs(cells) do
     local distance = util.vec_dist(cell, heart) + STRAY * math.random()
@@ -87,9 +95,8 @@ function Blight:next_cell(is_held)
 end
 
 function Blight:look_for_place(dt, is_held)
-  if self.board.owned_count < Tuning.heart_ground then return nil end
   self.wait = self.wait - dt
-  if self.wait > 0 then return nil end
+  if self.wait > 0 or self.board.owned_count < Tuning.heart_ground then return nil end
   local board = self.board
   local cells = self:cells_beside(function(x, y) return board:has_floor(x, y) and not board:owns(x, y) end, is_held)
   if #cells == 0 then
