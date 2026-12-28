@@ -65,6 +65,8 @@ local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
   exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
+  heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
+  given_away = "ON BLIGHT, EVERY MONSTER KNOWS WHERE YOU ARE!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
 
@@ -79,6 +81,7 @@ local WARMTH = {
 local SEARCH_FLASH, WARMTH_TIME = 0.8, 1.5
 
 local HURRY_TIME = 3
+local PURGE_FLASH = 0.5
 local KILLER_TIME = 2 -- how long the text of what took a Life shows
 
 local function of_boss(round) return round.boss and BOSS_FEEDBACK[round.boss.kind] end
@@ -222,6 +225,30 @@ local reactions = {
   end,
   restored = function() synth.sfx(blip(165, 260, 7, 0.35)) end,
   fell = function(juice, event) float(juice, event, "YOU FELL!", gfx.COLOR_RED, KILLER_TIME) end,
+  heart_warned = function(juice)
+    hint(juice, "heart")
+    synth.sfx(blip(147, 500, -5, 0.4))
+  end,
+  heart_came = function()
+    synth.sfx(blip(98, 700, 7, 0.6))
+    synth.sfx(blip(196, 500, -7, 0.35))
+    effect.screen_shake(0.2, 2)
+  end,
+  blighted = function() synth.sfx(blip(110, 120, -7, 0.2)) end,
+  withered = function() synth.sfx(blip(196, 900, -24, 0.4)) end,
+  given_away = function(juice)
+    hint(juice, "given_away")
+    synth.sfx(blip(740, 160, 7, 0.3))
+  end,
+  heart_purged = function(juice, event)
+    for _, cell in ipairs(event.detail.cells) do
+      table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = PURGE_FLASH, duration = PURGE_FLASH })
+    end
+    float(juice, clear_of(event.x, event.y - 0.5, event.y + 0.5), "PURGED", gfx.COLOR_WHITE)
+    for i, freq in ipairs({ 440, 659, 880 }) do synth.sfx(blip(freq, 300 + 150 * i, 5, 0.35)) end
+    effect.screen_shake(0.2, 3)
+  end,
+  purged = function(juice, event) drop(juice, event) end,
   armor_opened = function(juice, event, round)
     float(juice, of_boss(round).above(event), "ARMOR OPEN", gfx.COLOR_YELLOW)
     synth.sfx(blip(392, 450, 12, 0.45))

@@ -1,6 +1,6 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
+-- ground, purple is Blight, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
 -- you is red, whichever monster it comes from.
 
 local Board = require("src.board")
@@ -28,6 +28,9 @@ local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
 local MONSTER_COLORS = Canvas.MONSTER_COLORS
 local ARMOR, ARMOR_EDGE = Canvas.ARMOR, Canvas.ARMOR_EDGE
 local CRACKED = gfx.COLOR_RED
+-- The palette's purple is close to red, so Blight has the color of your ground over it.
+local BLIGHT, BLIGHT_TINT, BLIGHT_SPECK = gfx.COLOR_DARK_PURPLE, GROUND, gfx.COLOR_INDIGO
+local HEART = gfx.COLOR_WHITE
 local BOSS, BOSS_EDGE = Canvas.BOSS, Canvas.BOSS_EDGE
 local FOOT = gfx.COLOR_BROWN
 local DANGER, LOOT = Canvas.DANGER, gfx.COLOR_YELLOW
@@ -133,6 +136,51 @@ local function draw_cracks(board, x, y, left, top)
   end
 end
 
+-- Where the specks of a cell of Blight are, in pixels from its top left.
+local SPECKS = { { 3, 4 }, { 10, 2 }, { 7, 9 }, { 12, 12 }, { 2, 12 } }
+
+-- Its specks crawl while it is fresh. Set, they are still and dim.
+local function draw_blight_cell(board, x, y, time)
+  local left, top = px(x - 1), py(y - 1)
+  local is_fresh = board:is_fresh_blight(x, y)
+  gfx.rect_fill(left, top, CELL, CELL, BLIGHT, is_fresh and 1 or 0.6)
+  gfx.rect_fill(left, top, CELL, CELL, BLIGHT_TINT, 0.45)
+  gfx.rect(left, top, CELL, CELL, gfx.COLOR_BLACK, 0.4)
+  for i, speck in ipairs(SPECKS) do
+    local dx, dy = 0, 0
+    if is_fresh then
+      local phase = time * 5 + i * 1.7 + x * 2.3 + y * 3.1
+      dx, dy = util.round(1.6 * math.cos(phase)), util.round(1.6 * math.sin(phase))
+    end
+    gfx.rect_fill(left + speck[1] + dx, top + speck[2] + dy, 2, 2, BLIGHT_SPECK, is_fresh and 1 or 0.35)
+  end
+end
+
+local function draw_diamond(x, y, half, color, alpha)
+  for row = -half, half do
+    local reach = half - math.abs(row)
+    gfx.rect_fill(x - reach, y + row, 2 * reach + 1, 1, color, alpha)
+  end
+end
+
+-- It blinks where it is about to come. Then it beats, and gets smaller until it withers.
+local function draw_heart(blight)
+  local heart = blight and blight.heart
+  if not heart then return end
+  local x, y = px(heart.x - 0.5), py(heart.y - 0.5)
+  if heart.mood == "warning" then
+    local alpha = util.flash(heart.left, heart.left < 1 and 10 or 4) and 1 or 0.5
+    gfx.rect_fill(x - CELL / 2, y - CELL / 2, CELL, CELL, BLIGHT, alpha)
+    gfx.rect(x - CELL / 2, y - CELL / 2, CELL, CELL, HEART, alpha)
+    draw_diamond(x, y, 3, HEART, alpha)
+    return
+  end
+  local half = 3 + math.ceil(3 * heart.left / Tuning.heart_time) + (heart.left * 2 % 1 > 0.7 and 1 or 0)
+  draw_diamond(x, y, half + 1, gfx.COLOR_BLACK)
+  draw_diamond(x, y, half, HEART)
+  draw_diamond(x, y, half - 3, BLIGHT_SPECK)
+end
+
 local SOON = 1 -- the last second of a warning, when it flashes faster
 
 -- How far a shaking cell is from its place, in pixels. Each cell goes its own way.
@@ -177,7 +225,8 @@ local function draw_collapse(collapse)
   for _, fall in ipairs(collapse:falls()) do draw_frame(fall) end
 end
 
-local function draw_floor(board, collapse)
+local function draw_floor(round)
+  local board, collapse = round.board, round.collapse
   gfx.rect_fill(BOARD_X, BOARD_Y, BOARD_W, BOARD_H, FLOOR)
   for y = 1, board.rows do
     for x = 1, board.cols do
@@ -192,6 +241,7 @@ local function draw_floor(board, collapse)
         gfx.rect(left, top, CELL, CELL, GROUND_GRID, 0.25)
       else
         gfx.rect(left, top, CELL, CELL, GRID, 0.35)
+        if board:is_blight(x, y) then draw_blight_cell(board, x, y, round.stats.time) end
         if board:is_cracked(x, y) then draw_cracks(board, x, y, left, top) end
         local progress = board:capture_progress(x, y)
         if progress > 0 then
@@ -637,7 +687,8 @@ end
 function View.draw(run, juice)
   local round = run.round
   gfx.clear(gfx.COLOR_BLACK)
-  draw_floor(round.board, round.collapse)
+  draw_floor(round)
+  draw_heart(round.blight)
   draw_boss(round, juice, "on_floor")
   draw_glint(juice.glint)
   draw_noise(round)

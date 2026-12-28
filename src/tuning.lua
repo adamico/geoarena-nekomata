@@ -101,6 +101,18 @@ local Tuning = {
   collapse_columns = 4, -- ...of this size
   collapse_rows = 3,
 
+  -- Hearts and Blight, on Boards that have them
+  heart_ground = 12, -- how many cells you own before the first one comes
+  heart_interval = { -- from the end of one to the warning of the next: the least and the most, by your share then
+    { below = 0.2, 15, 20 },
+    { below = 0.4, 12, 16 },
+    { below = math.huge, 8, 12 },
+  },
+  heart_warning = 3, -- before it comes...
+  heart_time = 15, -- ...and how long until it withers
+  blight_pace = 0.7, -- from one cell it takes to the next
+  blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
+
   -- The Door, and what comes for you if you stay after the Goal
   door_distance = 4, -- it hides at least this far from you, if it can
   door_hot = 3, -- a Capture within this many cells of it is hot...
@@ -124,7 +136,7 @@ local Tuning = {
   full = 1.5, -- ...and when it takes only new Cells
   max_multiplier = 5,
   shot_steps = 1, -- how far a kill raises the Multiplier, also one by a Stomp...
-  trap_steps = 2, -- ...by a Crush or a Drop...
+  trap_steps = 2, -- ...by a Crush, a Drop or a Purge...
   dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
   fall_points = 160, -- of each fall of the Gatekeeper

@@ -21,6 +21,7 @@ local function distance_to_player(hunter, round)
 end
 
 local function sees(hunter, round)
+  if round:is_given_away() then return true end
   if round.player:is_hidden(round.board) then return false end
   return distance_to_player(hunter, round) <= Tuning.hunter_sight
 end

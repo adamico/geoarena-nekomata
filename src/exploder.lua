@@ -12,9 +12,9 @@ Exploder.__index = Exploder
 
 local REACH = Tuning.exploder_reach
 
--- If it hears you, remember the cell of your body that is nearest to it.
+-- If it hears you or Blight gives you away, remember the cell of your body that is nearest to it.
 local function listen(exploder, round)
-  if not Walker.hears(exploder, round) then return false end
+  if not Walker.hears(exploder, round) and not round:is_given_away() then return false end
   local nearest = math.huge
   for _, cell in ipairs(round.player:cells()) do
     local distance = util.vec_dist(exploder, { x = cell.x - 0.5, y = cell.y - 0.5 })

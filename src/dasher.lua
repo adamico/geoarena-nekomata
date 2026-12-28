@@ -52,6 +52,7 @@ local function in_view(dasher, x, y)
 end
 
 local function sees(dasher, round)
+  if round:is_given_away() then return true end
   if round.player:is_hidden(round.board) then return false end
   for _, cell in ipairs(round.player:cells()) do
     if in_view(dasher, cell.x - 0.5, cell.y - 0.5) then return true end
