@@ -5,7 +5,9 @@
 -- its `bolt` drawn back, what has `gone` through it, and the pieces and the end of it.
 
 local Canvas = require("src.canvas")
+local Gatekeeper = require("src.gatekeeper")
 local Juice = require("src.juice")
+local Patch = require("src.patch")
 
 local GatekeeperFeedback = {}
 
@@ -25,7 +27,7 @@ local HINTS = {
   returned = "THE BRIDGE IS BACK, BUT NOT YOURS ANY MORE!",
 }
 
-local HALF = 1.5 -- cells from its middle to its side
+local HALF = Gatekeeper.side / 2 -- cells from its middle to its side
 local OPENING, SHUTTING = 0.35, 0.25 -- seconds the leaves take
 local BOLT_WAITS, BOLT_TIME = 0.35, 0.4 -- before it is drawn back, and while it is
 local GONE_TIME = 0.6 -- how long what goes through the gate can be seen
@@ -70,10 +72,8 @@ end
 
 -- Your color drains out of the bridge.
 local function drain(juice, bridge, color, time)
-  for y = bridge.y, bridge.y + bridge.h - 1 do
-    for x = bridge.x, bridge.x + bridge.w - 1 do
-      table.insert(juice.flashes, { x = x - 0.5, y = y - 0.5, color = color, left = time, duration = time })
-    end
+  for _, cell in ipairs(Patch.cells(bridge)) do
+    table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, color = color, left = time, duration = time })
   end
 end
 
@@ -115,8 +115,7 @@ GatekeeperFeedback.reactions = {
     synth.sfx(blip(659, 600, -31, 0.5))
   end,
   gatekeeper_held = function(juice, event, round)
-    float(juice, GatekeeperFeedback.above(event), "ARMORED", gfx.COLOR_WHITE)
-    synth.sfx(blip(1175, 300, -3, 0.4))
+    Juice.armored(juice, GatekeeperFeedback.above(event))
     -- Said again if need be: this is the moment you wonder why.
     juice.hinted.armor = nil
     hint(juice, "armor", HINTS.armor:format(util.round(round.board.armor * 100)))

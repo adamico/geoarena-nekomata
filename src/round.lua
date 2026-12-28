@@ -10,6 +10,7 @@ local Forms = require("src.forms")
 local Gatekeeper = require("src.gatekeeper")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
+local Patch = require("src.patch")
 local Player = require("src.player")
 local Spree = require("src.spree")
 local Stomper = require("src.stomper")
@@ -608,8 +609,10 @@ end
 function Round:update_collapse(dt)
   local collapse = self.collapse
   if not collapse then return end
-  for _, change in ipairs(collapse:update(dt)) do
-    self:emit(change.name, Collapse.centre(change.fall))
+  local boss = self.boss
+  local changes = collapse:update(dt, function(patch) return boss ~= nil and boss:holds(patch) end)
+  for _, change in ipairs(changes) do
+    self:emit(change.name, Patch.centre(change.fall.patch))
     if change.name == "collapsed" then self:collapse_patch(change.cells, change.fall.owner) end
     if change.name == "restored" then self.board:restore(change.cells) end
   end

@@ -55,7 +55,7 @@ function Player:calm_down()
   self.invulnerable = 0
   self.reload = 0
   self.capturing = false
-  self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see gatekeeper.lua
+  self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see pull.lua
 end
 
 function Player:stand_at(x, y)

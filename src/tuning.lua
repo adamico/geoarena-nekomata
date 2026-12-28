@@ -56,6 +56,7 @@ local Tuning = {
   -- Exploders
   exploder_toughness = 5,
   exploder_speed = 1.5, -- from cell to cell
+  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
   exploder_pause = 0.8, -- between steps, until it hears you
   exploder_swell = 1, -- how long before the floor falls under it
   exploder_patience = 2, -- how long it waits near you where the floor may not fall
@@ -81,6 +82,7 @@ local Tuning = {
   gatekeeper_arrival = 3, -- before it sets off
   gatekeeper_speed = { 3, 3.5, 4 }, -- cells per second
   gatekeeper_patience = 6, -- how long it paces and hears nothing before it opens its gate anyway
+  gatekeeper_elsewhere = 3, -- ...and at least how far from where it did last time
   gatekeeper_warning = 1, -- how long it trembles before that
   gatekeeper_open = 2.5, -- how long the gate stays open
   gatekeeper_reach = 5, -- of the pull, around its middle

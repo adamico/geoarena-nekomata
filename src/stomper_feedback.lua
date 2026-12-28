@@ -7,7 +7,7 @@ local Tuning = require("src.tuning")
 
 local StomperFeedback = {}
 
-local blip, noise, float, hint = Juice.blip, Juice.noise, Juice.float, Juice.hint
+local blip, noise, hint = Juice.blip, Juice.noise, Juice.hint
 
 StomperFeedback.killers = { stomp = "STOMPED!", touch = "TOUCHED IT!", shockwave = "SHOCKWAVE!" }
 
@@ -50,10 +50,7 @@ StomperFeedback.reactions = {
     end
     synth.sfx(blip(73, 400, -10, 0.65))
     effect.screen_shake(0.3, hurts and 5 or 3)
-    if event.detail.blocked then
-      float(juice, StomperFeedback.above(event), "ARMORED", gfx.COLOR_WHITE)
-      synth.sfx(blip(1175, 300, -3, 0.4))
-    end
+    if event.detail.blocked then Juice.armored(juice, StomperFeedback.above(event)) end
     if not hurts then return end
     juice.broken = (juice.broken or 0) + 1
     local corner = Plates.CORNERS[juice.broken]

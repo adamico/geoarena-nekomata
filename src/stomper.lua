@@ -7,68 +7,31 @@
 
 local Board = require("src.board")
 local Boss = require("src.boss")
+local Patch = require("src.patch")
 local Shockwave = require("src.shockwave")
 local Tuning = require("src.tuning")
 
-local Stomper = setmetatable({ kind = "stomper", full_toughness = Tuning.stomper_toughness }, Boss)
+local Stomper = setmetatable({
+  kind = "stomper", full_toughness = Tuning.stomper_toughness, side = Tuning.stomper_side,
+}, Boss)
 Stomper.__index = Stomper
 
 local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local ON_FLOOR = { landing = true, roaming = true, stunned = true }
 
-local SIDE = Tuning.stomper_side
+local SIDE = Stomper.side
 local HALF = SIDE / 2
 
 -- The cells it covers with its top left plate on (x, y).
 local function cells_from(x, y)
-  local cells = {}
-  for dy = 0, SIDE - 1 do
-    for dx = 0, SIDE - 1 do table.insert(cells, { x = x + dx, y = y + dy }) end
-  end
-  return cells
+  return Patch.cells(Patch.square(x, y, SIDE))
 end
 
 local function sign(n) return n > 0 and 1 or n < 0 and -1 or 0 end
 
--- The cells it is on, or will Stomp.
-function Stomper:cells()
-  return cells_from(self.x, self.y)
-end
-
 -- Can it be touched or shot? Not while it is in the air.
 function Stomper:is_on_floor()
   return ON_FLOOR[self.mood] == true
-end
-
-local function is_covered(cell_x, cell_y, x, y)
-  return cell_x >= x and cell_x < x + SIDE and cell_y >= y and cell_y < y + SIDE
-end
-
-function Stomper:covers(cell_x, cell_y)
-  return is_covered(cell_x, cell_y, self.x, self.y)
-end
-
--- How far the plates still trail its cells, in cells.
-function Stomper:trail()
-  local behind = 1 - self.glide
-  return (self.from_x - self.x) * behind, (self.from_y - self.y) * behind
-end
-
--- The middle of its cells, in cells from the board's top left corner.
-function Stomper:cells_centre()
-  return self.x - 1 + HALF, self.y - 1 + HALF
-end
-
--- The middle of its plates, which may still be sliding there.
-function Stomper:centre()
-  local x, y = self:cells_centre()
-  local tx, ty = self:trail()
-  return x + tx, y + ty
-end
-
-function Stomper:is_touched_by(point, radius)
-  local x, y = self:centre()
-  return self:is_on_floor() and math.abs(point.x - x) <= HALF + radius and math.abs(point.y - y) <= HALF + radius
 end
 
 -- It remembers the last Noise that reached any of its plates.
@@ -133,7 +96,7 @@ local function is_free(stomper, round, side)
     end
   end
   for _, cell in ipairs(round.player:cells()) do
-    if is_covered(cell.x, cell.y, x, y) then return false end
+    if Patch.covers(Patch.square(x, y, SIDE), cell.x, cell.y) then return false end
   end
   return true
 end
@@ -161,40 +124,31 @@ local function glide_on(stomper, dt)
   return stomper.glide >= 1
 end
 
-local function set_wait(stomper, time)
-  stomper.wait, stomper.wait_time = time, time
-end
-
-local function wait_over(stomper, dt)
-  stomper.wait = stomper.wait - dt
-  return stomper.wait <= 0
-end
-
 local moods = util.state_machine({
   -- Not there yet.
   arriving = {
-    enter = function(stomper) set_wait(stomper, Tuning.stomper_arrival) end,
-    update = function(stomper, dt) if wait_over(stomper, dt) then return "aloft" end end,
+    enter = function(stomper) stomper:set_wait(Tuning.stomper_arrival) end,
+    update = function(stomper, dt) if stomper:wait_over(dt) then return "aloft" end end,
   },
   -- Off the screen. Its shadow is on (x, y) and doesn't move any more.
   aloft = {
-    enter = function(stomper) set_wait(stomper, stomper:by_damage(Tuning.stomper_shadow)) end,
+    enter = function(stomper) stomper:set_wait(stomper:by_damage(Tuning.stomper_shadow)) end,
     update = function(stomper, dt, round)
-      if not wait_over(stomper, dt) then return end
+      if not stomper:wait_over(dt) then return end
       stomper:stomp(round)
       if stomper.toughness > 0 then return "landing" end
     end,
   },
   landing = {
     enter = function(stomper)
-      set_wait(stomper, Tuning.stomper_landing)
+      stomper:set_wait(Tuning.stomper_landing)
       stomper.roam_left = Tuning.stomper_roam
       stomper.was_stunned = false
     end,
-    update = function(stomper, dt) if wait_over(stomper, dt) then return "roaming" end end,
+    update = function(stomper, dt) if stomper:wait_over(dt) then return "roaming" end end,
   },
   roaming = {
-    enter = function(stomper) set_wait(stomper, 0) end,
+    enter = function(stomper) stomper:set_wait(0) end,
     update = function(stomper, dt, round)
       stomper.roam_left = stomper.roam_left - dt
       if not glide_on(stomper, dt) then return end
@@ -205,16 +159,16 @@ local moods = util.state_machine({
         round:emit("leapt", stomper:centre())
         return "leaping"
       end
-      if wait_over(stomper, dt) then
-        set_wait(stomper, stomper:by_damage(Tuning.stomper_hop_pause))
+      if stomper:wait_over(dt) then
+        stomper:set_wait(stomper:by_damage(Tuning.stomper_hop_pause))
         hop(stomper, round)
       end
     end,
   },
   leaping = {
-    enter = function(stomper) set_wait(stomper, Tuning.stomper_leap) end,
+    enter = function(stomper) stomper:set_wait(Tuning.stomper_leap) end,
     update = function(stomper, dt, round)
-      if not wait_over(stomper, dt) then return end
+      if not stomper:wait_over(dt) then return end
       -- You may have finished that area since it left the floor.
       if count_yours(round, stomper.target_x, stomper.target_y) == SIDE * SIDE then
         local target = choose_target(stomper, round)
@@ -231,7 +185,7 @@ local moods = util.state_machine({
   stunned = {
     update = function(stomper, dt)
       glide_on(stomper, dt)
-      if wait_over(stomper, dt) then return "roaming" end
+      if stomper:wait_over(dt) then return "roaming" end
     end,
   },
   destroyed = { update = function() end },
@@ -260,7 +214,7 @@ function Stomper:struck(round)
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  set_wait(self, Tuning.by_rank(Tuning.stomper_stun, round.player:rank("laser")))
+  self:set_wait(Tuning.by_rank(Tuning.stomper_stun, round.player:rank("laser")))
   round:emit("stunned", x, y)
 end
 

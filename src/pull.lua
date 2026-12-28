@@ -3,20 +3,25 @@
 -- does your steps, and gatekeeper.lua says when the gate is open and what going through it costs.
 
 local Forms = require("src.forms")
+local Search = require("src.search")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
 local Pull = {}
 
-local BESIDE = 2 -- from the middle of the gate to that of a cell right beside it
-local WAY_OUT = 10 -- the most steps that still get you out of its reach in time, also without Speed
+-- The most steps that still get you out of its reach in time, also without Speed: those of the
+-- warning, and those against the pull while the gate is open. One is to spare.
+local SPEED, PULL = Tuning.by_rank(Tuning.speed, 0), Tuning.gatekeeper_pull
+local WAY_OUT = math.floor(
+  Tuning.gatekeeper_warning * SPEED + Tuning.gatekeeper_open * (SPEED - (PULL[1] + PULL[2]) / 2)) - 1
 
 local function sign(n) return n > 0 and 1 or n < 0 and -1 or 0 end
 
 -- Its speed at that distance.
 local function pull_speed(keeper, distance)
-  local near = util.clamp((keeper.reach - distance) / (keeper.reach - BESIDE), 0, 1)
-  return util.lerp(Tuning.gatekeeper_pull[1], Tuning.gatekeeper_pull[2], near)
+  local beside = keeper.side / 2 + 0.5 -- from its middle to that of a cell right beside it
+  local near = util.clamp((keeper.reach - distance) / (keeper.reach - beside), 0, 1)
+  return util.lerp(PULL[1], PULL[2], near)
 end
 
 -- One cell towards the gate, along the row or the column on which it is farther away. If
@@ -50,10 +55,8 @@ local function pull_player(keeper, round, dt)
   if player:drag(round.board, way_in(round, x, y, mx, my)) then round:emit("dragged", player:centre()) end
 end
 
-local function swallow(keeper, round, monster)
-  local mx, my = keeper:cells_centre()
-  local away = util.vec_normalize({ x = mx - monster.x, y = my - monster.y })
-  round:emit("swallowed", monster.x, monster.y, { kind = monster.kind, angle = monster.angle, dx = away.x, dy = away.y })
+local function swallow(round, monster)
+  round:emit("swallowed", monster.x, monster.y, { kind = monster.kind, angle = monster.angle })
   round:kill(monster)
 end
 
@@ -63,8 +66,8 @@ local function release(round, monster)
   monster:bounce(0, 0, round)
 end
 
--- Those that walk go from cell to cell and are Dropped over a hole, those that fly come
--- straight. Whatever reaches the gate is gone.
+-- Those that walk go from cell to cell and are Dropped where the floor is missing, those
+-- that fly come straight. Whatever reaches the gate is gone.
 local function pull_monster(keeper, round, monster, dt)
   local mx, my = keeper:cells_centre()
   local distance = util.vec_dist(monster, { x = mx, y = my })
@@ -87,7 +90,7 @@ local function pull_monster(keeper, round, monster, dt)
   end
   monster.pulled = true
   if keeper:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
-    swallow(keeper, round, monster)
+    swallow(round, monster)
   elseif not monster.flies and not round:is_floor_at(monster.x, monster.y) then
     round:kill_by("dropped", monster, 0, 0)
   end
@@ -106,32 +109,25 @@ function Pull.stop(round)
   end
 end
 
--- Would its gate leave you no time to get out? With a hole beside it the way can be closed or too
+-- Would its gate leave you no time to get out? With floor missing beside it the way can be closed or too
 -- long. What shakes counts as gone already.
 function Pull.traps_player(keeper, round)
   local board, player = round.board, round.player
   local mx, my = keeper:cells_centre()
-  local function is_out(x, y)
-    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = mx, y = my }) > keeper.reach
-  end
-  local seen, queue, place = {}, { { x = player.x, y = player.y, steps = 0 } }, 1
-  while queue[place] do
-    local spot = queue[place]
-    place = place + 1
-    if is_out(spot.x, spot.y) then return false end
-    for _, side in ipairs(spot.steps < WAY_OUT and Walker.SIDES or {}) do
-      local x, y = spot.x + side[1], spot.y + side[2]
-      local cells = Forms.cells(player.size, player.rotation, x, y)
-      local free = not seen[board:index(x, y)] and board:has_all(cells) and board:has_floor(x, y)
-        and not round.collapse:fall_at(x, y, "shaking")
-      for _, cell in ipairs(free and cells or {}) do free = free and not keeper:covers(cell.x, cell.y) end
-      if free then
-        seen[board:index(x, y)] = true
-        table.insert(queue, { x = x, y = y, steps = spot.steps + 1 })
-      end
+  local traps = true
+  Search.spread(player, function(x, y, from)
+    local cells = Forms.cells(player.size, player.rotation, x, y)
+    if from.steps >= WAY_OUT or not board:has_all(cells) or not board:has_floor(x, y)
+      or round.collapse:fall_at(x, y, "shaking") then return false end
+    for _, cell in ipairs(cells) do
+      if keeper:covers(cell.x, cell.y) then return false end
     end
-  end
-  return true
+    return true
+  end, function(spot)
+    if util.vec_dist({ x = spot.x - 0.5, y = spot.y - 0.5 }, { x = mx, y = my }) > keeper.reach then traps = false end
+    return not traps
+  end)
+  return traps
 end
 
 return Pull

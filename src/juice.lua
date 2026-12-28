@@ -16,6 +16,12 @@ function Juice.float(juice, event, text, color, time)
   table.insert(juice.floats, { x = event.x, y = event.y, text = text, color = color, left = time, duration = time })
 end
 
+-- What would have hurt a Boss did nothing: its armor is closed.
+function Juice.armored(juice, at)
+  Juice.float(juice, at, "ARMORED", gfx.COLOR_WHITE)
+  synth.sfx(Juice.blip(1175, 300, -3, 0.4))
+end
+
 local HINT_TIME = 6
 
 -- A line of the tutorial. It shows only the first time in a Round that its name comes up.

@@ -2,70 +2,36 @@
 -- goes where it heard you, trembles, and opens the gate, which draws in all that is near.
 -- Only a bridge that is all your ground hurts it: that falls under it. boss.lua says what the
 -- Round asks of it.
--- (x, y) is the top left cell of its body. As with yours it changes at once when a step
--- starts, and `glide` slides the body there from (from_x, from_y). It never stands over a hole,
--- and never on the cell where you start again.
+-- Its body never stands where the floor is missing, and never on the cell where you start again.
 
 local Board = require("src.board")
 local Boss = require("src.boss")
-local Collapse = require("src.collapse")
+local Patch = require("src.patch")
 local Pull = require("src.pull")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
+local Way = require("src.gatekeeper_way")
 
 local Gatekeeper = setmetatable({
   kind = "gatekeeper",
   full_toughness = Tuning.gatekeeper_toughness,
+  side = 3, -- as wide as its bridges
   reach = Tuning.gatekeeper_reach,
 }, Boss)
 Gatekeeper.__index = Gatekeeper
 
 local ON_FLOOR = { walking = true, pacing = true, trembling = true, pulling = true, stunned = true }
-local BUSY = { trembling = true, pulling = true, falling = true, gone = true, climbing = true } -- it answers later
-local HEARS = { walking = true, pacing = true, stunned = true } -- and while it is busy
-for mood in pairs(BUSY) do HEARS[mood] = true end
 local COMING = { arriving = true, climbing = true } -- its cells are taken, but it isn't there yet
 
-local SIDE = 3
-local HALF = SIDE / 2
-local ELSEWHERE = 3 -- how far from the last time it opens the gate, if it hears nothing
-
-local function is_in(patch, x, y)
-  return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
-end
-
-local function overlap(a, b)
-  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
-end
-
--- The patch of floor under its body with the top left cell on (x, y).
-local function body_at(x, y)
-  return { x = x, y = y, w = SIDE, h = SIDE }
-end
-
--- The first of `patches` that its body touches from (x, y), or nil.
-local function touched(patches, x, y)
-  for _, patch in ipairs(patches) do
-    if overlap(patch, body_at(x, y)) then return patch end
-  end
-end
-
-local function hall_at(board, x, y)
-  for _, hall in ipairs(board.collapse.halls) do
-    if is_in(hall, x, y) then return hall end
-  end
-end
-
-function Gatekeeper:cells()
-  return Collapse.cells({ patch = body_at(self.x, self.y) })
-end
+-- What it hears in each mood: any Noise, or once it is busy only a Capture that you finish. Else
+-- it would come again for the one it is already here for. It answers that one later.
+local HEARS = {
+  walking = "noise", pacing = "noise", stunned = "noise",
+  trembling = "capture", pulling = "capture", falling = "capture", gone = "capture", climbing = "capture",
+}
 
 function Gatekeeper:is_on_floor()
   return ON_FLOOR[self.mood] == true
-end
-
-function Gatekeeper:covers(x, y)
-  return is_in(body_at(self.x, self.y), x, y)
 end
 
 -- Nothing walks onto the cells where it is about to be.
@@ -73,114 +39,17 @@ function Gatekeeper:blocks(x, y)
   return (self:is_on_floor() or COMING[self.mood] == true) and self:covers(x, y)
 end
 
--- How far the body still trails its cells, in cells.
-function Gatekeeper:trail()
-  local behind = 1 - self.glide
-  return (self.from_x - self.x) * behind, (self.from_y - self.y) * behind
-end
-
--- The middle of its cells, in cells from the board's top left corner.
-function Gatekeeper:cells_centre()
-  return self.x - 1 + HALF, self.y - 1 + HALF
-end
-
--- The middle of its body, which may still be sliding there.
-function Gatekeeper:centre()
-  local x, y = self:cells_centre()
-  local tx, ty = self:trail()
-  return x + tx, y + ty
-end
-
-function Gatekeeper:is_touched_by(point, radius)
-  local x, y = self:centre()
-  return self:is_on_floor() and math.abs(point.x - x) <= HALF + radius and math.abs(point.y - y) <= HALF + radius
-end
-
-local function set_wait(keeper, time)
-  keeper.wait, keeper.wait_time = time, time
-end
-
-local function wait_over(keeper, dt)
-  keeper.wait = keeper.wait - dt
-  return keeper.wait <= 0
-end
-
 -- Where it goes -------------------------------------------------------------------------------
 
 -- Must this patch wait before it falls? Not only what is under the body: from its first
 -- step onto a bridge on, the whole way across stays.
-local function needs(keeper, patch)
-  if not keeper:is_on_floor() and not COMING[keeper.mood] then return false end
-  if overlap(patch, body_at(keeper.x, keeper.y)) or overlap(patch, body_at(keeper.from_x, keeper.from_y)) then return true end
-  local bridge = keeper.crossing and keeper.bridge
-  return bridge and overlap(patch, { x = bridge.x - SIDE, y = bridge.y, w = bridge.w + 2 * SIDE, h = bridge.h }) or false
-end
-
--- Can its body be there? What shakes counts as gone already, unless it stands on it.
-local function has_room(keeper, round, x, y)
-  local board, collapse = round.board, round.collapse
-  local body = body_at(x, y)
-  if is_in(body, collapse.start_x, collapse.start_y) then return false end
-  for _, cell in ipairs(Collapse.cells({ patch = body })) do
-    if not board:has_floor(cell.x, cell.y) then return false end
-  end
-  for _, fall in ipairs(collapse:falls()) do
-    if fall.mood == "shaking" and overlap(fall.patch, body) and not needs(keeper, fall.patch) then return false end
-  end
-  return true
-end
-
-local function is_yours(round, bridge)
-  return round.board:is_all_solid_ground(Collapse.cells({ patch = bridge }))
-end
-
--- The shortest way to where its middle is nearest to `target`, without the bridges in `closed`.
--- It has to end in the hall of the target, or if that is on a bridge in any of them. Returns
--- nil if it can't get there, else { dx, dy, bridge }: its first step, or no step if it is there,
--- and the first bridge on the way.
-local function find_way(keeper, round, target, closed)
-  local board = round.board
-  local hall = hall_at(board, math.floor(target.x) + 1, math.floor(target.y) + 1)
-  local sides = { { keeper.dx, keeper.dy }, table.unpack(Walker.SIDES) } -- rather straight on
-  local start = { x = keeper.x, y = keeper.y }
-  local seen, queue, best, nearest = { [board:index(start.x, start.y)] = true }, { start }, nil, math.huge
-  local place = 1
-  while queue[place] do
-    local spot = queue[place]
-    place = place + 1
-    local here = not touched(board.collapse.bridges, spot.x, spot.y) and hall_at(board, spot.x, spot.y)
-    if here and (not hall or here == hall) then
-      local distance = util.vec_dist({ x = spot.x - 1 + HALF, y = spot.y - 1 + HALF }, target)
-      if distance < nearest then nearest, best = distance, spot end
-    end
-    for _, side in ipairs(sides) do
-      local x, y = spot.x + side[1], spot.y + side[2]
-      local i = board:index(x, y)
-      if not seen[i] and has_room(keeper, round, x, y) and not touched(closed, x, y) then
-        seen[i] = true
-        table.insert(queue, {
-          x = x, y = y, first = spot.first or side,
-          bridge = spot.bridge or touched(board.collapse.bridges, x, y),
-        })
-      end
-    end
-  end
-  if not best then return nil end
-  local first = best.first or { 0, 0 }
-  return { dx = first[1], dy = first[2], bridge = best.bridge }
-end
-
--- It knows what hurts it: a bridge that is all yours is its last choice. As long as the one
--- it fell through is gone it doesn't take that either, but waits: owning both bridges once
--- must not win the fight.
-local function choose_way(keeper, round, target)
-  local yours = {}
-  for _, bridge in ipairs(round.board.collapse.bridges) do
-    if is_yours(round, bridge) then table.insert(yours, bridge) end
-  end
-  local way = find_way(keeper, round, target, yours)
-  if not way and #yours > 0 and not keeper.fall then way = find_way(keeper, round, target, {}) end
-  return way
+function Gatekeeper:holds(patch)
+  if not self:is_on_floor() and not COMING[self.mood] then return false end
+  if Patch.overlaps(patch, Patch.square(self.x, self.y, self.side))
+    or Patch.overlaps(patch, Patch.square(self.from_x, self.from_y, self.side)) then return true end
+  local bridge = self.crossing and self.bridge
+  if not bridge then return false end
+  return Patch.overlaps(patch, { x = bridge.x - self.side, y = bridge.y, w = bridge.w + 2 * self.side, h = bridge.h })
 end
 
 -- Remember that it takes this bridge, or none.
@@ -229,7 +98,7 @@ end
 
 -- Once it has started onto a bridge it goes on to the other side, whatever it hears.
 local function cross(keeper, round)
-  if touched({ keeper.bridge }, keeper.x, keeper.y) then
+  if Way.bridge_at(keeper, round.board, keeper.x, keeper.y) then
     step(keeper, round, keeper.dx, 0)
     return true
   end
@@ -243,54 +112,19 @@ end
 local function pace(keeper, round)
   local open, back = {}, nil
   for _, side in ipairs(Walker.SIDES) do
-    local x, y = keeper.x + side[1], keeper.y + side[2]
-    local free = has_room(keeper, round, x, y) and not touched(round.board.collapse.bridges, x, y)
-    for _, cell in ipairs(free and Collapse.cells({ patch = body_at(x, y) }) or {}) do
-      if round.player:covers(cell.x, cell.y) then free = false end
-      for _, monster in ipairs(round.monsters) do
-        if not keeper:covers(cell.x, cell.y) and monster:is_in_cell(cell.x, cell.y) then free = false end
+    if Way.is_free(keeper, round, keeper.x + side[1], keeper.y + side[2]) then
+      if side[1] == keeper.dx and side[2] == keeper.dy then
+        step(keeper, round, side[1], side[2])
+        return
+      elseif side[1] == -keeper.dx and side[2] == -keeper.dy then
+        back = side
+      else
+        table.insert(open, side)
       end
-    end
-    if free and side[1] == keeper.dx and side[2] == keeper.dy then
-      step(keeper, round, side[1], side[2])
-      return
-    elseif free and side[1] == -keeper.dx and side[2] == -keeper.dy then
-      back = side
-    elseif free then
-      table.insert(open, side)
     end
   end
   local side = #open > 0 and open[math.random(#open)] or back
   if side then step(keeper, round, side[1], side[2]) end
-end
-
-local function count_yours(board, hall)
-  local count = 0
-  for _, cell in ipairs(Collapse.cells({ patch = hall })) do
-    if board:owns(cell.x, cell.y) then count = count + 1 end
-  end
-  return count
-end
-
--- Where to open the gate when it hears nothing: on your ground, in the hall where you have
--- most, but not again where it did last time.
-local function pick_target(keeper, round)
-  local board = round.board
-  local here = hall_at(board, keeper.x + 1, keeper.y + 1)
-  local best, most = nil, -1
-  for _, hall in ipairs(board.collapse.halls) do
-    local count = count_yours(board, hall)
-    if count > most or (count == most and hall == here) then best, most = hall, count end
-  end
-  local places, others = {}, {}
-  for _, cell in ipairs(Collapse.cells({ patch = best })) do
-    local spot = { x = cell.x - 0.5, y = cell.y - 0.5 }
-    if not keeper.opened_at or util.vec_dist(spot, keeper.opened_at) >= ELSEWHERE then
-      table.insert(board:is_solid_ground(cell.x, cell.y) and places or others, spot)
-    end
-  end
-  if #places == 0 then places = others end
-  return places[math.random(#places)]
 end
 
 local function has_captured(round)
@@ -300,11 +134,11 @@ local function has_captured(round)
   return false
 end
 
--- It hears a Capture anywhere on the Board, and remembers the last one. While it is busy only
--- one that you finish counts, or it would come again for the one it is already here for.
+-- It hears a Capture anywhere on the Board, and remembers the last one.
 local function listen(keeper, round)
-  if keeper.deaf > 0 or not HEARS[keeper.mood] then return end
-  if has_captured(round) or (not BUSY[keeper.mood] and round:noise() > 0) then
+  local hears = HEARS[keeper.mood]
+  if keeper.deaf > 0 or not hears then return end
+  if has_captured(round) or (hears == "noise" and round:noise() > 0) then
     local x, y = round.player:centre()
     keeper.heard = { x = x, y = y }
   end
@@ -316,62 +150,26 @@ local function shut(keeper, round, early)
   Pull.stop(round)
   keeper.was_stunned = false
   keeper.quiet = 0
-  round:emit("gate_shut", keeper.x - 1 + HALF, keeper.y - 1 + HALF, { early = early })
+  local x, y = keeper:cells_centre()
+  round:emit("gate_shut", x, y, { early = early })
 end
 
 -- Its falls -----------------------------------------------------------------------------------
-
--- The hall you aren't in. From a bridge that is the one farther from you.
-local function hall_away_from(player, halls)
-  local farthest, best = -1, nil
-  for _, hall in ipairs(halls) do
-    local distance = math.abs(player.x - 0.5 - (hall.x - 1 + hall.w / 2))
-    if distance > farthest then farthest, best = distance, hall end
-  end
-  return best
-end
-
--- Where it comes back up: on floor that stays, on nobody, and out of your reach if it can.
--- Returns nil if there is no such place right now.
-local function pick_landing(keeper, round)
-  local board, player = round.board, round.player
-  local far_hall = hall_away_from(player, board.collapse.halls)
-  local best, places = 0, {}
-  for y = 1, Board.ROWS - SIDE + 1 do
-    for x = 1, Board.COLS - SIDE + 1 do
-      local hall = hall_at(board, x, y)
-      if hall and has_room(keeper, round, x, y) and not touched(board.collapse.bridges, x, y) then
-        local free = true
-        for _, cell in ipairs(Collapse.cells({ patch = body_at(x, y) })) do
-          if player:covers(cell.x, cell.y) then free = false end
-          for _, monster in ipairs(round.monsters) do
-            if monster:is_in_cell(cell.x, cell.y) then free = false end
-          end
-        end
-        local distance = util.vec_dist({ x = x - 1 + HALF, y = y - 1 + HALF }, { x = player.x - 0.5, y = player.y - 0.5 })
-        local worth = (hall == far_hall and 2 or 0) + (distance > keeper.reach and 1 or 0)
-        if free and worth > best then best, places = worth, {} end
-        if free and worth == best then table.insert(places, { x = x, y = y }) end
-      end
-    end
-  end
-  return places[math.random(math.max(1, #places))]
-end
 
 local moods -- below
 
 -- The bridge goes, and it goes with it. After the last time nothing can hurt you any more,
 -- so this fall can't either.
-local function fall(keeper, round)
+local function fall_through(keeper, round)
   local bridge, board = keeper.bridge, round.board
-  local cells = Collapse.cells({ patch = bridge })
+  local cells = Patch.cells(bridge)
   local x, y = keeper:centre()
   keeper.toughness = keeper.toughness - 1
   keeper.fallen_bridge, keeper.fall = bridge, round.collapse:drop(bridge)
   keeper.crossing, keeper.was_held = false, false
   keeper.heard, keeper.target = nil, nil
   round:earn(Tuning.fall_points, x, y, { boss = true })
-  round:emit("gatekeeper_fell", x, y, { bridge = bridge, hurts = true })
+  round:emit("gatekeeper_fell", x, y, { bridge = bridge })
   board:erase(cells)
   if keeper.toughness <= 0 then
     moods:change(keeper, "destroyed")
@@ -379,17 +177,17 @@ local function fall(keeper, round)
   else
     moods:change(keeper, "falling")
   end
-  round:emit("collapsed", Collapse.centre(keeper.fall))
+  round:emit("collapsed", Patch.centre(bridge))
   round:collapse_patch(cells)
 end
 
 -- With its whole body on a bridge that is all yours, that falls, or holds if its armor is closed.
 local function test_bridge(keeper, round)
   local bridge = keeper.crossing and keeper.glide >= 1 and keeper.bridge
-  if not bridge or keeper.x < bridge.x or keeper.x + SIDE > bridge.x + bridge.w then return end
-  if not is_yours(round, bridge) then return end
+  if not bridge or keeper.x < bridge.x or keeper.x + keeper.side > bridge.x + bridge.w then return end
+  if not Way.is_yours(round, bridge) then return end
   if not round:is_boss_armored() then
-    fall(keeper, round)
+    fall_through(keeper, round)
   elseif not keeper.was_held then
     keeper.was_held = true
     round:emit("gatekeeper_held", keeper:centre())
@@ -400,9 +198,9 @@ end
 
 local function timed(time, after)
   return {
-    enter = function(keeper) set_wait(keeper, Tuning[time]) end,
+    enter = function(keeper) keeper:set_wait(Tuning[time]) end,
     update = function(keeper, dt, round)
-      if wait_over(keeper, dt) then return after(keeper, round) end
+      if keeper:wait_over(dt) then return after(keeper, round) end
     end,
   }
 end
@@ -420,9 +218,9 @@ moods = util.state_machine({
       if not glide_on(keeper, dt) then return end
       keeper.target = keeper.heard or keeper.target
       if not keeper.target and keeper.quiet >= Tuning.gatekeeper_patience then
-        keeper.target = pick_target(keeper, round)
+        keeper.target = Way.pick_target(keeper, round)
       end
-      if keeper.target and not keeper.must_pace and choose_way(keeper, round, keeper.target) then return "walking" end
+      if keeper.target and not keeper.must_pace and Way.choose(keeper, round, keeper.target) then return "walking" end
       keeper.must_pace = false
       pace(keeper, round)
     end,
@@ -434,7 +232,7 @@ moods = util.state_machine({
       test_bridge(keeper, round)
       if keeper.mood ~= "walking" or (keeper.crossing and cross(keeper, round)) then return end
       keeper.target = keeper.heard or keeper.target
-      local way = keeper.target and choose_way(keeper, round, keeper.target)
+      local way = keeper.target and Way.choose(keeper, round, keeper.target)
       head_for(keeper, way and way.bridge)
       if not way then return "pacing" end
       if way.dx == 0 and way.dy == 0 then
@@ -451,7 +249,7 @@ moods = util.state_machine({
         local x, y = keeper:centre()
         round:emit("chose_bridge", x, y, { bridge = way.bridge })
       end
-      keeper.crossing = way.bridge ~= nil and touched({ way.bridge }, keeper.x + way.dx, keeper.y + way.dy) ~= nil
+      keeper.crossing = way.bridge ~= nil and Way.bridge_at(keeper, round.board, keeper.x + way.dx, keeper.y + way.dy) ~= nil
       step(keeper, round, way.dx, way.dy)
     end,
   },
@@ -463,9 +261,9 @@ moods = util.state_machine({
     return "pulling"
   end),
   pulling = {
-    enter = function(keeper) set_wait(keeper, Tuning.gatekeeper_open) end,
+    enter = function(keeper) keeper:set_wait(Tuning.gatekeeper_open) end,
     update = function(keeper, dt, round)
-      if wait_over(keeper, dt) then
+      if keeper:wait_over(dt) then
         shut(keeper, round, false)
         return "pacing"
       end
@@ -476,12 +274,12 @@ moods = util.state_machine({
   stunned = {
     update = function(keeper, dt)
       glide_on(keeper, dt)
-      if wait_over(keeper, dt) then return (keeper.crossing or keeper.target) and "walking" or "pacing" end
+      if keeper:wait_over(dt) then return (keeper.crossing or keeper.target) and "walking" or "pacing" end
     end,
   },
   falling = timed("gatekeeper_falling", function() return "gone" end),
   gone = timed("gatekeeper_gone", function(keeper, round)
-    local spot = pick_landing(keeper, round)
+    local spot = Way.pick_landing(keeper, round)
     if not spot then return end -- it looks again
     keeper.x, keeper.y, keeper.from_x, keeper.from_y = spot.x, spot.y, spot.x, spot.y
     keeper.glide, keeper.quiet, keeper.dx, keeper.dy = 1, 0, 0, 1
@@ -499,7 +297,7 @@ moods = util.state_machine({
 -- It starts in the middle of the last hall, which is the one you aren't in.
 function Gatekeeper.new(board)
   local hall = board.collapse.halls[#board.collapse.halls]
-  local x, y = hall.x + (hall.w - SIDE) // 2, hall.y + (hall.h - SIDE) // 2
+  local x, y = hall.x + (hall.w - Gatekeeper.side) // 2, hall.y + (hall.h - Gatekeeper.side) // 2
   local keeper = setmetatable({
     x = x, y = y, from_x = x, from_y = y, glide = 1,
     dx = 0, dy = 1, -- the way it walks or walked last
@@ -533,7 +331,7 @@ function Gatekeeper:struck(round)
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  set_wait(self, Tuning.by_rank(Tuning.gatekeeper_stun, round.player:rank("laser")))
+  self:set_wait(Tuning.by_rank(Tuning.gatekeeper_stun, round.player:rank("laser")))
   round:emit("stunned", x, y)
 end
 
@@ -546,8 +344,8 @@ function Gatekeeper:life_lost(round)
   if self.mood == "pulling" or self.mood == "trembling" then moods:change(self, "pacing") end
 end
 
--- Being dragged over a hole costs a Life, and so does the open gate. The guards' touch is as
--- the Stomper's: your ground saves you from it.
+-- Being dragged over a Pit or a fallen patch costs a Life, and so does the open gate. The
+-- guards' touch is as the Stomper's: your ground saves you from it.
 local function test_player(keeper, round)
   local player = round.player
   if not round.board:has_floor(player.x, player.y) then
@@ -561,7 +359,6 @@ local function test_player(keeper, round)
 end
 
 function Gatekeeper:update(dt, round)
-  round.collapse.held = function(patch) return needs(self, patch) end
   self.deaf = math.max(0, self.deaf - dt)
   listen(self, round)
   moods:update(self, dt, round)
@@ -569,12 +366,11 @@ function Gatekeeper:update(dt, round)
   if not round.calm then test_player(self, round) end
   if self.fall and self.fall.mood == "still" then
     self.fall = nil
-    round:emit("bridge_returned", self.fallen_bridge.x - 1 + self.fallen_bridge.w / 2,
-      self.fallen_bridge.y - 1 + self.fallen_bridge.h / 2)
+    round:emit("bridge_returned", Patch.centre(self.fallen_bridge))
   end
   -- The Door is under the bridge, as soon as any of it is back.
   if self.mood == "destroyed" and not self.fall and not round.board.door then
-    round:hide_door_under(Collapse.cells({ patch = self.fallen_bridge }))
+    round:hide_door_under(Patch.cells(self.fallen_bridge))
   end
 end
 

@@ -4,15 +4,22 @@
 -- back on this one. The Round keeps what is the same for all: the armor, the damage as the
 -- progress of its board, the calm after the last blow, and the Door. A Boss has
 --   kind, full_toughness, toughness
+--   side               how many cells it is wide and high
+--   x, y               the top left cell of its body. As with yours they change at once when a
+--                      step starts, and `glide` slides the body there from (from_x, from_y)
 --   mood               what it is up to, for its drawing
 --   update(dt, round)  everything it does, also what it does to you and to the Monsters. It
 --                      still runs in the calm after the last blow, where it can't hurt you
---   cells(), covers(x, y), centre()   where it is, also while it isn't on the floor
 --   is_on_floor()      can it be touched and shot?
---   blocks(x, y)       is it in the way of Monsters on that cell? The one here will do for
---                      most
---   is_touched_by(point, radius), struck(round)   for your shots
+--   struck(round)      a shot of yours has hit it
 --   life_lost(round)   you have just lost a Life, to whatever it was, and start again
+-- and from here, where it doesn't need its own:
+--   cells(), covers(x, y), cells_centre(), trail(), centre()   where it is, also while it
+--                      isn't on the floor
+--   blocks(x, y)       is it in the way of Monsters on that cell?
+--   is_touched_by(point, radius)   for your shots
+--   holds(patch)       must that patch wait before it falls?
+--   set_wait(time), wait_over(dt)   how long it stays in its mood
 -- When it is hurt it lowers its `toughness`. After the last blow it calls
 -- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later. A new one gets
 -- the `board`.
@@ -34,6 +41,8 @@
 --                   update(juice, round)   every frame, for hints that no event brings
 --   music.lua     its song, with a section for its armor `closed` and one for `open`
 
+local Patch = require("src.patch")
+
 local Boss = {}
 Boss.__index = Boss
 
@@ -45,6 +54,52 @@ end
 -- From 0, unhurt, to 1, destroyed.
 function Boss:damage()
   return (self.full_toughness - self.toughness) / self.full_toughness
+end
+
+-- The cells it is on, or will come down on.
+function Boss:cells()
+  return Patch.cells(Patch.square(self.x, self.y, self.side))
+end
+
+function Boss:covers(x, y)
+  return Patch.covers(Patch.square(self.x, self.y, self.side), x, y)
+end
+
+-- How far the body still trails its cells, in cells.
+function Boss:trail()
+  local behind = 1 - self.glide
+  return (self.from_x - self.x) * behind, (self.from_y - self.y) * behind
+end
+
+-- The middle of its cells, in cells from the board's top left corner.
+function Boss:cells_centre()
+  return Patch.centre(Patch.square(self.x, self.y, self.side))
+end
+
+-- The middle of its body, which may still be sliding there.
+function Boss:centre()
+  local x, y = self:cells_centre()
+  local tx, ty = self:trail()
+  return x + tx, y + ty
+end
+
+function Boss:is_touched_by(point, radius)
+  local x, y = self:centre()
+  local reach = self.side / 2 + radius
+  return self:is_on_floor() and math.abs(point.x - x) <= reach and math.abs(point.y - y) <= reach
+end
+
+function Boss:holds()
+  return false
+end
+
+function Boss:set_wait(time)
+  self.wait, self.wait_time = time, time
+end
+
+function Boss:wait_over(dt)
+  self.wait = self.wait - dt
+  return self.wait <= 0
 end
 
 function Boss:blocks(x, y)

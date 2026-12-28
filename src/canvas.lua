@@ -35,6 +35,18 @@ function Canvas.fill_cell(x, y, color, alpha)
   gfx.rect_fill(px(x - 1), py(y - 1), CELL, CELL, color, alpha)
 end
 
+-- Those of these cells that aren't yours glow green, as the Door of a Boss is under one of them,
+-- until you have found it.
+function Canvas.glow_over_door(round, cells)
+  local board = round.board
+  if not board.door or board:is_door_found() then return end
+  for _, cell in ipairs(cells) do
+    if board:has_floor(cell.x, cell.y) and not board:owns(cell.x, cell.y) then
+      Canvas.fill_cell(cell.x, cell.y, Canvas.DOOR, 0.25 + 0.12 * math.sin(round.stats.time * 4))
+    end
+  end
+end
+
 -- Fills an outline from its middle, so every point has to be in sight of it.
 function Canvas.draw_outline(points, x, y, angle, color, alpha, scale)
   scale = scale or 1

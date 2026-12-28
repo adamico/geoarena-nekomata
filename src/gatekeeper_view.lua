@@ -7,16 +7,19 @@
 -- turns that the way it walks, and makes it smaller while it falls.
 
 local Canvas = require("src.canvas")
+local Gatekeeper = require("src.gatekeeper")
 local Outlines = require("src.outlines")
+local Patch = require("src.patch")
+local Tuning = require("src.tuning")
 
 local GatekeeperView = {}
 
 local CELL, px, py = Canvas.CELL, Canvas.px, Canvas.py
-local DANGER, DOOR, TEXT, YOU = Canvas.DANGER, Canvas.DOOR, Canvas.TEXT, gfx.COLOR_BLUE
+local DANGER, TEXT, YOU = Canvas.DANGER, Canvas.TEXT, gfx.COLOR_BLUE
 local BLACK, HOLE = gfx.COLOR_BLACK, gfx.COLOR_DARK_PURPLE
 local BOLT, BOLT_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 
-local HALF, GUARD = 24, 11 -- half of its side, and how thick a guard is
+local HALF, GUARD = Gatekeeper.side * CELL // 2, 11 -- half of its side, and how thick a guard is
 local LEAF = HALF - GUARD -- how far a leaf reaches from its guard to the seam
 local LEAF_X = 22 -- half of how wide the gate is
 local DARK = 0.55 -- of a leaf between its bars
@@ -136,12 +139,8 @@ local function leaf_at(falls, leaf, x, depth, length)
   return is_bar(x) and "bar" or "plate"
 end
 
--- The stretches of one color on each row of a leaf, from its guard to the seam. They never
--- change, so each is worked out once.
-local leaves = {}
+-- The stretches of one color on each row of a leaf, from its guard to the seam.
 local function rows_of(falls, leaf, length)
-  local key = falls * 100 + leaf * 50 + length
-  if leaves[key] then return leaves[key] end
   local rows = {}
   for depth = 0, length - 1 do
     local row, last = {}, nil
@@ -157,8 +156,19 @@ local function rows_of(falls, leaf, length)
     end
     rows[depth + 1] = row
   end
-  leaves[key] = rows
   return rows
+end
+
+-- The two leaves after each number of falls, by the length that the gap at the seam leaves them.
+local WHOLE_GAP, TORN_GAPS = 0, { 2, 3 } -- pixels. A torn gate rattles between two
+local LEAVES = {}
+for falls = 0, Gatekeeper.full_toughness - 1 do
+  LEAVES[falls] = { [0] = {}, [1] = {} }
+  for leaf = 0, 1 do
+    for _, gap in ipairs(falls == 0 and { WHOLE_GAP } or TORN_GAPS) do
+      LEAVES[falls][leaf][LEAF - gap] = rows_of(falls, leaf, LEAF - gap)
+    end
+  end
 end
 
 -- `gate` says how far it is `open`, how many `falls` it has had, the `gap` at the seam, and
@@ -166,7 +176,7 @@ end
 local function draw_leaf(pen, leaf, gate, ink)
   local length = LEAF - gate.gap
   local shown = util.round((length + gate.out) * (1 - gate.open))
-  local rows = rows_of(gate.falls, leaf, length)
+  local rows = LEAVES[gate.falls][leaf][length]
   local span = 2 * (LEAF + gate.out)
   for row = 1, math.min(shown, length) do
     local along = (row - 0.5) / span
@@ -241,7 +251,7 @@ end
 -- first, so the gate leans one way and then the other.
 local function strides(boss)
   local first, second = ease(boss.glide * 2), ease(boss.glide * 2 - 1)
-  if (boss.step_count or 0) % 2 == 0 then return first, second end
+  if boss.step_count % 2 == 0 then return first, second end
   return second, first
 end
 
@@ -249,12 +259,12 @@ local function gone_by(boss)
   return boss.wait_time and boss.wait_time > 0 and 1 - boss.wait / boss.wait_time or 1
 end
 
-local FIRST_CLIMB = 1 -- seconds: it arrives the way it comes back
-
 -- How far it has climbed up, from 0 to 1, or nil if it isn't at it.
 local function climbed(boss)
   if boss.mood == "climbing" then return gone_by(boss) end
-  if boss.mood == "arriving" and boss.wait < FIRST_CLIMB then return 1 - boss.wait / FIRST_CLIMB end
+  -- It arrives the way it comes back.
+  local time = Tuning.gatekeeper_climb
+  if boss.mood == "arriving" and boss.wait < time then return 1 - boss.wait / time end
 end
 
 -- How big it is drawn: it shrinks as it falls and grows as it climbs.
@@ -282,14 +292,14 @@ function GatekeeperView.body(round, juice)
   local rattles = falls > 0 and time * 5 % 3 < 1
   local gate = {
     falls = falls, open = state.open, bolt = state.bolt, out = util.round(2 * state.open),
-    top_at = util.round(lean), bottom_at = util.round(-lean), gap = falls == 0 and 0 or rattles and 3 or 2,
+    top_at = util.round(lean), bottom_at = util.round(-lean), gap = falls == 0 and WHOLE_GAP or TORN_GAPS[rattles and 2 or 1],
   }
   local inks = inks_of(boss, juice.opened)
   draw_gate(pen, gate, inks, time)
   local is_walking, is_hurt = boss.glide < 1, falls > 1
   for side = -1, 1, 2 do
     local at = side < 0 and gate.top_at or gate.bottom_at
-    local steps = is_walking and (boss.glide < 0.5) == ((side < 0) == ((boss.step_count or 0) % 2 == 0))
+    local steps = is_walking and (boss.glide < 0.5) == ((side < 0) == (boss.step_count % 2 == 0))
     draw_guard(pen, side, at, gate.out, side < 0 and inks.top or inks.bottom, {
       lifts = steps, is_hurt = is_hurt, is_stunned = boss.mood == "stunned",
       looks_at_gate = state.open > 0.03, hands = is_hurt and side > 0 and 1 or 2,
@@ -308,11 +318,9 @@ local function draw_bridge(round)
   if not bridge or round.calm or not boss:is_on_floor() then return end
   local time = round.stats.time
   if not round:is_boss_armored() then
-    for y = bridge.y, bridge.y + bridge.h - 1 do
-      for x = bridge.x, bridge.x + bridge.w - 1 do
-        if round.board:has_floor(x, y) and not round.board:owns(x, y) then
-          Canvas.fill_cell(x, y, DANGER, util.flash(time, 4) and 0.4 or 0.28)
-        end
+    for _, cell in ipairs(Patch.cells(bridge)) do
+      if round.board:has_floor(cell.x, cell.y) and not round.board:owns(cell.x, cell.y) then
+        Canvas.fill_cell(cell.x, cell.y, DANGER, util.flash(time, 4) and 0.4 or 0.28)
       end
     end
   end
@@ -346,15 +354,7 @@ end
 
 -- The bridge of its last fall, which hides the Door, as long as that isn't found.
 function GatekeeperView.on_floor(round)
-  local grave = round.boss.fallen_bridge
-  if not round.calm or not round.board.door or round.board:is_door_found() then return end
-  for y = grave.y, grave.y + grave.h - 1 do
-    for x = grave.x, grave.x + grave.w - 1 do
-      if round.board:has_floor(x, y) and not round.board:owns(x, y) then
-        Canvas.fill_cell(x, y, DOOR, 0.25 + 0.12 * math.sin(round.stats.time * 4))
-      end
-    end
-  end
+  if round.calm then Canvas.glow_over_door(round, Patch.cells(round.boss.fallen_bridge)) end
 end
 
 -- The shaft it comes up through, in cells that glow red before it is there.

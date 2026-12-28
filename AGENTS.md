@@ -20,7 +20,7 @@ engines are not maintained.
   Board 1 is frozen: don't change its numbers.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
   `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
-  `pull` (of its gate), `collapse`, `ghost`, `forms`)
+  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints

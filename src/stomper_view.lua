@@ -8,20 +8,13 @@ local Tuning = require("src.tuning")
 local StomperView = {}
 
 local CELL, px, py = Canvas.CELL, Canvas.px, Canvas.py
-local DANGER, DOOR, TEXT = Canvas.DANGER, Canvas.DOOR, Canvas.TEXT
+local DANGER, TEXT = Canvas.DANGER, Canvas.TEXT
 local ARMOR, ARMOR_EDGE = Canvas.ARMOR, Canvas.ARMOR_EDGE
 local BOSS, BOSS_EDGE = Canvas.BOSS, Canvas.BOSS_EDGE
 
 -- Where it came down for the last time, as long as its Door isn't found.
 function StomperView.on_floor(round)
-  local crater = round.boss.crater
-  if not crater or round.board:is_door_found() then return end
-  local alpha = 0.25 + 0.12 * math.sin(round.stats.time * 4)
-  for _, cell in ipairs(crater) do
-    if not round.board:owns(cell.x, cell.y) then
-      gfx.rect_fill(px(cell.x - 1), py(cell.y - 1), CELL, CELL, DOOR, alpha)
-    end
-  end
+  if round.boss.crater then Canvas.glow_over_door(round, round.boss.crater) end
 end
 
 -- The shadows of its plates, with a soft edge that gets sharper near the floor.

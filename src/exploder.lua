@@ -3,13 +3,14 @@
 -- Destroying it first saves the floor. The Board it is on has to have a `collapse`.
 -- Positions are in cells from the board's top left corner.
 
+local Search = require("src.search")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
 local Exploder = { kind = "exploder", on_grid = true, is_in_cell = Walker.is_in_cell }
 Exploder.__index = Exploder
 
-local REACH = 1 -- cells around it that fall too
+local REACH = Tuning.exploder_reach
 
 -- If it hears you, remember the cell of your body that is nearest to it.
 local function listen(exploder, round)
@@ -39,24 +40,13 @@ end
 -- The first step of the shortest way to the cell nearest to its target that it can walk to,
 -- around pits and you. Returns nil if it is there already.
 local function next_step(exploder, round)
-  local start = { x = exploder.x, y = exploder.y }
-  local seen, queue, best = { [round.board:index(start.x, start.y)] = true }, { start }, nil
-  local nearest, target = math.huge, { x = exploder.target_x, y = exploder.target_y }
-  local place = 1
-  while queue[place] do
-    local spot = queue[place]
-    place = place + 1
+  local nearest, best, target = math.huge, nil, { x = exploder.target_x, y = exploder.target_y }
+  Search.spread(exploder, function(x, y)
+    return round:is_open_at(x, y) and not round.player:covers(x + 0.5, y + 0.5)
+  end, function(spot)
     local distance = util.vec_dist(spot, target)
     if distance < nearest then nearest, best = distance, spot end
-    for _, side in ipairs(Walker.SIDES) do
-      local x, y = spot.x + side[1], spot.y + side[2]
-      local i = round.board:index(x, y)
-      if round:is_open_at(x, y) and not seen[i] and not round.player:covers(x + 0.5, y + 0.5) then
-        seen[i] = true
-        table.insert(queue, { x = x, y = y, first = spot.first or side })
-      end
-    end
-  end
+  end)
   return best.first
 end
 
