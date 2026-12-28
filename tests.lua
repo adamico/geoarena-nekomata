@@ -4959,7 +4959,7 @@ local function add_blighter(round, x, y)
   return blighter
 end
 
-local function cell_of(monster) return math.floor(monster.x) + 1, math.floor(monster.y) + 1 end
+local function cell_under(monster) return math.floor(monster.x) + 1, math.floor(monster.y) + 1 end
 
 tests["3-2: one winding path of 152 Cells, with Hearts"] = function()
   local round = winding_round()
@@ -4977,17 +4977,17 @@ tests["blighter: it walks to your Ground and leaves a trail of Blight there"] = 
   local taken = count_blight(round)
   equal(taken >= 4, true, taken .. " Cells of Blight")
   equal(before - round.board.owned_count, taken, "Ground lost")
-  equal(round.board:blight_taker(cell_of(blighter)), nil, "what took the Cell it is on")
+  equal(round.board:blight_taker(cell_under(blighter)), nil, "what took the Cell it is on")
 end
 
 tests["blighter: a Cell turns only as it steps off it"] = function()
   local round = winding_round()
   own_area(round, 14, 5, 18, 5)
   local blighter = add_blighter(round, 14, 5)
-  local x, y = cell_of(blighter)
+  local x, y = cell_under(blighter)
   for _ = 1, 600 do
     run(round, DT)
-    local now_x, now_y = cell_of(blighter)
+    local now_x, now_y = cell_under(blighter)
     if now_x ~= x or now_y ~= y then
       equal(round.board:is_blight(x, y), true, "the Cell it left")
       equal(round.board:owns(now_x, now_y), true, "the Cell it is on is still yours")
@@ -5173,13 +5173,37 @@ tests["blighter: there is one at a time on 3-2, two from a Share of 40%, and no 
   equal(others, 9 + Tuning.most_extra, "Hunters and Dashers, with all the extra ones")
 end
 
+tests["blighter: a Heart about to come where it leaves Blight is called off, and another can come"] = function()
+  local round = winding_round()
+  own_area(round, 6, 8, 11, 9)
+  stand(round, 18, 10)
+  round.blight:warn_at(8, 8)
+  local blighter = add_blighter(round, 8, 8)
+  round.board:blight(8, 8, blighter)
+  run(round, 3.1)
+  equal(round.blight.heart, nil, "the Heart")
+  own_area(round, 1, 1, 5, 5)
+  equal(saw(round, 20.5, nil, "heart_warned"), true, "the next warning")
+end
+
+tests["blighter: a Heart doesn't take the Cell it is on"] = function()
+  local round = winding_round()
+  own_area(round, 8, 8, 9, 8)
+  stand(round, 18, 10)
+  local blighter = add_blighter(round, 9, 8)
+  blighter.pulled = true -- it stays there
+  round.blight:beat_at(8, 8)
+  run(round, 5)
+  equal(round.board:owns(9, 8), true, "still your Ground")
+end
+
 -- Chases the Blighter like a simple player: beside it, then onto it towards an edge or a Pit.
 -- Returns how long it took, or nil.
 local function chase(round, blighter, limit)
   local board, seconds = round.board, 0
   while seconds < limit do
     local player = round.player
-    local x, y = cell_of(blighter)
+    local x, y = cell_under(blighter)
     -- Where a step onto it would Crush or Drop it.
     local spots = {}
     for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do

@@ -17,10 +17,6 @@ local function shuffled_sides()
   return sides
 end
 
-local function can_enter(blighter, round, x, y)
-  return round:is_open_at(x, y) and not round:touches_body(x, y) and not Walker.is_taken(blighter, round, x, y)
-end
-
 local function is_scared(blighter, round)
   if Walker.hears(blighter, round) then return true end
   for _, cell in ipairs(round.player:cells()) do
@@ -33,7 +29,7 @@ end
 local function step_to_ground(blighter, round)
   local step
   Search.spread({ x = blighter.goal_x, y = blighter.goal_y }, function(x, y)
-    return can_enter(blighter, round, x, y)
+    return Walker.can_enter(blighter, round, x, y)
   end, function(spot)
     step = round:may_blight(spot.x, spot.y) and spot.first or nil
     return step ~= nil
@@ -44,20 +40,21 @@ end
 -- The step that takes it farthest from you, as you would have to walk, and over your Ground if
 -- it can choose. Nil in a corner, where every step brings it closer.
 local function step_away(blighter, round)
-  local steps_to = {}
+  local steps_to = {} -- from you to each cell
+  local function key(x, y) return y * 1000 + x end
   local start = { x = round.player.x - 0.5, y = round.player.y - 0.5 }
   Search.spread(start, function(x, y) return round:is_open_at(x, y) end, function(spot)
-    steps_to[spot.y * 1000 + spot.x] = spot.steps
+    steps_to[key(spot.x, spot.y)] = spot.steps
   end)
   local function worth(x, y)
-    local steps = steps_to[y * 1000 + x] or 0
+    local steps = steps_to[key(x, y)] or 0
     return steps + (round:may_blight(x, y) and 0.5 or 0)
   end
-  local here = steps_to[blighter.goal_y * 1000 + blighter.goal_x] or 0
+  local here = steps_to[key(blighter.goal_x, blighter.goal_y)] or 0
   local most, best = here + 1, nil
   for _, side in ipairs(shuffled_sides()) do
     local x, y = blighter.goal_x + side[1], blighter.goal_y + side[2]
-    if can_enter(blighter, round, x, y) and worth(x, y) >= most then
+    if Walker.can_enter(blighter, round, x, y) and worth(x, y) >= most then
       most, best = worth(x, y) + 0.1, side -- the first of two as good
     end
   end

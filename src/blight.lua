@@ -30,7 +30,8 @@ function Blight.new(board, start_x, start_y)
   }, Blight)
 end
 
--- May Blight take that cell of your ground? `is_held(x, y)` says if your body is on it.
+-- May Blight take that cell of your ground? `is_held(x, y)` says if your body
+-- or a Blighter is on it.
 function Blight:may_take(x, y, is_held)
   local board = self.board
   local is_door = board.door and board.door.x == x and board.door.y == y
@@ -119,8 +120,12 @@ function Blight:update(dt, is_held)
   heart.left = heart.left - dt
   if heart.mood == "warning" then
     if heart.left > 0 then return nil end
+    if not self.board:owns(heart.x, heart.y) then
+      self:lose_heart() -- a Blighter was faster
+      return nil
+    end
     if not self:may_take(heart.x, heart.y, is_held) then
-      heart.left = 0 -- it waits until you step off
+      heart.left = 0 -- it waits until whoever is there steps off
       return nil
     end
     self:beat_at(heart.x, heart.y)

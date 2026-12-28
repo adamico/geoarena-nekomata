@@ -49,14 +49,17 @@ function Walker.is_in_cell(monster, x, y)
   return x > left and x - 1 < right and y > top and y - 1 < bottom
 end
 
+-- Can it go to that cell: is there floor, and nobody on it?
+function Walker.can_enter(monster, round, x, y)
+  return round:is_open_at(x, y) and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
+end
+
 -- A step to any free cell beside it.
 function Walker.wander(monster, round)
   local open = {}
   for _, side in ipairs(Walker.SIDES) do
     local x, y = monster.goal_x + side[1], monster.goal_y + side[2]
-    if round:is_open_at(x, y) and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y) then
-      table.insert(open, side)
-    end
+    if Walker.can_enter(monster, round, x, y) then table.insert(open, side) end
   end
   if #open == 0 then return end
   local side = open[math.random(#open)]

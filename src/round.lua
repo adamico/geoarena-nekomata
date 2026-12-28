@@ -30,7 +30,7 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
--- extra ones come after the Goal: those kinds go last.
+-- extra ones come after the Goal.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
@@ -664,9 +664,9 @@ function Round:is_given_away()
   return false
 end
 
--- May Blight take the cell at the spot (x, y)? Then it is your ground, and you aren't on it.
+-- May Blight take the cell at the spot (x, y)? Then it is your ground, and nobody is on it.
 function Round:may_blight(x, y)
-  return self.blight:may_take(math.floor(x) + 1, math.floor(y) + 1, self:body_test())
+  return self.blight:may_take(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
 end
 
 -- The `monster` leaves Blight on the cell at the spot (x, y), if it may.
@@ -676,14 +676,21 @@ function Round:leave_blight(monster, x, y)
   self:emit("trailed", x, y)
 end
 
--- For the Blight, which never takes a cell your body is on.
-function Round:body_test()
-  return function(x, y) return self.player:covers(x, y) end
+-- For the Blight, which takes neither a cell your body is on nor the one under a Blighter: that
+-- stays your ground, so that you can Crush it there.
+function Round:held_test()
+  return function(x, y)
+    if self.player:covers(x, y) then return true end
+    for _, monster in ipairs(self.monsters) do
+      if monster.kind == "blighter" and math.floor(monster.x) + 1 == x and math.floor(monster.y) + 1 == y then return true end
+    end
+    return false
+  end
 end
 
 function Round:update_blight(dt)
   if not self.blight then return end
-  local change = self.blight:update(dt, self:body_test())
+  local change = self.blight:update(dt, self:held_test())
   if change then self:emit(change.name, change.x - 0.5, change.y - 0.5) end
   local given_away = self:is_given_away()
   if given_away and not self.was_given_away then self:emit("given_away", self.player:centre()) end
@@ -718,13 +725,16 @@ end
 -- The most Monsters of the kind at that place of `kinds`. Those that can hurt you take turns
 -- to get the extra ones.
 function Round:most_of(place)
-  local kind, count = self.kinds[place], 0
+  local kind, turn, count = self.kinds[place], 0, 0
   local most = self:pressure()[kind.kind] or 0
   if kind.is_harmless then return most end
-  for _, other in ipairs(self.kinds) do
-    if not other.is_harmless then count = count + 1 end
+  for i, other in ipairs(self.kinds) do
+    if not other.is_harmless then
+      count = count + 1
+      if i <= place then turn = turn + 1 end
+    end
   end
-  return most + (self:extra_monsters() + count - place) // count
+  return most + (self:extra_monsters() + count - turn) // count
 end
 
 -- A kind of Monster there is still room for, or nil.

@@ -285,7 +285,7 @@ function Board:blight_taker(x, y)
   return self:is_blight(x, y) and self.blighted[self:index(x, y)].taker or nil
 end
 
--- Blight that a Purge can still bring back.
+-- Blight that a Purge, or destroying the Blighter that left it, can still bring back.
 function Board:is_fresh_blight(x, y)
   return self:is_blight(x, y) and self.blighted[self:index(x, y)].age < Tuning.blight_set
 end

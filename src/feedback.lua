@@ -82,7 +82,7 @@ local WARMTH = {
 local SEARCH_FLASH, WARMTH_TIME = 0.8, 1.5
 
 local HURRY_TIME = 3
-local PURGE_FLASH = 0.5
+local WON_BACK_FLASH = 0.5
 local KILLER_TIME = 2 -- how long the text of what took a Life shows
 
 local function of_boss(round) return round.boss and BOSS_FEEDBACK[round.boss.kind] end
@@ -99,7 +99,7 @@ end
 -- Blight that is yours again.
 local function flash_won_back(juice, cells)
   for _, cell in ipairs(cells) do
-    table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = PURGE_FLASH, duration = PURGE_FLASH })
+    table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = WON_BACK_FLASH, duration = WON_BACK_FLASH })
   end
 end
 
