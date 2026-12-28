@@ -14,8 +14,9 @@ ends with its Boss, and World 2 follows in the same Run. Use the words in `GLOSS
 changing a rule. This repository is the game's only home: older versions for other
 engines are not maintained.
 
-- **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
-  them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
+- **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua` (World 2): their Pits, Goal or Boss,
+  Pressure, and in World 2 the patches that can Collapse. `src/run.lua` plays both Worlds in order and carries
+  the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
   `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `collapse`, `ghost`, `forms`)

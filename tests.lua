@@ -1129,7 +1129,7 @@ local function lose(run_)
 end
 
 tests["clearing a Board leads to the next, and clearing the last ends the Run"] = function()
-  local game = Run.new()
+  local game = Run.new(Boards)
   equal(game:outcome(), nil, "outcome at the start")
   for place = 1, #Boards do
     equal(game.round.board.pressure, Boards[place].pressure, "pressure of Board " .. place)

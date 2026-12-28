@@ -385,7 +385,7 @@ function Round:update_shots(dt)
     end
     return false
   end)
-  remove_where(self.monsters, function(monster) return monster.dead end)
+  self:remove_dead()
 end
 
 function Round:end_spree()
@@ -586,7 +586,7 @@ function Round:collapse_patch(cells, owner)
       self:kill_by("dropped", monster, 0, 0)
     end
   end
-  remove_where(self.monsters, function(monster) return monster.dead end)
+  self:remove_dead()
   self:turn_back(cells)
   self:fall_with_patch()
 end
