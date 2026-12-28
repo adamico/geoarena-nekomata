@@ -9,7 +9,7 @@ local Tuning = require("src.tuning")
 local Feedback = {}
 
 -- How each Boss is heard and felt. boss.lua says what these modules have.
-local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback") }
+local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback") }
 
 local blip, noise, float = Juice.blip, Juice.noise, Juice.float
 
@@ -191,7 +191,10 @@ local reactions = {
   lost_life = function(juice, event, round)
     local boss = of_boss(round)
     local killer = boss and boss.killers[event.detail]
-    if killer then float(juice, event, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME) end
+    if killer then
+      local at = boss.beside and boss.beside(event, round) or event
+      float(juice, at, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME)
+    end
     synth.sfx(blip(220, 600, -24, 0.6))
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)

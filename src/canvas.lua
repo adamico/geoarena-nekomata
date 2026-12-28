@@ -17,10 +17,18 @@ Canvas.TEXT = gfx.COLOR_WHITE
 Canvas.ARMOR, Canvas.ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
 Canvas.BOSS, Canvas.BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
 
+Canvas.MONSTER_COLORS = { hunter = gfx.COLOR_RED, dasher = gfx.COLOR_PINK, exploder = gfx.COLOR_ORANGE }
+
 -- From cells to pixels.
 local function px(x) return BOARD_X + util.round(x * CELL) end
 local function py(y) return BOARD_Y + util.round(y * CELL) end
 Canvas.px, Canvas.py = px, py
+
+-- How many quarter turns, clockwise, take "to the right" to the way (dx, dy).
+function Canvas.turn_of(dx, dy)
+  if dx < 0 then return 2 end
+  return dy > 0 and 1 or dy < 0 and 3 or 0
+end
 
 -- The cell (x, y), full.
 function Canvas.fill_cell(x, y, color, alpha)

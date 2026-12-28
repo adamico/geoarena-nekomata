@@ -4295,6 +4295,57 @@ local function escape_all(left, top)
   return tried
 end
 
+-- All the texts and hints that show within that time.
+local function texts_during(round, juice, seconds, command)
+  local said = {}
+  for _ = 1, util.round(seconds / DT) do
+    round:update(DT, intent(command))
+    Feedback.update(juice, round, DT)
+    if juice.hint then said[juice.hint.text] = true end
+    for _, float in ipairs(juice.floats) do said[float.text] = true end
+  end
+  return said
+end
+
+tests["gatekeeper: the screen says what took a Life"] = function()
+  for text, spot in pairs({ ["OUT THROUGH THE GATE! -1 LIFE"] = { 15, 9 }, ["PULLED OFF THE FLOOR! -1 LIFE"] = { 11, 6 } }) do
+    local round = gate_round(14, 5)
+    open_gate(round)
+    stand(round, spot[1], spot[2])
+    if spot[1] == 11 then round.board:let_fall({ { x = 12, y = 6 } }) end
+    equal(texts_during(round, Feedback.new(), 1.5)[text], true, text)
+  end
+  local round = gate_round(14, 5)
+  stand(round, 15, 6)
+  equal(texts_during(round, Feedback.new(), 0.2)["TOUCHED IT! -1 LIFE"], true, "by touch")
+end
+
+tests["gatekeeper: the screen explains its hearing, its gate, its Armor and its falls"] = function()
+  local round, juice = gate_round(14, 5), Feedback.new()
+  call(round, 16, 8)
+  local said = texts_during(round, juice, 4)
+  equal(said["IT HEARS EVERY CAPTURE AND COMES FOR YOU!"], true, "hearing")
+  equal(said["THE GATE OPENS! LEAVE THE RED CIRCLE!"], true, "the warning")
+  equal(said["WALK AGAINST THE PULL OR YOU'RE OUT!"], true, "the pull")
+
+  round, juice = gate_round(), Feedback.new()
+  lure(round)
+  said = texts_during(round, juice, 13)
+  equal(said["IT FELL! 1 OF 3"], true, "the fall")
+  equal(said["THE BRIDGE IS BACK, BUT NOT YOURS ANY MORE!"], true, "the bridge")
+
+  round, juice = gate_round(), Feedback.new()
+  round.board.armor = 0.3
+  lure(round)
+  own_first(round, 40)
+  said = texts_during(round, juice, 4)
+  equal(said["ARMORED"], true, "a bridge that holds")
+  equal(said["CAPTURE 30% TO OPEN THE GATEKEEPER'S ARMOR!"], true, "why")
+  own_first(round, 60)
+  said = texts_during(round, juice, 0.1)
+  equal(said["ARMOR OPEN! LURE IT ONTO A BRIDGE ALL YOURS!"], true, "its Armor open")
+end
+
 -- One test for each column it can stand on, as the engine stops a frame that takes too long.
 for left = 1, 16 do
   if left <= 5 or left >= 12 then
