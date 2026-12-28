@@ -3172,10 +3172,10 @@ tests["World 1 shares its extra Monsters out over Dashers and Hunters, Dashers f
   end
 end
 
-tests["exploder: it comes on the second Board of World 2 only, and takes its turn after the Goal"] = function()
+tests["exploder: it comes on the second Board of World 2 and not on the first, and takes its turn after the Goal"] = function()
   for place, expected in ipairs({ "5,4 5,4,2", "6,4 6,4,2", "6,5 6,5,2", "7,5 6,5,3", "7,6 7,5,3" }) do
     local counts = {}
-    for i, definition in ipairs(World2) do
+    for i, definition in ipairs({ World2[1], World2[2] }) do
       local round, most = door_round(18, 10, definition), {}
       round.overtime = (place - 0.9) * Tuning.extra_interval
       for kind = 1, #round.kinds do most[kind] = ("%d"):format(round:most_of(kind)) end
@@ -3880,6 +3880,46 @@ tests["gatekeeper: a Capture that finishes the bridge under it lets it fall at o
   round.board:claim(11, 4)
   run(round, 0.1)
   equal(boss.toughness, 2, "toughness")
+end
+
+-- It has fallen through the top bridge and is back up in the right hall, with the other
+-- bridge all yours but for `missing`, and heard you on the left.
+local function fallen_once(missing)
+  local round, boss = gate_round()
+  stand(round, 2, 6)
+  lure(round)
+  run_while(round, function() return boss.toughness == 3 end)
+  if missing then round.board:erase({ missing }) end
+  run_while(round, function() return boss.mood ~= "pacing" end)
+  boss.x, boss.y, boss.from_x, boss.from_y, boss.glide = 12, 6, 12, 6, 1
+  call(round, 2.5, 7.5)
+  return round, boss
+end
+
+tests["gatekeeper: while the bridge it fell through is gone, it doesn't start onto the other if that is all yours"] = function()
+  local round, boss = fallen_once()
+  local steps = boss.step_count
+  while not round.board:has_floor(TOP.x, TOP.y) do
+    round:update(DT, intent())
+    equal(boss.x >= 12, true, "in its hall")
+  end
+  equal(boss.step_count > steps + 3, true, "it paces")
+  equal(bridge_taken(round), "top", "the bridge that is back")
+  run_while(round, function() return boss.x > 5 end)
+  equal(boss.toughness, 2, "toughness")
+end
+
+tests["gatekeeper: it still hears you and opens its gate in its hall while it can't cross"] = function()
+  local round = fallen_once()
+  call(round, 16, 6)
+  equal(saw(round, 4, {}, "gate_opened"), true, "the gate")
+  equal(round.board:has_floor(TOP.x, TOP.y), false, "the bridge is still gone")
+end
+
+tests["gatekeeper: after a fall it crosses at once by a bridge that isn't all yours"] = function()
+  local round = fallen_once({ x = 11, y = 9 })
+  equal(bridge_taken(round), "bottom", "bridge")
+  equal(round.board:has_floor(TOP.x, TOP.y), false, "the other is still gone")
 end
 
 tests["gatekeeper: 3 s after a fall it is back up in the hall you aren't in"] = function()

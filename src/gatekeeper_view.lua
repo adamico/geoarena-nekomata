@@ -305,7 +305,7 @@ local CHEVRON_GAP, CHEVRON_SPEED = 20, 24 -- pixels, and pixels per second
 -- once its armor is open, as under the Stomper's shadow: with them, the bridge falls.
 local function draw_bridge(round)
   local boss, bridge = round.boss, round.boss.bridge
-  if not bridge or round.calm or boss.mood == "falling" then return end
+  if not bridge or round.calm or not boss:is_on_floor() then return end
   local time = round.stats.time
   if not round:is_boss_armored() then
     for y = bridge.y, bridge.y + bridge.h - 1 do

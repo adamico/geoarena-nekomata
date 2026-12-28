@@ -167,14 +167,16 @@ local function find_way(keeper, round, target, closed)
   return { dx = first[1], dy = first[2], bridge = best.bridge }
 end
 
--- It knows what hurts it: a bridge that is all yours is its last choice.
+-- It knows what hurts it: a bridge that is all yours is its last choice. As long as the one
+-- it fell through is gone it doesn't take that either, but waits: owning both bridges once
+-- must not win the fight.
 local function choose_way(keeper, round, target)
   local yours = {}
   for _, bridge in ipairs(round.board.collapse.bridges) do
     if is_yours(round, bridge) then table.insert(yours, bridge) end
   end
   local way = find_way(keeper, round, target, yours)
-  if not way and #yours > 0 then way = find_way(keeper, round, target, {}) end
+  if not way and #yours > 0 and not keeper.fall then way = find_way(keeper, round, target, {}) end
   return way
 end
 
