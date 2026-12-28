@@ -13,6 +13,8 @@
 --             their full speed Hunters move at, all of it if left out. After the Goal,
 --             time adds to the last step
 --
+--   collapse  the patches of floor that can Collapse, if any: see world_2.lua
+--
 -- Every other number is shared by all Boards, in tuning.lua.
 
 return {

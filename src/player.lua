@@ -110,14 +110,14 @@ end
 -- Every cell of the body on your own ground, so none over a pit: nothing can hurt
 -- you there. It counts from the moment a step onto it starts.
 function Player:is_safe(board)
-  return board:is_all_ground(self:cells())
+  return board:is_all_solid_ground(self:cells())
 end
 
 -- Safe and also unseen: not just after firing, nor halfway through a step.
 function Player:is_hidden(board)
   if self.exposed > 0 or not self:is_safe(board) then return false end
   return not self:is_moving()
-    or board:is_all_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
+    or board:is_all_solid_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
 end
 
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.

@@ -216,7 +216,7 @@ end
 -- The Door, once found. It fills from the bottom while you leave.
 local function draw_door(round)
   local door = round.board.door
-  if not door or not round.board:is_door_found() or not round.board:has_floor(door.x, door.y) then return end
+  if not round.board:is_door_open() then return end
   local left, top = px(door.x - 1), py(door.y - 1)
   local height = math.ceil((CELL - 4) * round.leaving)
   gfx.rect_fill(left + 2, top + 2, CELL - 4, CELL - 4, gfx.COLOR_BLACK, 0.7)

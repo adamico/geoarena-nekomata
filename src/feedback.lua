@@ -93,7 +93,6 @@ local HINTS = {
   shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
   paths = "STAY OUT OF THE RED PATHS OR LOSE A LIFE!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
-  lure = "PINK MONSTERS FALL TOO, LURE THEM THERE!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
 local HINT_TIME = 6
@@ -227,7 +226,6 @@ local reactions = {
     effect.flash(0.15, gfx.COLOR_RED)
   end,
   shook = function(juice)
-    if juice.hinted.shaking then hint(juice, "lure") end
     hint(juice, "shaking")
     synth.sfx(blip(98, 900, 3, 0.5))
     synth.sfx(noise(300, 900, 0.35))

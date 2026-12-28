@@ -254,8 +254,8 @@ end
 function Round:update_leaving(dt, intent, firing)
   local player, board = self.player, self.board
   if not intent.capture then self.has_let_go = true end
-  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_found()
-    and player:covers(board.door.x, board.door.y) and board:has_floor(board.door.x, board.door.y)
+  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_open()
+    and player:covers(board.door.x, board.door.y)
     and not player:is_moving() and not board:can_capture(player:cells())
   if not leaves then
     self.leaving = 0
@@ -342,6 +342,12 @@ function Round:kill(monster, steps)
   end
 end
 
+-- `fate` is "crushed" or "dropped", with a push of (dx, dy).
+function Round:kill_by(fate, monster, dx, dy)
+  self:emit(fate, monster.x, monster.y, { dx = dx, dy = dy, angle = monster.angle })
+  self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+end
+
 function Round:update_shots(dt)
   local step = Tuning.shot_speed * dt
   local pierces = self.player:rank("laser") >= Tuning.pierce_rank
@@ -418,9 +424,9 @@ local function push_apart(monsters)
   end
 end
 
--- Is the spot (x, y) on your ground?
+-- Is the spot (x, y) on your ground, and is that still there?
 function Round:is_ground_at(x, y)
-  return self.board:is_ground(math.floor(x) + 1, math.floor(y) + 1)
+  return self.board:is_solid_ground(math.floor(x) + 1, math.floor(y) + 1)
 end
 
 -- Is there floor at the spot (x, y)?
@@ -481,12 +487,7 @@ function Round:update_monsters(dt)
     if self:touches_body(monster.x, monster.y) then
       local fate = self:trap(monster)
       if fate then
-        self:emit(fate, monster.x, monster.y, {
-          dx = player.x - player.from_x,
-          dy = player.y - player.from_y,
-          angle = monster.angle,
-        })
-        self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+        self:kill_by(fate, monster, player.x - player.from_x, player.y - player.from_y)
         goto continue
       end
       self:bounce(monster)
@@ -603,23 +604,22 @@ function Round:update_boss(dt)
 end
 
 -- What lies on the patch goes with it, and so do the Monsters that walk there.
-function Round:drop_patch()
+function Round:collapse_patch()
   local board, cells = self.board, self.collapse:cells()
   board:let_fall(cells)
   remove_where(self.drops, function(drop) return board:is_fallen(drop.x, drop.y) end)
   for _, monster in ipairs(self.monsters) do
     if not monster.flies and not self:is_floor_at(monster.x, monster.y) then
-      self:emit("dropped", monster.x, monster.y, { dx = 0, dy = 0, angle = monster.angle })
-      self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+      self:kill_by("dropped", monster, 0, 0)
     end
   end
   remove_where(self.monsters, function(monster) return monster.dead end)
   self:turn_back(cells)
-  self:fall()
+  self:fall_with_patch()
 end
 
 -- If your Pivot was on the patch, being Safe doesn't help.
-function Round:fall()
+function Round:fall_with_patch()
   local player = self.player
   if self.board:has_floor(player.x, player.y) then return end
   if player.invulnerable <= 0 then
@@ -635,7 +635,7 @@ function Round:update_collapse(dt)
   local change = collapse:update(dt)
   if not change then return end
   self:emit(change, collapse:centre())
-  if change == "collapsed" then self:drop_patch() end
+  if change == "collapsed" then self:collapse_patch() end
   if change == "restored" then self.board:restore(collapse:cells()) end
 end
 

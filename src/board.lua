@@ -100,8 +100,7 @@ function Board:nearest_cell(px, py)
   return best_x, best_y
 end
 
--- Is that cell yours? It may have fallen: then it still counts, but it is no ground to
--- stand on.
+-- Is that cell your ground? It may have fallen: then it still counts, but it isn't solid.
 function Board:owns(x, y)
   return self.owned[self:index(x, y)] == true
 end
@@ -113,13 +112,14 @@ function Board:owns_all(cells)
   return true
 end
 
-function Board:is_ground(x, y)
+-- Can your ground there keep you safe?
+function Board:is_solid_ground(x, y)
   return self:owns(x, y) and not self:is_fallen(x, y)
 end
 
-function Board:is_all_ground(cells)
+function Board:is_all_solid_ground(cells)
   for _, cell in ipairs(cells) do
-    if not self:is_ground(cell.x, cell.y) then return false end
+    if not self:is_solid_ground(cell.x, cell.y) then return false end
   end
   return true
 end
@@ -189,6 +189,11 @@ end
 -- Capturing the Door's cell is what reveals it.
 function Board:is_door_found()
   return self.door ~= nil and self:owns(self.door.x, self.door.y)
+end
+
+-- Found, and not fallen.
+function Board:is_door_open()
+  return self:is_door_found() and self:has_floor(self.door.x, self.door.y)
 end
 
 -- Hide one more shard, away from the point (px, py) if there is such a cell
