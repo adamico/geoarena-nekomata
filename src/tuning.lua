@@ -103,7 +103,11 @@ local Tuning = {
 
   -- Hearts and Blight, on Boards that have them
   heart_ground = 12, -- how many cells you own before the first one comes
-  heart_interval = { 15, 20 }, -- from the end of one to the warning of the next: the least and the most
+  heart_interval = { -- from the end of one to the warning of the next: the least and the most, by your share then
+    { below = 0.2, 15, 20 },
+    { below = 0.4, 12, 16 },
+    { below = math.huge, 8, 12 },
+  },
   heart_warning = 3, -- before it comes...
   heart_time = 15, -- ...and how long until it withers
   blight_pace = 0.7, -- from one cell it takes to the next

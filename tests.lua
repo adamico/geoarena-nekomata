@@ -4683,6 +4683,21 @@ tests["heart: the next one comes 15 to 20 s after it is gone, one at a time"] = 
   equal(saw(round, 5.5, nil, "heart_warned"), true, "a warning")
 end
 
+tests["heart: they come sooner after one another as your Share grows"] = function()
+  local steps = { { rows = 5, least = 15, most = 20 }, { rows = 7, least = 12, most = 16 }, { rows = 10, least = 8, most = 12 } }
+  for _, step in ipairs(steps) do
+    for _ = 1, 5 do
+      local round = blight_round()
+      own_area(round, 10, 1, 13, step.rows) -- 4 Cells in each row, out of 120 with your start: 18%, 24% and 34%
+      if step.rows == 10 then own_area(round, 6, 1, 9, 3) end -- 44%
+      stand(round, 1, 7)
+      round.blight:lose_heart()
+      equal(saw(round, step.least - 0.1, nil, "heart_warned"), false, step.rows .. " rows, before " .. step.least .. " s")
+      equal(saw(round, step.most - step.least + 0.2, nil, "heart_warned"), true, step.rows .. " rows, by " .. step.most .. " s")
+    end
+  end
+end
+
 tests["heart: the time to the next one goes by while you own too little for it"] = function()
   local round = heart_round()
   round.blight:lose_heart()
@@ -4891,13 +4906,13 @@ tests["purge: a Monster on Blight that has set lives"] = function()
   equal(dasher.dead, nil, "the Dasher")
 end
 
-tests["purge: the next Heart comes 15 to 20 s later"] = function()
-  local round = heart_round()
+tests["purge: the wait for the next Heart follows the Share it gives back"] = function()
+  local round = heart_round() -- 27 Cells, a Share of 22%, but less before the Purge
   run(round, 3)
   purge(round)
   stand(round, 1, 7)
-  equal(saw(round, 14.5, nil, "heart_warned"), false, "too soon")
-  equal(saw(round, 5.7, nil, "heart_warned"), true, "a warning")
+  equal(saw(round, 11.8, nil, "heart_warned"), false, "too soon")
+  equal(saw(round, 4.4, nil, "heart_warned"), true, "a warning")
 end
 
 tests["purge: it can take you to the Goal"] = function()

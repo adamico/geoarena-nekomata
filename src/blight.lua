@@ -14,15 +14,18 @@ Blight.__index = Blight
 local RETRY = 1 -- seconds until it looks again, when no Heart may come
 local STRAY = 1.5 -- cells, by which it doesn't always take the nearest first: its edge gets ragged
 
-local function time_to_next()
-  return util.lerp(Tuning.heart_interval[1], Tuning.heart_interval[2], math.random())
+-- The more you own, the sooner.
+local function time_to_next(share)
+  for _, step in ipairs(Tuning.heart_interval) do
+    if share < step.below then return util.lerp(step[1], step[2], math.random()) end
+  end
 end
 
 function Blight.new(board, start_x, start_y)
   return setmetatable({
     board = board,
     start_x = start_x, start_y = start_y,
-    wait = 0, -- until the next Heart, once you own enough
+    wait = 0, -- until the next Heart, once you own enough. Nil just after one is gone
     heart = nil,
   }, Blight)
 end
@@ -66,7 +69,7 @@ end
 -- Its time is over, or it was purged.
 function Blight:lose_heart()
   self.heart = nil
-  self.wait = time_to_next()
+  self.wait = nil -- not known before a Purge has given your ground back
 end
 
 -- You have captured these cells. If the Heart was under one of them it is gone, and this
@@ -95,7 +98,7 @@ function Blight:next_cell(is_held)
 end
 
 function Blight:look_for_place(dt, is_held)
-  self.wait = self.wait - dt
+  self.wait = (self.wait or time_to_next(self.board:share())) - dt
   if self.wait > 0 or self.board.owned_count < Tuning.heart_ground then return nil end
   local board = self.board
   local cells = self:cells_beside(function(x, y) return board:has_floor(x, y) and not board:owns(x, y) end, is_held)
