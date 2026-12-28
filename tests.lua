@@ -21,6 +21,7 @@ local Run = require("src.run")
 local Title = require("src.title")
 local Tuning = require("src.tuning")
 local Victory = require("src.victory")
+local World2 = require("src.world_2")
 
 local DT = 1 / 60
 
@@ -1137,6 +1138,13 @@ tests["clearing a Board leads to the next, and clearing the last ends the Run"] 
   end
 end
 
+tests["a Run can be made of other Boards"] = function()
+  local game = Run.new({ Boards[2] })
+  equal(game.round.board.pressure, Boards[2].pressure, "pressure")
+  clear(game)
+  equal(game:outcome(), "run_cleared", "outcome")
+end
+
 tests["losing the last Life ends the Run on any Board"] = function()
   local game = Run.new()
   lose(game)
@@ -1537,10 +1545,23 @@ tests["a Hunter shot over a pit leaves its Shard on the nearest Cell"] = functio
   equal(drop.x .. "," .. drop.y, "6,5", "cell of the shard")
 end
 
--- Every cell the body can cover from the start, by steps and Turns alone.
-local function reach(definition, size)
+-- Those of a Run, then those of World 2, which no Run has yet.
+local every_board = {}
+for _, list in ipairs({ Boards, World2 }) do
+  for _, definition in ipairs(list) do table.insert(every_board, definition) end
+end
+
+-- Every cell the body can cover from the start, by steps and Turns alone. The patch
+-- `gone` is a Collapse that never comes back.
+local function reach(definition, size, gone)
   local round = Round.new(definition)
   round.spawn_wait, round.boss = math.huge, nil
+  if round.collapse then round.collapse.wait = math.huge end
+  if gone then
+    round.collapse:shake(gone)
+    run(round, 3.1)
+    round.collapse.left = math.huge
+  end
   local player, board = round.player, round.board
   player.size = size
   local start_x, start_y, rotation = Forms.fit(board, size, 0, player.x, player.y)
@@ -1564,16 +1585,315 @@ local function reach(definition, size)
   end
   local count = 0
   for _ in pairs(covered) do count = count + 1 end
-  return count, board.floor_count
+  return count, board.floor_count - (gone and gone.w * gone.h or 0)
 end
 
 tests["every Form can reach every Cell of every Board"] = function()
-  for place, definition in ipairs(Boards) do
+  for place, definition in ipairs(every_board) do
     for size = Forms.DOT, Forms.SQUARE do
       local reached, cells = reach(definition, size)
       equal(reached, cells, Forms.name(size) .. " on board " .. place)
     end
   end
+end
+
+-- A quiet round on the first Board of World 2, where no patch shakes unless you say so.
+local function collapse_round()
+  local round = Round.new(World2[1])
+  round.spawn_wait = math.huge
+  round.collapse.wait = math.huge
+  round.board.shards = {}
+  return round
+end
+
+local LEFT_PATCH = { x = 3, y = 4, w = 4, h = 3 } -- in the left hall: columns 3 to 6, rows 4 to 6
+local SHAKES, GONE = 3, 8 -- seconds, from the ticket
+
+local function patch_cells(patch)
+  local cells = {}
+  for y = patch.y, patch.y + patch.h - 1 do
+    for x = patch.x, patch.x + patch.w - 1 do table.insert(cells, { x = x, y = y }) end
+  end
+  return cells
+end
+
+-- Let that patch fall, up to the moment after.
+local function let_fall(round, patch)
+  round.collapse:shake(patch)
+  run(round, SHAKES + 0.1)
+end
+
+local function count_events(round, name)
+  local count = 0
+  for _, event in ipairs(round.events) do if event.name == name then count = count + 1 end end
+  return count
+end
+
+tests["World 2 has two halls and two bridges: 164 Cells, and the Goal is 99"] = function()
+  local round = collapse_round()
+  equal(round.board.floor_count, 164, "Cells")
+  own_first(round, 98)
+  equal(round.board:is_goal_reached(), false, "Goal at 98")
+  own_first(round, 99)
+  equal(round.board:is_goal_reached(), true, "Goal at 99")
+end
+
+tests["collapse: a patch shakes for 3 s, is gone for 8 s, and comes back"] = function()
+  local round = collapse_round()
+  round.collapse:shake(LEFT_PATCH)
+  run(round, SHAKES - 0.1)
+  equal(round.board:has_floor(3, 4), true, "floor while it shakes")
+  run(round, 0.2)
+  for _, cell in ipairs(patch_cells(LEFT_PATCH)) do equal(round.board:has_floor(cell.x, cell.y), false, "floor once it fell") end
+  equal(round.board:has_floor(2, 4), true, "floor beside it")
+  run(round, GONE - 0.2)
+  equal(round.board:has_floor(3, 4), false, "floor just before it is back")
+  run(round, 0.2)
+  equal(round.board:has_floor(3, 4), true, "floor once it is back")
+end
+
+tests["collapse: your Share and your Ground outlast it, but not your shelter"] = function()
+  local round = collapse_round()
+  own(round, patch_cells({ x = 2, y = 3, w = 5, h = 4 }))
+  stand(round, 2, 4, 2) -- a Line that leans over the patch
+  local share = round.board:share()
+  equal(round.player:is_safe(round.board), true, "Safe before")
+  let_fall(round, LEFT_PATCH)
+  equal(round.board:share(), share, "Share while it is gone")
+  equal(cell_of(round.player), "2,4", "you, leaning")
+  equal(round.player:is_safe(round.board), false, "Safe while it is gone")
+  equal(round.player:is_hidden(round.board), false, "Hidden while it is gone")
+  equal(round.stats.hits, 0, "Hits")
+  run(round, GONE)
+  equal(round.board:share(), share, "Share afterwards")
+  equal(round.player:is_safe(round.board), true, "Safe afterwards")
+end
+
+tests["collapse: you can't step where it fell"] = function()
+  local round = collapse_round()
+  stand(round, 2, 4)
+  let_fall(round, LEFT_PATCH)
+  run(round, 1, { move_x = 1 })
+  equal(cell_of(round.player), "2,4", "you")
+end
+
+tests["collapse: a Pivot on it costs one Hit even on your Ground, then you are on the nearest floor"] = function()
+  for _, case in ipairs({ { 5, 1, "lost_shield" }, { 5, 0, "lost_piece" }, { 1, 0, "lost_life" } }) do
+    local size, shields, event = case[1], case[2], case[3]
+    local round = collapse_round()
+    own(round, patch_cells({ x = 1, y = 1, w = 7, h = 9 }))
+    stand(round, 4, 4, size)
+    round.player.shields = shields
+    round.collapse:shake(LEFT_PATCH)
+    equal(saw(round, SHAKES + 0.1, {}, event), true, event)
+    run(round, 2)
+    equal(round.stats.hits, 1, "Hits with " .. event)
+    equal(cell_of(round.player), event == "lost_life" and "1,1" or "4,3", "you after " .. event)
+  end
+end
+
+tests["collapse: it moves you without a Hit while you are Invulnerable"] = function()
+  local round = collapse_round()
+  stand(round, 3, 5)
+  round.player.invulnerable = 5
+  let_fall(round, LEFT_PATCH)
+  equal(round.stats.hits, 0, "Hits")
+  equal(cell_of(round.player), "2,5", "you")
+end
+
+tests["collapse: a Form bought beside the fallen patch never ends up over it"] = function()
+  local round = collapse_round()
+  stand(round, 4, 1, 4)
+  let_fall(round, { x = 3, y = 2, w = 4, h = 3 })
+  round.player.bar.lit = 1 -- a Piece
+  round:update(DT, intent({ buy = true }))
+  equal(round.player.size, Forms.SQUARE, "Form")
+  equal(round.board:has_floor(round.player.x, round.player.y), true, "floor under your Pivot")
+end
+
+tests["collapse: a Capture can finish while it shakes, but what isn't finished falls with it"] = function()
+  local round = collapse_round()
+  stand(round, 3, 4)
+  round.collapse:shake(LEFT_PATCH)
+  equal(saw(round, 2, { capture = true }, "captured"), true, "captured while it shakes")
+  stand(round, 2, 4, 2)
+  own(round, { { x = 2, y = 4 } })
+  round.board.owned[round.board:index(3, 4)] = nil
+  round.board.owned_count = round.board.owned_count - 1
+  run(round, SHAKES - 1.8)
+  run(round, 0.4, { capture = true })
+  equal(round.board:has_floor(3, 4), false, "it fell")
+  equal(round.board:capture_progress(3, 4), 0, "progress")
+  equal(round.player.capturing, false, "capturing where it fell")
+end
+
+tests["collapse: Dashers on it are Dropped, whatever they do, and Hunters fly on"] = function()
+  for _, case in ipairs({ { "resting", 3 }, { "dashing", 5 } }) do
+    local round = collapse_round()
+    stand(round, 17, 9)
+    round.collapse:shake(LEFT_PATCH)
+    run(round, SHAKES - 0.05)
+    local dasher, hunter = add_dasher(round, 5, 5), add_hunter(round, 4.5, 5.5)
+    add_dasher(round, 1, 9)
+    dasher.mood, dasher.wait = case[1], 5
+    if case[1] == "dashing" then dasher.goal_x = 6.5 end
+    equal(saw(round, 0.1, {}, "dropped"), true, "Dropped while " .. case[1])
+    equal(count_monsters(round), "1,1", "Dashers and Hunters left")
+    equal(round.monsters[1] == hunter, true, "the Hunter is still there")
+    equal(round.spree.multiplier, case[2], "Multiplier while " .. case[1])
+  end
+end
+
+tests["collapse: a Dasher on its way there stops at the rim"] = function()
+  local round = collapse_round()
+  stand(round, 17, 9)
+  round.collapse:shake(LEFT_PATCH)
+  run(round, SHAKES - 0.05)
+  local dasher = add_dasher(round, 1, 5)
+  dasher.mood, dasher.goal_x = "dashing", 6.5
+  run(round, 1)
+  equal(#round.monsters, 1, "Monsters")
+  equal(dasher.x <= 2.5, true, "on this side of it")
+end
+
+tests["collapse: a Dasher can be pushed down where it fell"] = function()
+  local round = collapse_round()
+  own(round, { { x = 1, y = 5 }, { x = 2, y = 5 } })
+  stand(round, 1, 5)
+  let_fall(round, LEFT_PATCH)
+  local dasher = add_dasher(round, 2, 5)
+  dasher.mood, dasher.wait = "resting", 5
+  equal(saw(round, 0.3, { move_x = 1 }, "dropped"), true, "Dropped")
+end
+
+tests["collapse: a hidden Shard comes back with it, those on the floor are lost"] = function()
+  local round = collapse_round()
+  round.board.shards[round.board:index(4, 4)] = true
+  stand(round, 2, 5)
+  round.drops = { { x = 6, y = 6 }, { x = 7, y = 6 } }
+  let_fall(round, LEFT_PATCH)
+  equal(#round.drops, 1, "Shards on the floor")
+  equal(round.drops[1].x, 7, "the one beside it")
+  run(round, GONE)
+  stand(round, 4, 4)
+  equal(saw(round, 2, { capture = true }, "shard"), true, "the hidden one, captured afterwards")
+end
+
+tests["collapse: a Dasher it Drops can leave a Shard, on the nearest floor"] = function()
+  local round = collapse_round()
+  stand(round, 17, 9)
+  round.collapse:shake(LEFT_PATCH)
+  run(round, SHAKES - 0.05)
+  for _ = 1, 40 do
+    local dasher = add_dasher(round, 3, 5)
+    dasher.mood, dasher.wait = "resting", 5
+  end
+  run(round, 0.1)
+  equal(#round.monsters, 0, "Monsters")
+  equal(#round.drops > 0 and #round.drops < 40, true, "some leave one")
+  for _, drop in ipairs(round.drops) do equal(drop.x .. "," .. drop.y, "2,5", "where it lies") end
+end
+
+tests["collapse: you can't leave through a Door that is gone"] = function()
+  local round = collapse_round()
+  own_first(round, 99)
+  round:update(DT, intent())
+  round.board.door = { x = 3, y = 5 }
+  own(round, { { x = 3, y = 5 }, { x = 2, y = 5 } })
+  stand(round, 2, 5, 2)
+  let_fall(round, LEFT_PATCH)
+  run(round, 2, { capture = true })
+  equal(round.outcome, nil, "outcome while it is gone")
+  run(round, GONE - 1)
+  run(round, 1.5, { capture = true })
+  equal(round.outcome, "cleared", "outcome once it is back")
+end
+
+tests["collapse: no Monster arrives where it fell"] = function()
+  local round = collapse_round()
+  stand(round, 17, 9)
+  round.collapse:shake(LEFT_PATCH)
+  run(round, SHAKES - 0.5)
+  table.insert(round.warnings, { x = 4.5, y = 4.5, left = 1, kind = Hunter })
+  run(round, 1.5)
+  equal(#round.monsters, 0, "Monsters")
+end
+
+tests["collapse: one every 15 to 20 s, a bridge or 4 x 3 in a hall, never your first Cell"] = function()
+  local bridges, halls = {}, 0
+  for seed = 1, 60 do
+    math.randomseed(seed)
+    local round = Round.new(World2[1])
+    round.spawn_wait = math.huge
+    round.player.invulnerable = math.huge
+    local time, last = 0, 0
+    for _ = 1, 3 do
+      while count_events(round, "shook") == 0 do
+        round:update(DT, intent())
+        time = time + DT
+      end
+      equal(time - last >= 15 - 0.1 and time - last <= 20 + 0.1, true, "seconds since the last one: " .. time - last)
+      last = time
+      while count_events(round, "collapsed") == 0 do
+        round:update(DT, intent())
+        time = time + DT
+      end
+      local left, top, right, bottom, count = 99, 99, 0, 0, 0
+      for y = 1, Board.ROWS do
+        for x = 1, Board.COLS do
+          local is_drawn_pit = x >= 8 and x <= 11 and (y == 1 or y == 5 or y == 6 or y == 10)
+          if not round.board:has_floor(x, y) and not is_drawn_pit then
+            left, top, right, bottom, count = math.min(left, x), math.min(top, y), math.max(right, x), math.max(bottom, y), count + 1
+          end
+        end
+      end
+      equal(count, 12, "Cells that fell")
+      equal((right - left + 1) .. "x" .. (bottom - top + 1), "4x3", "its shape")
+      equal(round.board:has_floor(1, 1), true, "your first Cell")
+      if left == 8 then bridges[top] = true else
+        halls = halls + 1
+        equal(right <= 7 or left >= 12, true, "inside a hall")
+      end
+    end
+  end
+  equal(bridges[2] and bridges[7], true, "both bridges fall some time")
+  equal(halls > 0, true, "halls fall too")
+end
+
+tests["collapse: one bridge is enough for every Form, and a Square is Safe on it"] = function()
+  for _, bridge in ipairs(World2[1].collapse.bridges) do
+    for size = Forms.DOT, Forms.SQUARE do
+      local reached, cells = reach(World2[1], size, bridge)
+      equal(reached, cells, Forms.name(size) .. " with the bridge at row " .. bridge.y .. " gone")
+    end
+    local round = collapse_round()
+    own(round, patch_cells(bridge))
+    stand(round, 9, bridge.y + 1, Forms.SQUARE)
+    equal(round.player:is_safe(round.board), true, "Safe on the bridge")
+  end
+end
+
+tests["collapse: the screen says what is coming, and that you fell"] = function()
+  local round, juice = collapse_round(), Feedback.new()
+  stand(round, 4, 5)
+  own_first(round, 40) -- for a Shard on its Cells to glint
+  round.board.shards[round.board:index(5, 6)] = true
+  local said = {}
+  round.collapse.wait = 0
+  round.collapse.pick = function() return LEFT_PATCH end
+  for _ = 1, util.round((SHAKES + GONE + 0.5) / DT) do
+    round:update(DT, intent())
+    Feedback.update(juice, round, DT)
+    if juice.hint then said[juice.hint.text] = true end
+    for _, float in ipairs(juice.floats) do said[float.text] = true end
+    if juice.glint then equal(round.board:has_floor(juice.glint.x, juice.glint.y), true, "floor under a glint") end
+  end
+  equal(said["THE FLOOR WILL FALL, LEAVE THE RED FRAME!"], true, "the warning")
+  equal(said["YOU FELL!"], true, "the fall")
+end
+
+tests["collapse: World 1 has none"] = function()
+  for place, definition in ipairs(Boards) do equal(Round.new(definition).collapse, nil, "Collapse on Board " .. place) end
 end
 
 -- A quiet round against the Stomper, on the floor with its top left plate on
@@ -2380,7 +2700,7 @@ end
 
 tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] = function()
   local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-  for place, definition in ipairs(Boards) do
+  for place, definition in ipairs(every_board) do
     for size = Forms.DOT, Forms.SQUARE do
       local round = Round.new(definition)
       local board, player = round.board, round.player

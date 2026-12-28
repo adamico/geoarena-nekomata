@@ -8,10 +8,13 @@ local Round = require("src.round")
 local Run = {}
 Run.__index = Run
 
-function Run.new()
+-- `boards` is a list like boards.lua, which is played if it is left out.
+function Run.new(boards)
+  boards = boards or Boards
   return setmetatable({
+    boards = boards,
     place = 1,
-    round = Round.new(Boards[1]),
+    round = Round.new(boards[1]),
     banked = 0, -- Points of the Boards before this one...
     earlier = { time = 0, hits = 0 }, -- ...and their stats
   }, Run)
@@ -31,7 +34,7 @@ end
 -- Board follows, "run_cleared" after the last one, or "lost".
 function Run:outcome()
   if self.round.outcome ~= "cleared" then return self.round.outcome end
-  return self.place < #Boards and "board_cleared" or "run_cleared"
+  return self.place < #self.boards and "board_cleared" or "run_cleared"
 end
 
 -- Go on to the next Board, with the same player, who keeps all Ranks of one Power:
@@ -40,7 +43,7 @@ function Run:advance(kept)
   self.round.player:keep(kept)
   self.place = self.place + 1
   self.banked, self.earlier = self:score(), self:totals()
-  self.round = Round.new(Boards[self.place], self.round.player)
+  self.round = Round.new(self.boards[self.place], self.round.player)
 end
 
 return Run

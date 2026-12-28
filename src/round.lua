@@ -3,6 +3,7 @@
 -- left in `events`, for feedback.lua to turn into sound and effects.
 
 local Board = require("src.board")
+local Collapse = require("src.collapse")
 local Dasher = require("src.dasher")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
@@ -56,6 +57,7 @@ function Round.new(definition, player)
     monsters = {},
     boss = board.boss and BOSSES[board.boss].new(),
     was_armored = true, -- was the Boss's armor closed a moment ago?
+    collapse = board.collapse and Collapse.new(board.collapse, START_X, START_Y),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     wave = nil, -- the Shockwave of its last Stomp, while it runs
     crater = {}, -- the cells of its last Stomp, where the Door is
@@ -252,7 +254,7 @@ end
 function Round:update_leaving(dt, intent, firing)
   local player, board = self.player, self.board
   if not intent.capture then self.has_let_go = true end
-  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_found()
+  local leaves = intent.capture and self.has_let_go and not firing and board:is_door_open()
     and player:covers(board.door.x, board.door.y)
     and not player:is_moving() and not board:can_capture(player:cells())
   if not leaves then
@@ -340,6 +342,12 @@ function Round:kill(monster, steps)
   end
 end
 
+-- `fate` is "crushed" or "dropped", with a push of (dx, dy).
+function Round:kill_by(fate, monster, dx, dy)
+  self:emit(fate, monster.x, monster.y, { dx = dx, dy = dy, angle = monster.angle })
+  self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+end
+
 function Round:update_shots(dt)
   local step = Tuning.shot_speed * dt
   local pierces = self.player:rank("laser") >= Tuning.pierce_rank
@@ -416,9 +424,9 @@ local function push_apart(monsters)
   end
 end
 
--- Is the spot (x, y) on your ground?
+-- Is the spot (x, y) on your ground, and is that still there?
 function Round:is_ground_at(x, y)
-  return self.board:owns(math.floor(x) + 1, math.floor(y) + 1)
+  return self.board:is_solid_ground(math.floor(x) + 1, math.floor(y) + 1)
 end
 
 -- Is there floor at the spot (x, y)?
@@ -479,12 +487,7 @@ function Round:update_monsters(dt)
     if self:touches_body(monster.x, monster.y) then
       local fate = self:trap(monster)
       if fate then
-        self:emit(fate, monster.x, monster.y, {
-          dx = player.x - player.from_x,
-          dy = player.y - player.from_y,
-          angle = monster.angle,
-        })
-        self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
+        self:kill_by(fate, monster, player.x - player.from_x, player.y - player.from_y)
         goto continue
       end
       self:bounce(monster)
@@ -514,6 +517,18 @@ end
 -- Is your share too small to hurt the Boss?
 function Round:is_boss_armored()
   return not self.calm and self.board:share() < self.board.armor
+end
+
+-- Monsters that walk and are on their way to these cells, or across them, stop short.
+function Round:turn_back(cells)
+  for _, monster in ipairs(self.monsters) do
+    for _, cell in ipairs(cells) do
+      if monster:is_in_cell(cell.x, cell.y) then
+        monster:bounce(0, 0, self)
+        break
+      end
+    end
+  end
 end
 
 -- The Stomper comes down and destroys the Monsters below. If you had all the cells
@@ -549,14 +564,7 @@ function Round:stomp()
     end
   end
   remove_where(self.monsters, function(monster) return monster.dead end)
-  for _, monster in ipairs(self.monsters) do
-    for _, cell in ipairs(cells) do
-      if monster:is_in_cell(cell.x, cell.y) then
-        monster:bounce(0, 0, self) -- it was on its way there
-        break
-      end
-    end
-  end
+  self:turn_back(cells)
   if self:is_under_boss() then self:leave_boss(safe, "stomp") end
 end
 
@@ -593,6 +601,42 @@ function Round:update_boss(dt)
   local armored = self:is_boss_armored()
   if armored ~= self.was_armored then self:emit(armored and "armor_closed" or "armor_opened", boss:centre()) end
   self.was_armored = armored
+end
+
+-- What lies on the patch goes with it, and so do the Monsters that walk there.
+function Round:collapse_patch()
+  local board, cells = self.board, self.collapse:cells()
+  board:let_fall(cells)
+  remove_where(self.drops, function(drop) return board:is_fallen(drop.x, drop.y) end)
+  for _, monster in ipairs(self.monsters) do
+    if not monster.flies and not self:is_floor_at(monster.x, monster.y) then
+      self:kill_by("dropped", monster, 0, 0)
+    end
+  end
+  remove_where(self.monsters, function(monster) return monster.dead end)
+  self:turn_back(cells)
+  self:fall_with_patch()
+end
+
+-- If your Pivot was on the patch, being Safe doesn't help.
+function Round:fall_with_patch()
+  local player = self.player
+  if self.board:has_floor(player.x, player.y) then return end
+  if player.invulnerable <= 0 then
+    self:emit("fell", player:centre())
+    self:hurt_player()
+  end
+  player:keep_on_floor(self.board) -- unless the Hit has moved you already
+end
+
+function Round:update_collapse(dt)
+  local collapse = self.collapse
+  if not collapse then return end
+  local change = collapse:update(dt)
+  if not change then return end
+  self:emit(change, collapse:centre())
+  if change == "collapsed" then self:collapse_patch() end
+  if change == "restored" then self.board:restore(collapse:cells()) end
 end
 
 -- How far the round is, from 0 to 1.
@@ -718,6 +762,7 @@ function Round:update(dt, intent)
     self:update_shots(dt)
     return
   end
+  self:update_collapse(dt)
   self:update_spawns(dt)
   self:update_monsters(dt)
   self:update_boss(dt)
