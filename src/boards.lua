@@ -1,4 +1,4 @@
--- The Boards of a Run, in the order they are played. A Board is only data:
+-- The Boards of World 1, in the order they are played. A Board is only data:
 --
 --   floor     a picture of its Cells, with "#" where there is a Pit instead.
 --             Left out, there are no Pits
