@@ -18,12 +18,16 @@ engines are not maintained.
   them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
   `src/world_2.lua` holds a Board that no Run plays yet, for a test page (issue #34).
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`,
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `boss`, `stomper`,
   `shockwave`, `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
+- **A Boss** brings its own rules (`src/stomper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
+  (`src/stomper_feedback.lua`) and song. `src/boss.lua` says what each of them must have, and where a new
+  Boss is listed. Nothing else asks which Boss it is.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
-  and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
+  and effects). What they share with those of a Boss is in `src/canvas.lua` and `src/juice.lua`.
+  `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
   `src/title.lua` and `src/victory.lua` draw the first and the last one, and `src/keep.lua`
   the card between two Boards.
@@ -33,7 +37,7 @@ engines are not maintained.
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`.
-- Rules measure in cells; only `src/view.lua` knows about pixels.
+- Rules measure in cells; only the drawing modules know about pixels, through `src/canvas.lua`.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)

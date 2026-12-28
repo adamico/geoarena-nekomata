@@ -1,0 +1,51 @@
+-- Where the board is on the screen, and what view.lua shares with the modules that draw
+-- a Boss: a few shapes, and the colors that mean the same everywhere.
+
+local Board = require("src.board")
+
+local Canvas = {}
+
+local CELL = 16
+local BOARD_X, BOARD_Y = 16, 19
+
+Canvas.CELL, Canvas.BOARD_X, Canvas.BOARD_Y = CELL, BOARD_X, BOARD_Y
+Canvas.BOARD_W, Canvas.BOARD_H = Board.COLS * CELL, Board.ROWS * CELL
+
+Canvas.DANGER = gfx.COLOR_RED
+Canvas.DOOR = gfx.COLOR_GREEN
+Canvas.TEXT = gfx.COLOR_WHITE
+Canvas.ARMOR, Canvas.ARMOR_EDGE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_INDIGO
+Canvas.BOSS, Canvas.BOSS_EDGE = gfx.COLOR_RED, gfx.COLOR_DARK_PURPLE
+
+-- From cells to pixels.
+local function px(x) return BOARD_X + util.round(x * CELL) end
+local function py(y) return BOARD_Y + util.round(y * CELL) end
+Canvas.px, Canvas.py = px, py
+
+-- The cell (x, y), full.
+function Canvas.fill_cell(x, y, color, alpha)
+  gfx.rect_fill(px(x - 1), py(y - 1), CELL, CELL, color, alpha)
+end
+
+-- Fills an outline from its middle, so every point has to be in sight of it.
+function Canvas.draw_outline(points, x, y, angle, color, alpha, scale)
+  scale = scale or 1
+  local cos, sin = math.cos(angle) * scale, math.sin(angle) * scale
+  local function place(point)
+    return x + point[1] * cos - point[2] * sin, y + point[1] * sin + point[2] * cos
+  end
+  for i, point in ipairs(points) do
+    local x1, y1 = place(point)
+    local x2, y2 = place(points[i % #points + 1])
+    gfx.tri_fill(x, y, x1, y1, x2, y2, color, alpha)
+  end
+end
+
+-- An eye of `size` pixels that looks along `angle`.
+function Canvas.draw_eye(x, y, size, angle, alpha)
+  local look = util.vec_from_angle(angle, size / 2 - 1)
+  gfx.rect_fill(x - size / 2, y - size / 2, size, size, gfx.COLOR_WHITE, alpha)
+  gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
+end
+
+return Canvas

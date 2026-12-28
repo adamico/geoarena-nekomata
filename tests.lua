@@ -2132,6 +2132,21 @@ tests["the Stomper leaves cracked Cells alone while there is another choice"] = 
   end
 end
 
+tests["a Boss that is destroyed can hide its Door later"] = function()
+  local round, boss = boss_round()
+  local wait = 1
+  boss.update = function(_, dt)
+    wait = wait - dt
+    if wait <= 0 and not round.board.door then round:hide_door_under({ { x = 15, y = 3 } }) end
+  end
+  round:destroy_boss()
+  run(round, 0.5)
+  equal(round.calm, true, "calm at once")
+  equal(round.board.door, nil, "Door at once")
+  run(round, 1)
+  equal(round.board.door.x .. "," .. round.board.door.y, "15,3", "Door in the end")
+end
+
 tests["the cracks mend when the Stomper is destroyed"] = function()
   local round, boss = boss_round()
   round:stomp()

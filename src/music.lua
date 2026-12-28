@@ -26,6 +26,9 @@ local SECTIONS = {
   stomper = { "closed", "open" },
 }
 
+-- The song of each Boss. They all have the sections "closed" and "open", for its armor.
+local BOSS_SONGS = { stomper = "stomper" }
+
 -- In a list for `Music.play`: whatever fits the Round.
 Music.ROUND = "round"
 
@@ -63,7 +66,9 @@ end
 
 -- The song and the section that fit how things stand in the Round.
 function Music.of(round)
-  if round.boss and not round.calm then return "stomper", round:is_boss_armored() and "closed" or "open" end
+  if round.boss and not round.calm then
+    return BOSS_SONGS[round.boss.kind], round:is_boss_armored() and "closed" or "open"
+  end
   if round.calm then return "board", "layer_1" end
   if round.ghost then return "board", "ghost" end
   if round.overtime then return "board", round.overtime >= Tuning.hurry_time and "hurry" or "search" end
