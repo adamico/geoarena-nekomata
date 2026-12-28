@@ -23,6 +23,7 @@ local Title = require("src.title")
 local Tuning = require("src.tuning")
 local Victory = require("src.victory")
 local World2 = require("src.world_2")
+local World3 = require("src.world_3")
 
 -- Boards for the rules alone, so that the floors of the game can change without them.
 local PIT_BOARD = {
@@ -4582,6 +4583,336 @@ for left = 1, 16 do
       equal(tried > 100, true, "Cells tried")
     end
   end
+end
+
+-- The cross of 3-1, where nothing arrives and the first Heart only comes when a test says so.
+local function blight_round()
+  local round = Round.new(World3[1])
+  round.spawn_wait = math.huge
+  round.board.shards = {}
+  round.blight.wait = math.huge
+  return round
+end
+
+-- Your Ground from (left, top) to (right, bottom).
+local function own_area(round, left, top, right, bottom)
+  for y = top, bottom do
+    for x = left, right do round.board:claim(x, y) end
+  end
+end
+
+local function count_blight(round)
+  local count = 0
+  for y = 1, Board.ROWS do
+    for x = 1, Board.COLS do
+      if round.board:is_blight(x, y) then count = count + 1 end
+    end
+  end
+  return count
+end
+
+tests["3-1: a cross of 120 Cells, and you start on the first Cell of its left arm"] = function()
+  local round = blight_round()
+  equal(round.board.floor_count, 120, "Cells")
+  equal(round.player.x .. "," .. round.player.y, "1,4", "where you start")
+  equal(round.board:owns(1, 4), true, "that Cell is yours")
+end
+
+tests["3-1: a lost Life puts you back at its start"] = function()
+  local round = blight_round()
+  stand(round, 9, 5)
+  round:hurt_player()
+  equal(round.player.lives, Tuning.lives - 1, "lives")
+  equal(round.player.x .. "," .. round.player.y, "1,4", "where you start again")
+end
+
+-- Both arms and the middle are yours down to row 5, and you stand far away from the Heart at (12, 5).
+local function heart_round()
+  local round = blight_round()
+  own_area(round, 6, 4, 18, 5)
+  stand(round, 1, 7)
+  round.blight:beat_at(12, 5)
+  return round
+end
+
+tests["heart: the first warning waits until you own 12 Cells, and is on the edge of your Ground"] = function()
+  local round = blight_round()
+  round.blight.wait = 0
+  own_area(round, 1, 4, 11, 4)
+  equal(saw(round, 3, nil, "heart_warned"), false, "a warning with 11 Cells")
+  own_area(round, 1, 5, 11, 6)
+  stand(round, 14, 7)
+  equal(saw(round, 3, nil, "heart_warned"), true, "a warning with 33")
+  local heart = round.blight.heart
+  equal(round.board:owns(heart.x, heart.y), true, "on your Ground")
+  local at_edge = heart.x == 11 or heart.y == 6 or heart.y == 4 and heart.x > 5
+  equal(at_edge, true, ("(%d, %d) is next to free floor"):format(heart.x, heart.y))
+end
+
+tests["heart: it warns for 3 s, then takes its Cell"] = function()
+  local round = blight_round()
+  own_area(round, 6, 4, 11, 5)
+  stand(round, 1, 7)
+  round.blight:warn_at(8, 5)
+  run(round, 2.9)
+  equal(count_blight(round), 0, "Blight during the warning")
+  run(round, 0.2)
+  equal(round.board:is_blight(8, 5), true, "the Heart's Cell is Blight")
+  equal(round.board:owns(8, 5), false, "it isn't yours any more")
+end
+
+tests["heart: Blight creeps over about 20 Cells of your Ground in 15 s, then the Heart withers"] = function()
+  local round = heart_round()
+  local before = round.board.owned_count
+  run(round, 14.9)
+  equal(round.blight.heart ~= nil, true, "the Heart after 14.9 s")
+  equal(saw(round, 0.2, nil, "withered"), true, "it withers")
+  equal(round.blight.heart, nil, "the Heart after 15.1 s")
+  local taken = count_blight(round)
+  equal(taken >= 18 and taken <= 24, true, taken .. " Cells taken")
+  equal(before - round.board.owned_count, taken - 1, "Ground lost since its own Cell")
+  run(round, 5)
+  equal(count_blight(round), taken, "Blight 5 s later")
+end
+
+tests["heart: the next one comes 15 to 20 s after it is gone, one at a time"] = function()
+  local round = heart_round()
+  own_area(round, 6, 6, 18, 6)
+  run(round, 15.1)
+  equal(saw(round, 14.5, nil, "heart_warned"), false, "a warning too soon")
+  equal(saw(round, 5.5, nil, "heart_warned"), true, "a warning")
+end
+
+tests["heart: Blight takes neither free floor nor Pits nor the Cell you start on"] = function()
+  local round = blight_round()
+  own_area(round, 1, 4, 5, 4)
+  stand(round, 14, 7)
+  round.blight:beat_at(4, 4)
+  run(round, 14)
+  equal(count_blight(round), 4, "Blight")
+  equal(round.board:owns(1, 4), true, "your start")
+end
+
+tests["heart: Blight can't take the Cells under your body, so you can block a passage"] = function()
+  local round = blight_round()
+  own_area(round, 6, 4, 12, 4)
+  round.blight:beat_at(12, 4)
+  stand(round, 9, 4)
+  run(round, 14)
+  equal(round.board:owns(9, 4), true, "the Cell under you")
+  equal(count_blight(round), 3, "Blight, all on the far side of you")
+end
+
+tests["heart: one you stand on waits until you step off"] = function()
+  local round = blight_round()
+  own_area(round, 6, 4, 11, 5)
+  stand(round, 8, 5)
+  round.blight:warn_at(8, 5)
+  run(round, 5)
+  equal(count_blight(round), 0, "Blight while you stand there")
+  stand(round, 1, 7)
+  run(round, 0.1)
+  equal(round.board:is_blight(8, 5), true, "Blight once you are gone")
+end
+
+tests["heart: it leaves a Door you have found alone"] = function()
+  local round = blight_round()
+  own_area(round, 6, 4, 9, 4)
+  stand(round, 1, 7)
+  round.board.door = { x = 8, y = 4 }
+  round.blight:beat_at(9, 4)
+  run(round, 14)
+  equal(round.board:is_door_found(), true, "the Door is still found")
+  equal(count_blight(round), 1, "Blight")
+end
+
+tests["heart: Boards that name none have none"] = function()
+  equal(Round.new().blight, nil, "on board 1")
+  equal(Round.new(World2[1]).blight, nil, "on 2-1")
+end
+
+tests["blight: you aren't Safe on it, and your Share falls"] = function()
+  local round = heart_round()
+  local before = round.board:share()
+  stand(round, 12, 5)
+  equal(round.player:is_safe(round.board), false, "Safe on the Heart")
+  run(round, 0.8)
+  equal(round.board:share() < before, true, "a smaller Share")
+end
+
+tests["blight: a Door that can be found stays so when your Share falls"] = function()
+  local round = blight_round()
+  own_area(round, 6, 1, 13, 8)
+  own_area(round, 14, 4, 18, 5)
+  stand(round, 1, 7)
+  run(round, DT)
+  equal(round.board.door ~= nil, true, "a Door at the Goal")
+  round.blight:beat_at(9, 5)
+  run(round, 5)
+  equal(round.board:is_goal_reached(), false, "still at the Goal")
+  equal(round.board.door ~= nil, true, "still a Door")
+end
+
+tests["blight: while any part of you is on it, Monsters come from the far end of the Board"] = function()
+  for _, on_blight in ipairs({ true, false }) do
+    local round = blight_round()
+    own_area(round, 6, 4, 12, 4)
+    round.blight:beat_at(9, 4)
+    round.blight.heart.pace = math.huge
+    stand(round, on_blight and 8 or 6, 4, 2) -- a Line covers its Cell and the one to its right
+    round.player.invulnerable = math.huge
+    local hunter, dasher = add_hunter(round, 17.5, 6.5), add_dasher(round, 18, 7)
+    run(round, 2 * DT)
+    equal(hunter.mood == "angry", on_blight, "the Hunter comes")
+    equal(dasher.mood == "lining_up" or dasher.mood == "aiming", on_blight, "the Dasher comes")
+  end
+end
+
+tests["blight: off it again, the Hunter that came loses you"] = function()
+  local round = blight_round()
+  own_area(round, 6, 4, 12, 4)
+  round.blight:beat_at(9, 4)
+  round.blight.heart.pace = math.huge
+  stand(round, 9, 4)
+  local hunter = add_hunter(round, 17.5, 6.5)
+  run(round, 0.1)
+  equal(hunter.mood, "angry", "on Blight")
+  stand(round, 7, 4)
+  run(round, 0.1)
+  equal(hunter.mood, "curious", "on your Ground")
+end
+
+tests["blight: an Exploder comes for you too"] = function()
+  local round = Round.new(EXPLODER_BOARD)
+  round.spawn_wait, round.collapse.wait = math.huge, math.huge
+  stand(round, 3, 3)
+  round.board:blight(3, 3, {})
+  local exploder = Exploder.new(17.5, 8.5)
+  table.insert(round.monsters, exploder)
+  run(round, 2 * DT)
+  equal(exploder.mood, "coming", "the Exploder")
+end
+
+tests["blight: you capture it like free floor, but it gives no Points again"] = function()
+  local round = heart_round()
+  run(round, 15.1)
+  local cell
+  for x = 6, 18 do
+    if round.board:is_blight(x, 5) then cell = x end
+  end
+  stand(round, cell, 5)
+  run(round, 1.7, { capture = true })
+  equal(round.board:owns(cell, 5), true, "yours again")
+  equal(round.board:is_blight(cell, 5), false, "still Blight")
+  equal(round.points, 0, "Points")
+end
+
+-- Stand on the Heart and capture it, which takes a Dot without Ranks 1.6 s.
+local function purge(round)
+  stand(round, 12, 5)
+  round.player.invulnerable = math.huge
+  run(round, 1.7, { capture = true })
+end
+
+tests["purge: capturing the Heart gives back all it took"] = function()
+  local round = heart_round()
+  local before = round.board.owned_count + 1 -- with the Heart's Cell
+  run(round, 6)
+  equal(count_blight(round) > 5, true, "Blight after 6 s")
+  purge(round)
+  equal(count_blight(round), 0, "Blight after the Purge")
+  equal(round.board.owned_count, before, "Ground")
+  equal(round.blight.heart, nil, "the Heart")
+  equal(round.points, 0, "Points")
+end
+
+tests["purge: Cells taken more than 10 s ago stay Blight"] = function()
+  local round = heart_round()
+  run(round, 12)
+  local taken = count_blight(round)
+  purge(round)
+  local left = count_blight(round)
+  equal(left >= 4 and left <= 6, true, left .. " Cells have set of " .. taken)
+end
+
+tests["purge: once the Heart has withered, capturing its Cell gives back nothing else"] = function()
+  local round = heart_round()
+  run(round, 15.1)
+  local taken = count_blight(round)
+  purge(round)
+  equal(count_blight(round), taken - 1, "Blight")
+end
+
+tests["purge: it destroys every Monster on the fresh Blight, two steps each, and no other"] = function()
+  local round = heart_round()
+  run(round, 6)
+  local on = {}
+  for y = 4, 5 do
+    for x = 6, 18 do
+      if round.board:is_blight(x, y) and math.abs(x - 12) > 1 then table.insert(on, { x = x, y = y }) end
+    end
+  end
+  stand(round, 12, 5)
+  round.player.invulnerable = math.huge
+  run(round, 1.55, { capture = true })
+  local hunter, dasher = add_hunter(round, on[1].x - 0.5, on[1].y - 0.5), add_dasher(round, on[#on].x, on[#on].y)
+  local far = add_hunter(round, 9.5, 9.5)
+  run(round, 0.1, { capture = true })
+  equal(hunter.dead, true, "the Hunter on it")
+  equal(dasher.dead, true, "the Dasher on it")
+  equal(far.dead, nil, "the Hunter elsewhere")
+  equal(#round.monsters, 1, "Monsters left")
+  equal(round.spree.multiplier, 5, "the Multiplier, from one")
+end
+
+tests["purge: a Monster on Blight that has set lives"] = function()
+  local round = heart_round()
+  run(round, 11)
+  local old
+  for x = 11, 13, 2 do
+    if round.board:is_blight(x, 5) then old = x end
+  end
+  local dasher = add_dasher(round, old, 5)
+  dasher.pulled = true -- it stays there
+  round.board.blighted[round.board:index(old, 5)].age = 11
+  purge(round)
+  equal(dasher.dead, nil, "the Dasher")
+end
+
+tests["purge: the next Heart comes 15 to 20 s later"] = function()
+  local round = heart_round()
+  run(round, 3)
+  purge(round)
+  stand(round, 1, 7)
+  equal(saw(round, 14.5, nil, "heart_warned"), false, "too soon")
+  equal(saw(round, 5.7, nil, "heart_warned"), true, "a warning")
+end
+
+tests["purge: it can take you to the Goal"] = function()
+  local round = blight_round()
+  own_area(round, 6, 1, 13, 8)
+  own_area(round, 14, 4, 18, 4)
+  own_area(round, 14, 5, 15, 5)
+  equal(round.board:is_goal_reached(), true, "72 Cells are the Goal")
+  round.blight:beat_at(12, 5)
+  stand(round, 1, 7)
+  run(round, 5)
+  equal(round.board.door, nil, "a Door before it")
+  purge(round)
+  equal(round.board.door ~= nil, true, "a Door after it")
+end
+
+tests["purge: a Shard that hid under Blight is yours"] = function()
+  local round = heart_round()
+  run(round, 3)
+  for x = 11, 13, 2 do
+    if round.board:is_blight(x, 5) then round.board.shards[round.board:index(x, 5)] = true end
+  end
+  local hidden = 0
+  for _ in pairs(round.board.shards) do hidden = hidden + 1 end
+  purge(round)
+  equal(hidden > 0, true, "a Shard under Blight")
+  equal(round.player.bar.lit, hidden, "lit Slot")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

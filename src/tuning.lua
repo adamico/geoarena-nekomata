@@ -101,6 +101,14 @@ local Tuning = {
   collapse_columns = 4, -- ...of this size
   collapse_rows = 3,
 
+  -- Hearts and Blight, on Boards that have them
+  heart_ground = 12, -- how many cells you own before the first one comes
+  heart_interval = { 15, 20 }, -- from the end of one to the warning of the next: the least and the most
+  heart_warning = 3, -- before it comes...
+  heart_time = 15, -- ...and how long until it withers
+  blight_pace = 0.7, -- from one cell it takes to the next
+  blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
+
   -- The Door, and what comes for you if you stay after the Goal
   door_distance = 4, -- it hides at least this far from you, if it can
   door_hot = 3, -- a Capture within this many cells of it is hot...

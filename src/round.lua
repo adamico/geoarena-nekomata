@@ -2,6 +2,7 @@
 -- them. It draws nothing and plays nothing. What happened during an update is
 -- left in `events`, for feedback.lua to turn into sound and effects.
 
+local Blight = require("src.blight")
 local Board = require("src.board")
 local Collapse = require("src.collapse")
 local Dasher = require("src.dasher")
@@ -19,7 +20,7 @@ local Tuning = require("src.tuning")
 local Round = {}
 Round.__index = Round
 
-local START_X, START_Y = 1, 1
+local TOP_LEFT = { x = 1, y = 1 } -- where you start, unless the board says otherwise
 local MONSTER_RADIUS = 0.3
 local BODY_INSET = 0.15 -- the body's hit area is a little smaller than its cells
 local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side by side
@@ -61,18 +62,22 @@ end
 -- `definition` is an entry of boards.lua, the first one if it is left out.
 -- `player` comes from the round before; without one, a new player starts.
 function Round.new(definition, player)
-  local board = Board.new(START_X, START_Y, definition)
-  if player then player:enter(START_X, START_Y) end
+  local start = definition and definition.start or TOP_LEFT
+  local board = Board.new(start.x, start.y, definition)
+  if player then player:enter(start.x, start.y) end
   return setmetatable({
     board = board,
-    player = player or Player.new(START_X, START_Y),
+    start = start, -- the cell you start on, and again after each Life you lose
+    player = player or Player.new(start.x, start.y),
     kinds = kinds_in(board.pressure),
     monsters = {},
     boss = board.boss and BOSSES[board.boss].new(board),
     was_armored = true, -- was the Boss's armor closed a moment ago?
-    collapse = board.collapse and Collapse.new(board, START_X, START_Y),
+    collapse = board.collapse and Collapse.new(board, start.x, start.y),
+    blight = definition and definition.hearts and Blight.new(board, start.x, start.y) or nil,
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
+    was_given_away = false, -- the same
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
     ghost = nil,
     leaving = 0, -- how far along you are, from 0 to 1
@@ -255,8 +260,31 @@ function Round:update_capture(dt, intent)
     if cell.shard then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
   end
   self:score_capture(cells, fresh)
+  self:purge_heart(fresh)
   self:hide_new_shards(fresh)
   return fresh
+end
+
+-- If the Heart is under one of the cells you have just captured, all its fresh Blight is yours
+-- again, and the Monsters on it are destroyed.
+function Round:purge_heart(captured)
+  local blight, board = self.blight, self.board
+  if not blight then return end
+  local is_heart = false
+  for _, cell in ipairs(captured) do is_heart = is_heart or blight:is_beating_at(cell.x, cell.y) end
+  if not is_heart then return end
+  local heart = blight.heart
+  local cells = board:fresh_blight(heart)
+  self:emit("heart_purged", heart.x - 0.5, heart.y - 0.5, { cells = cells })
+  for _, monster in ipairs(self.monsters) do
+    local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
+    if board:is_fresh_blight(x, y) and board:blight_source(x, y) == heart then self:kill_by("purged", monster, 0, 0) end
+  end
+  self:remove_dead()
+  for _, cell in ipairs(cells) do
+    if board:claim(cell.x, cell.y) then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
+  end
+  blight:lose_heart()
 end
 
 -- Hold the capture button with any part of your body on the Door to leave: a Square's
@@ -359,7 +387,7 @@ function Round:remove_dead()
   remove_where(self.monsters, function(monster) return monster.dead end)
 end
 
--- `fate` is "crushed" or "dropped", with a push of (dx, dy).
+-- `fate` is "crushed", "dropped" or "purged", with a push of (dx, dy).
 function Round:kill_by(fate, monster, dx, dy)
   self:emit(fate, monster.x, monster.y, { dx = dx, dy = dy, angle = monster.angle, kind = monster.kind })
   self:kill(monster, monster.mood == "dashing" and Tuning.dash_steps or Tuning.trap_steps)
@@ -400,13 +428,13 @@ end
 -- A Hit by a `killer` costs a Life, whatever you have to lose before it: "ghost", or what
 -- the Boss calls its own.
 function Round:hurt_player(killer)
-  local player = self.player
+  local player, start = self.player, self.start
   local x, y = player:centre()
   self:end_spree()
   self.stats.hits = self.stats.hits + 1
   self.board:spoil(player:cells())
   self.leaving, self.has_let_go = 0, false
-  local cost = player:take_hit(self.board, START_X, START_Y, killer ~= nil)
+  local cost = player:take_hit(self.board, start.x, start.y, killer ~= nil)
   if cost == "shield" then
     self:emit("lost_shield", x, y)
   elseif cost == "piece" then
@@ -414,7 +442,7 @@ function Round:hurt_player(killer)
   else
     self:emit("lost_life", x, y, killer)
     -- A Boss may have taken the cell you start again on.
-    if self.board:claim(START_X, START_Y) then self:collect_shard(START_X - 0.5, START_Y - 0.5) end
+    if self.board:claim(start.x, start.y) then self:collect_shard(start.x - 0.5, start.y - 0.5) end
     if self.overtime then self.overtime = 0 end
     self.ghost = nil
     if self.boss then self.boss:life_lost(self) end
@@ -618,6 +646,23 @@ function Round:update_collapse(dt)
   end
 end
 
+-- Is any part of your body on Blight? Then every Monster knows where you are.
+function Round:is_given_away()
+  for _, cell in ipairs(self.player:cells()) do
+    if self.board:is_blight(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+function Round:update_blight(dt)
+  if not self.blight then return end
+  local change = self.blight:update(dt, function(x, y) return self.player:covers(x, y) end)
+  if change then self:emit(change.name, change.x - 0.5, change.y - 0.5) end
+  local given_away = self:is_given_away()
+  if given_away and not self.was_given_away then self:emit("given_away", self.player:centre()) end
+  self.was_given_away = given_away
+end
+
 -- How far the round is, from 0 to 1.
 function Round:progress()
   return self.boss and self.boss:damage() or self.board:share()
@@ -745,6 +790,7 @@ function Round:update(dt, intent)
     return
   end
   self:update_collapse(dt)
+  self:update_blight(dt)
   self:update_spawns(dt)
   self:update_monsters(dt)
   self:update_boss(dt)
