@@ -86,6 +86,7 @@ local Tuning = {
   gatekeeper_reach = 5, -- of the pull, around its middle
   gatekeeper_pull = { 3, 5 }, -- cells per second, at the end of its reach and beside the gate. Keep it below your slowest speed
   gatekeeper_stun = { 0, 1, 2, 3 }, -- by L rank
+  gatekeeper_respite = 3, -- how long it hears nothing after you lose a Life
   gatekeeper_falling = 0.8, -- after a fall: going down...
   gatekeeper_gone = 1.2, -- ...out of sight...
   gatekeeper_climb = 1, -- ...and coming back up

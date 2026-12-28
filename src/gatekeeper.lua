@@ -9,6 +9,7 @@
 local Board = require("src.board")
 local Boss = require("src.boss")
 local Collapse = require("src.collapse")
+local Pull = require("src.pull")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
@@ -24,10 +25,7 @@ local COMING = { arriving = true, climbing = true } -- its cells are taken, but 
 
 local SIDE = 3
 local HALF = SIDE / 2
-local BESIDE = HALF + 0.5 -- from its middle to that of a cell right beside it
 local ELSEWHERE = 3 -- how far away it opens the gate next, if it hears nothing
-
-local function sign(n) return n > 0 and 1 or n < 0 and -1 or 0 end
 
 local function is_in(patch, x, y)
   return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
@@ -296,105 +294,16 @@ end
 
 -- It hears a Capture anywhere on the Board, and remembers the last one.
 local function listen(keeper, round)
-  if round:noise() == 0 then return end
+  if round:noise() == 0 or keeper.deaf > 0 then return end
   local x, y = round.player:centre()
   keeper.heard = { x = x, y = y }
   keeper.has_waited = false
 end
 
--- The pull ------------------------------------------------------------------------------------
-
--- Its speed at that distance.
-local function pull_speed(keeper, distance)
-  local near = util.clamp((keeper.reach - distance) / (keeper.reach - BESIDE), 0, 1)
-  return util.lerp(Tuning.gatekeeper_pull[1], Tuning.gatekeeper_pull[2], near)
-end
-
--- One cell towards the gate, along the row or the column on which it is farther away. If
--- both are as far, rather where there is floor.
-local function way_in(round, x, y, mx, my)
-  local dx, dy = mx - x, my - y
-  local across = math.abs(dx) > math.abs(dy)
-  if math.abs(dx) == math.abs(dy) then across = round:is_floor_at(x + sign(dx), y) end
-  if across then return sign(dx), 0 end
-  return 0, sign(dy)
-end
-
--- Walking away from the gate you hold your own, only slower. Otherwise you get one step
--- towards it whenever one is due.
-local function pull_player(keeper, round, dt)
-  local player = round.player
-  local mx, my = keeper:cells_centre()
-  local x, y = player.x - 0.5, player.y - 0.5
-  local distance = util.vec_dist({ x = x, y = y }, { x = mx, y = my })
-  if player.invulnerable > 0 or distance > keeper.reach then
-    player.pull = nil
-    return
-  end
-  local pull = player.pull or { x = mx, y = my, due = 0 }
-  player.pull, pull.rate = pull, pull_speed(keeper, distance)
-  if player:is_moving() then
-    pull.due = (player.dragged or player.resists) and 0 or pull.due + pull.rate * dt
-    return
-  end
-  pull.due = 0
-  if player:drag(round.board, way_in(round, x, y, mx, my)) then round:emit("dragged", player:centre()) end
-end
-
-local function swallow(keeper, round, monster)
-  local mx, my = keeper:cells_centre()
-  local away = util.vec_normalize({ x = mx - monster.x, y = my - monster.y })
-  round:emit("swallowed", monster.x, monster.y, { kind = monster.kind, angle = monster.angle, dx = away.x, dy = away.y })
-  round:kill(monster)
-end
-
--- Those that walk go from cell to cell and are Dropped over a hole, those that fly come
--- straight. Whatever reaches the gate is gone.
-local function pull_monster(keeper, round, monster, dt)
-  local mx, my = keeper:cells_centre()
-  local distance = util.vec_dist(monster, { x = mx, y = my })
-  if distance > keeper.reach then
-    if monster.pulled then keeper:release(round, monster) end
-    return
-  end
-  local travel = pull_speed(keeper, distance) * dt
-  if monster.flies then
-    local way = util.vec_normalize({ x = mx - monster.x, y = my - monster.y })
-    monster.x, monster.y = monster.x + way.x * travel, monster.y + way.y * travel
-  else
-    if not monster.pulled then
-      monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
-    end
-    if Walker.advance(monster, dt, travel / dt) then
-      local dx, dy = way_in(round, monster.x, monster.y, mx, my)
-      monster.goal_x, monster.goal_y = monster.goal_x + dx, monster.goal_y + dy
-    end
-  end
-  monster.pulled = true
-  if keeper:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
-    swallow(keeper, round, monster)
-  elseif not monster.flies and not round:is_floor_at(monster.x, monster.y) then
-    round:kill_by("dropped", monster, 0, 0)
-  end
-end
-
--- It has to catch its breath where the pull leaves it.
-function Gatekeeper:release(round, monster)
-  monster.pulled = nil
-  monster:bounce(0, 0, round)
-end
-
-local function pull(keeper, round, dt)
-  pull_player(keeper, round, dt)
-  for _, monster in ipairs(round.monsters) do pull_monster(keeper, round, monster, dt) end
-  round:remove_dead()
-end
+-- The gate ------------------------------------------------------------------------------------
 
 local function shut(keeper, round, early)
-  round.player.pull = nil
-  for _, monster in ipairs(round.monsters) do
-    if monster.pulled then keeper:release(round, monster) end
-  end
+  Pull.stop(round)
   keeper.was_stunned = false
   keeper.quiet = 0
   round:emit("gate_shut", keeper.x - 1 + HALF, keeper.y - 1 + HALF, { early = early })
@@ -503,7 +412,8 @@ moods = util.state_machine({
       if not keeper.target and keeper.quiet >= Tuning.gatekeeper_patience then
         keeper.target = pick_target(keeper, round)
       end
-      if keeper.target and choose_way(keeper, round, keeper.target) then return "walking" end
+      if keeper.target and not keeper.must_pace and choose_way(keeper, round, keeper.target) then return "walking" end
+      keeper.must_pace = false
       pace(keeper, round)
     end,
   },
@@ -518,6 +428,10 @@ moods = util.state_machine({
       head_for(keeper, way and way.bridge)
       if not way then return "pacing" end
       if way.dx == 0 and way.dy == 0 then
+        if Pull.traps_player(keeper, round) then
+          keeper.must_pace = true -- then it tries again
+          return "pacing"
+        end
         round:emit("gate_warning", keeper:centre())
         return "trembling"
       end
@@ -543,7 +457,7 @@ moods = util.state_machine({
         shut(keeper, round, false)
         return "pacing"
       end
-      pull(keeper, round, dt)
+      Pull.update(keeper, round, dt)
     end,
   },
   -- It finishes the step it was in, then doesn't move. Afterwards it goes on with what it was at.
@@ -581,6 +495,8 @@ function Gatekeeper.new(board)
     toughness = Gatekeeper.full_toughness,
     heard = nil, -- { x, y }, the last Capture since it opened the gate
     target = nil, -- { x, y }, where it goes: there, or a place it picked itself
+    deaf = 0, -- seconds until it hears you again, after you lost a Life
+    must_pace = false, -- for a step, before it tries again?
     quiet = 0, -- seconds of pacing without a Noise
     has_waited = false, -- has it gone somewhere for want of a Noise, and heard nothing since?
     bridge = nil, -- the patch it is heading across, or is on...
@@ -609,10 +525,11 @@ function Gatekeeper:struck(round)
   round:emit("stunned", x, y)
 end
 
--- The gate shuts, and it forgets where it heard you: you start again far from your last Capture.
+-- The gate shuts, and it forgets where it heard you and hears nothing for a moment, so that you
+-- can get away from where you start again.
 function Gatekeeper:life_lost(round)
   self.heard, self.target, self.has_waited = nil, nil, false
-  self.quiet = 0
+  self.quiet, self.deaf = 0, Tuning.gatekeeper_respite
   if self.mood == "pulling" then shut(self, round, true) end
   if self.mood == "pulling" or self.mood == "trembling" then moods:change(self, "pacing") end
 end
@@ -633,6 +550,7 @@ end
 
 function Gatekeeper:update(dt, round)
   round.collapse.held = function(patch) return needs(self, patch) end
+  self.deaf = math.max(0, self.deaf - dt)
   if self:is_on_floor() then listen(self, round) end
   moods:update(self, dt, round)
   test_bridge(self, round)

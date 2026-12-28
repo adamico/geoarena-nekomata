@@ -3950,9 +3950,9 @@ tests["gatekeeper: what shakes or is gone at its end is there again, and nothing
   lure(round)
   put_on_bridge(boss)
   round.collapse:shake_for({}, { x = 15, y = 5, w = 3, h = 3 }, 1)
+  round.collapse.wait = 0.5
   round:update(DT, intent())
   equal(round.calm, true, "calm")
-  round.collapse.wait = 0
   for _ = 1, 20 / DT do
     round:update(DT, intent())
     equal(count_events(round, "collapsed") + count_events(round, "shook"), 0, "new Collapses")
@@ -4208,6 +4208,32 @@ tests["gatekeeper: it never stands on your first Cell, however you call it"] = f
     round:update(DT, intent())
     equal(boss:covers(1, 1), false, "on it")
   end
+end
+
+tests["gatekeeper: it doesn't open its gate while a hole shuts you in with it"] = function()
+  local round, boss = gate_round(1, 4)
+  stand(round, 1, 1)
+  let_fall(round, { x = 4, y = 1, w = 4, h = 3 }) -- you are in the three columns left of it
+  round.board:let_fall(patch_cells({ x = 4, y = 4, w = 1, h = 1 }))
+  boss.x, boss.y, boss.from_x, boss.from_y = 1, 4, 1, 4
+  for _ = 1, 7 / DT do
+    call(round, 1.5, 4.5)
+    round:update(DT, intent())
+    equal(boss.mood == "trembling", false, "it trembles")
+  end
+  equal(saw(round, 5, {}, "gate_warning"), true, "it does once the floor is back")
+end
+
+tests["gatekeeper: after you lost a Life it hears nothing for a moment"] = function()
+  local round, boss = gate_round(14, 5)
+  boss:life_lost(round)
+  stand(round, 3, 8)
+  run(round, 1.4, { capture = true })
+  equal(boss.heard, nil, "what it heard at once")
+  run(round, 2)
+  stand(round, 5, 8)
+  run(round, 0.2, { capture = true })
+  equal(boss.heard ~= nil, true, "what it heard later")
 end
 
 -- The steps of the shortest way out of the gate's reach, over floor and around its body.
