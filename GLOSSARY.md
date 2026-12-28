@@ -11,7 +11,7 @@ One floor of **Cells** to clear, and everything on it.
 _Avoid_: Arena, level, stage, map
 
 **World**:
-A group of **Boards** that share an outline and end in a **Boss**.
+A group of **Boards** that share one idea and end in a **Boss**. In World 1 they are all floor, in World 2 each has a floor of its own.
 _Avoid_: Level, stage
 
 **Cell**:
@@ -23,7 +23,7 @@ A gap in the floor that you and **Dashers** can't cross, though your body can le
 _Avoid_: Wall, hole, gap, void
 
 **Collapse**:
-A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
+A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours, except on a bridge that fell under the **Gatekeeper**. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
 _Avoid_: Event, earthquake, trapdoor
 
 **Ground**:
@@ -76,7 +76,7 @@ _Avoid_: Centre, origin
 A quarter rotation of your body around its **Pivot**.
 
 **Safe**:
-Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave**.
+Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave** or the **Pull**.
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
@@ -149,6 +149,10 @@ The hexagonal, flying **Monster** that goes to **Noise** and chases what it sees
 The triangular **Monster** that moves from **Cell** to **Cell**, lines up with you when it hears **Noise** or sees you in front of it, then dashes along a row or a column until the **Board**'s edge or a **Pit** stops it.
 _Avoid_: Rusher, charger
 
+**Exploder**:
+The round, orange **Monster** that walks slowly to **Noise**, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+_Avoid_: Bomb, bomber, blast, explosion
+
 **Ghost**:
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
 _Avoid_: Baron, reaper, timer
@@ -165,11 +169,11 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** by stepping onto it on your **Ground**, with a **Pit** right behind it, or by a **Collapse** under it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
-How many of your shots it takes to destroy a **Monster**. For the **Stomper** it counts **Stomps** on your **Ground** instead.
+How many of your shots it takes to destroy a **Monster**. For a **Boss** it counts something else: **Stomps** on your **Ground** for the **Stomper**, and falls through a bridge for the **Gatekeeper**.
 _Avoid_: Hits, health, hit points
 
 **Pressure**:
@@ -196,12 +200,20 @@ _Avoid_: Blast, ripple, laser
 A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it before it was your **Ground**. It mends by itself.
 _Avoid_: Broken, burnt, blocked
 
+**Gatekeeper**:
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
+_Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
+
+**Pull**:
+What the **Gatekeeper**'s open gate does to everything within its reach: it drags you and the **Monsters** towards it, **Cell** by **Cell**. Walking away works, only slower. Going through the gate, or over a **Pit** or a fallen patch, costs you a **Life**, on your **Ground** too. **Monsters** are swallowed, or **Dropped** if they walk.
+_Avoid_: Suck, vacuum, wind, magnet
+
 **Armor**:
 What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
 _Avoid_: Shield (that is yours), guard, Goal
 
 **Stun**:
-Your shots stopping the **Stomper** for a while, once between two **Stomps**. It delays the next **Stomp** and costs no **Toughness**.
+Your shots stopping a **Boss** for a while: the **Stomper** once between two **Stomps**, the **Gatekeeper** once between two **Pulls** and never during one. It delays what comes next and costs no **Toughness**.
 _Avoid_: Freeze, daze
 
 ### Score
@@ -211,7 +223,7 @@ Your total for the **Run**. It is a number to beat and never makes you stronger.
 _Avoid_: Percent captured (that is your **Share**)
 
 **Points**:
-What a **Capture**, or a **Stomp** that hurts the **Stomper**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
+What a **Capture**, or anything that hurts a **Boss**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
 _Avoid_: Shards
 
 **Multiplier**:

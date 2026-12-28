@@ -2,11 +2,16 @@
 -- Its own state lives in the `juice` table the caller keeps in `State`.
 
 local Board = require("src.board")
+local Juice = require("src.juice")
 local Outlines = require("src.outlines")
-local Plates = require("src.plates")
 local Tuning = require("src.tuning")
 
 local Feedback = {}
+
+-- How each Boss is heard and felt. boss.lua says what these modules have.
+local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback") }
+
+local blip, noise, float = Juice.blip, Juice.noise, Juice.float
 
 -- Every sound that has a pitch stays in A, like the music: on A, B, C#, D, E, F# or G.
 
@@ -21,28 +26,10 @@ local CHARGE_FREQ = { 294, 247, 220, 185, 147 }
 local SLOT_FREQ = { piece = 659, speed = 784, capture = 880, laser = 988, shield = 1175 }
 
 local ARMOR_TIME = 0.5 -- how long the Boss's armor takes to open or close
-local FALL_TIME = 0.4 -- how long a dropped Dasher takes to vanish
-
-local function blip(freq, decay, slide, volume)
-  return { model = synth.VA, morph = 1, freq = freq, decay = decay, slide = slide or 0, volume = volume or 0.35 }
-end
-
-local function noise(pin, decay, volume)
-  return { model = synth.PARTICLE, harmonics = 0, timbre = 1, pin = pin, decay = decay, volume = volume }
-end
+local FALL_TIME = 0.4 -- how long a dropped Monster takes to vanish
 
 function Feedback.new()
   return { flashes = {}, floats = {}, falls = {}, debris = {}, opened = 0, hinted = {}, outlines = {}, glint_wait = Tuning.glint_interval }
-end
-
-local function float(juice, event, text, color, time)
-  time = time or 0.9
-  table.insert(juice.floats, { x = event.x, y = event.y, text = text, color = color, left = time, duration = time })
-end
-
--- Where a text about the Stomper goes, clear of its eye.
-local function above_boss(event)
-  return { x = event.x, y = event.y - Tuning.stomper_side / 2 - 0.1 }
 end
 
 -- A spot for the text of a Capture or a kill, clear of what else shows there: above
@@ -72,37 +59,16 @@ end
 -- Each step of the Multiplier has its own note.
 local STEP_FREQ = { [2] = 554, [3] = 659, [4] = 740, [5] = 880 }
 
--- The plate at that place of the Stomper breaks off and flies away from its middle.
-local function break_off(juice, event, column, row, time)
-  local angle = (column == 0 and row == 0) and -math.pi / 2 or math.atan(row, column)
-  local away = util.vec_from_angle(angle, 3 + math.random() * 2)
-  table.insert(juice.debris, {
-    x = event.x + column, y = event.y + row, dx = away.x, dy = away.y,
-    spin = (math.random() < 0.5 and -1 or 1) * (4 + math.random() * 5),
-    eye = column >= 0 and column < 1 and row >= 0 and row < 1, -- only one can take it along
-    left = time, duration = time,
-  })
-end
-
 -- The tutorial: each line shows once a Round, when it first makes sense. This state is
 -- as old as the Round.
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
-  armor = "CAPTURE %d%% TO OPEN THE STOMPER'S ARMOR!",
-  cracks = "CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!",
-  shadow = "ARMOR OPEN! CAPTURE THE RED CELLS!",
-  paths = "STAY OUT OF THE RED PATHS OR LOSE A LIFE!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
+  exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
   spend = "SPEND YOUR SHARDS BEFORE YOU LEAVE!",
 }
-local HINT_TIME = 6
 
-local function hint(juice, name, ...)
-  if juice.hinted[name] then return end
-  juice.hinted[name] = true
-  juice.hint = { text = HINTS[name]:format(...), left = HINT_TIME, duration = HINT_TIME }
-  synth.sfx(blip(1109, 60, 0, 0.25))
-end
+local function hint(juice, name) Juice.hint(juice, name, HINTS[name]) end
 
 -- The closer the Door, the greener the cells you capture and the higher the note.
 local WARMTH = {
@@ -113,10 +79,18 @@ local WARMTH = {
 local SEARCH_FLASH, WARMTH_TIME = 0.8, 1.5
 
 local HURRY_TIME = 3
+local KILLER_TIME = 2 -- how long the text of what took a Life shows
 
--- What the Boss took a Life with.
-local KILLERS = { stomp = "STOMPED!", touch = "TOUCHED IT!", shockwave = "SHOCKWAVE!" }
-local KILLER_TIME = 2
+local function of_boss(round) return round.boss and BOSS_FEEDBACK[round.boss.kind] end
+
+-- A Monster falls, as its push goes on.
+local function drop(juice, event)
+  local push = event.detail
+  table.insert(juice.falls, {
+    x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle, kind = push.kind,
+    left = FALL_TIME, duration = FALL_TIME,
+  })
+end
 
 local reactions = {
   goal_reached = function(juice)
@@ -181,10 +155,10 @@ local reactions = {
     table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.15, duration = 0.15 })
     synth.sfx(noise(900, 220, 0.5))
   end,
-  scored = function(juice, event)
+  scored = function(juice, event, round)
     local what = event.detail
     local text = (what.daring and "DARING " or "") .. (what.full and "FULL " or "") .. "+" .. what.points
-    local at = what.boss and above_boss(event) or above_cells(event.x, what.cells)
+    local at = what.boss and of_boss(round).above(event) or above_cells(event.x, what.cells)
     float(juice, at, text, gfx.COLOR_GREEN)
     if what.daring then synth.sfx(blip(1319, 180, 7, 0.3)) end
   end,
@@ -200,11 +174,7 @@ local reactions = {
     effect.screen_shake(0.15, 2)
   end,
   dropped = function(juice, event)
-    local push = event.detail
-    table.insert(juice.falls, {
-      x = event.x, y = event.y, dx = push.dx, dy = push.dy, angle = push.angle,
-      left = FALL_TIME, duration = FALL_TIME,
-    })
+    drop(juice, event)
     synth.sfx(blip(880, 420, -31, 0.45)) -- a long whistle down, where a Crush is a thud
   end,
   spotted = function() synth.sfx(blip(740, 90, 5, 0.25)) end,
@@ -218,9 +188,13 @@ local reactions = {
     synth.sfx(blip(294, 260, -15, 0.5))
     effect.screen_shake(0.2, 3)
   end,
-  lost_life = function(juice, event)
-    local killer = KILLERS[event.detail]
-    if killer then float(juice, event, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME) end
+  lost_life = function(juice, event, round)
+    local boss = of_boss(round)
+    local killer = boss and boss.killers[event.detail]
+    if killer then
+      local at = boss.beside and boss.beside(event, round) or event
+      float(juice, at, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME)
+    end
     synth.sfx(blip(220, 600, -24, 0.6))
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
@@ -236,52 +210,35 @@ local reactions = {
     synth.sfx(noise(600, 600, 0.55))
     effect.screen_shake(0.3, 3)
   end,
+  heard = function(juice)
+    hint(juice, "exploder")
+    synth.sfx(blip(147, 220, 5, 0.35))
+  end,
+  swelled = function() synth.sfx(blip(110, Tuning.exploder_swell * 1000, 19, 0.5)) end, -- until it bursts
+  burst = function(juice, event)
+    drop(juice, event)
+    table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.25, duration = 0.25 })
+    synth.sfx(noise(1200, 300, 0.55))
+  end,
   restored = function() synth.sfx(blip(165, 260, 7, 0.35)) end,
   fell = function(juice, event) float(juice, event, "YOU FELL!", gfx.COLOR_RED, KILLER_TIME) end,
-  hopped = function() synth.sfx(blip(98, 70, -6, 0.2)) end,
-  leapt = function() synth.sfx(blip(165, 420, 24, 0.4)) end,
-  loomed = function() synth.sfx(blip(392, 500, -8, 0.25)) end,
-  stomped = function(juice, event, round)
-    if juice.hinted.armor and event.detail.cracks then hint(juice, "cracks") end
-    if round:is_boss_armored() then hint(juice, "armor", util.round(round.board.armor * 100)) end
-    local hurts = event.detail.hurts
-    for _, cell in ipairs(event.detail.lost) do
-      table.insert(juice.flashes, {
-        x = cell.x - 0.5, y = cell.y - 0.5, color = hurts and gfx.COLOR_WHITE or gfx.COLOR_RED, left = 0.4, duration = 0.4,
-      })
-    end
-    synth.sfx(blip(73, 400, -10, 0.65))
-    effect.screen_shake(0.3, hurts and 5 or 3)
-    if event.detail.blocked then
-      float(juice, above_boss(event), "ARMORED", gfx.COLOR_WHITE)
-      synth.sfx(blip(1175, 300, -3, 0.4))
-    end
-    if not hurts then return end
-    juice.broken = (juice.broken or 0) + 1
-    local corner = Plates.CORNERS[juice.broken]
-    if corner then break_off(juice, event, corner[1], corner[2], 0.8) end
-    synth.sfx(noise(1400, 350, 0.55))
-    effect.hitstop(0.12)
-  end,
-  armor_opened = function(juice, event)
-    hint(juice, "shadow")
-    float(juice, above_boss(event), "ARMOR OPEN", gfx.COLOR_YELLOW)
+  armor_opened = function(juice, event, round)
+    float(juice, of_boss(round).above(event), "ARMOR OPEN", gfx.COLOR_YELLOW)
     synth.sfx(blip(392, 450, 12, 0.45))
   end,
   armor_closed = function() synth.sfx(blip(392, 300, -12, 0.35)) end,
-  stunned = function(juice, event)
-    float(juice, above_boss(event), "STUNNED", gfx.COLOR_YELLOW)
+  stunned = function(juice, event, round)
+    float(juice, of_boss(round).above(event), "STUNNED", gfx.COLOR_YELLOW)
     synth.sfx(blip(587, 350, -10, 0.4))
   end,
   deflected = function() synth.sfx(blip(1500, 30, 0, 0.12)) end,
   vanished = function(juice, event)
-    table.insert(juice.falls, { x = event.x, y = event.y, dx = 0, dy = 0, angle = 0, left = FALL_TIME, duration = FALL_TIME })
+    table.insert(juice.falls, {
+      x = event.x, y = event.y, dx = 0, dy = 0, angle = 0, kind = event.detail.kind, left = FALL_TIME, duration = FALL_TIME,
+    })
   end,
-  destroyed = function(juice, event)
-    hint(juice, "door")
-    Plates.each(function(column, row)
-      if not Plates.is_corner(column, row) then break_off(juice, event, column, row, 1.3) end -- those are gone already
-    end)
+  door_hidden = function(juice) hint(juice, "door") end,
+  destroyed = function()
     synth.sfx(noise(700, 1200, 0.6))
     synth.sfx(blip(147, 1200, -20, 0.6))
     effect.flash(0.25, gfx.COLOR_WHITE)
@@ -326,7 +283,6 @@ end
 
 -- Lines of the tutorial that come with how things stand, and not with an event.
 local function hint_at_state(juice, round)
-  if round.boss and round.boss.mood == "aloft" then hint(juice, "paths") end
   local loses_shards = round.board:is_door_found() and not round.boss and round.player.bar:slot()
   if loses_shards then hint(juice, "spend") end
 end
@@ -345,7 +301,13 @@ function Feedback.update(juice, round, dt)
   juice.opened = util.approach(juice.opened, round.was_armored and 0 or 1, dt / ARMOR_TIME)
   juice.outlines = Outlines.update(juice.outlines, round.monsters, dt)
   juice.landed = 0
-  for _, event in ipairs(round.events) do reactions[event.name](juice, event, round) end
+  local boss = of_boss(round)
+  for _, event in ipairs(round.events) do
+    local own, shared = boss and boss.reactions[event.name], reactions[event.name]
+    if own then own(juice, event, round) end
+    if shared then shared(juice, event, round) end
+  end
+  if boss then boss.update(juice, round) end
   hint_at_state(juice, round)
 end
 

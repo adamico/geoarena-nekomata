@@ -1,4 +1,4 @@
--- The screen after the last Board: your body slides up to the Door, waits a moment
+-- The screen at the end of a World, and so of the Run: your body slides up to the Door, waits a moment
 -- and leaves through its light. All of it follows from `time`, the seconds since it began.
 
 local View = require("src.view")
@@ -73,8 +73,9 @@ local function draw_body(time, player)
   end
 end
 
--- `result` has the Run's `score`, `best`, `is_best`, `time` and `hits`.
-function Victory.draw(time, player, result, again)
+-- `result` has the Run's `score`, `best`, `is_best`, `time` and `hits`. `cleared` is what
+-- you have cleared, and `prompt` what the button does.
+function Victory.draw(time, player, result, cleared, prompt)
   gfx.clear(gfx.COLOR_BLACK)
   draw_grid()
   draw_beam(time)
@@ -82,7 +83,7 @@ function Victory.draw(time, player, result, again)
   draw_body(time, player)
   draw_light(time)
   if time < TEXT_AT then return end
-  View.text_centred("WORLD 1", 82, 14, gfx.COLOR_WHITE, 2)
+  View.text_centred(cleared, 82, 14, gfx.COLOR_WHITE, 2)
   View.text_centred("CLEARED", 82, 38, gfx.COLOR_GREEN, 2)
   local lines = {
     { "Score", result.score },
@@ -95,7 +96,7 @@ function Victory.draw(time, player, result, again)
     gfx.text(line[1], 24, y, gfx.COLOR_LIGHT_GRAY)
     gfx.text(tostring(line[2]), 90, y, line[3] or gfx.COLOR_WHITE)
   end
-  if util.flash(time, 1.5) then View.text_centred(("Press %s to play again"):format(again), 82, 152, gfx.COLOR_YELLOW) end
+  if util.flash(time, 1.5) then View.text_centred(prompt, 82, 152, gfx.COLOR_YELLOW) end
 end
 
 return Victory

@@ -1,4 +1,4 @@
--- The Boards of a Run, in the order they are played. A Board is only data:
+-- The Boards of World 1, in the order they are played. A Board is only data:
 --
 --   floor     a picture of its Cells, with "#" where there is a Pit instead.
 --             Left out, there are no Pits
@@ -29,18 +29,6 @@ return {
     },
   },
   {
-    floor = {
-      "..................",
-      "..................",
-      "....##......##....",
-      "....##......##....",
-      "..................",
-      "..................",
-      "....##......##....",
-      "....##......##....",
-      "..................",
-      "..................",
-    },
     goal = 0.6,
     pressure = {
       { below = 0.2, dasher = 3, hunter = 1, hunter_speed = 0.7, interval = 2.5 },

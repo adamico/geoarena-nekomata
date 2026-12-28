@@ -20,3 +20,6 @@ into a monster. The price of leaning is that you are never safe while you do it.
 Solid walls, which would block noise as well, wait for a later board.
 
 Decided by Andrea on 2026-12-25.
+
+Changed by Andrea on 2026-12-28: board 2 has no pits any more, see ADR 0016. The rules for pits
+stay as they are, and World 2 uses them.

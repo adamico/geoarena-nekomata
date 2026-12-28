@@ -53,6 +53,16 @@ local Tuning = {
   dasher_rest = 1.5, -- after a dash or a bounce, when it notices nothing
   dasher_bounce_speed = 6,
 
+  -- Exploders
+  exploder_toughness = 5,
+  exploder_speed = 1.5, -- from cell to cell
+  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
+  exploder_pause = 0.8, -- between steps, until it hears you
+  exploder_swell = 1, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_rest = 1.5, -- after a bounce, when it hears nothing
+  exploder_bounce_speed = 6,
+
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
   stomper_side = 4, -- cells along each side of it
@@ -66,6 +76,22 @@ local Tuning = {
   stomper_hop_pause = { 0.35, 0.25, 0.15 },
   stomper_leap = 0.7, -- from the floor to off the screen
   stomper_stun = { 0, 1, 2, 3 }, -- by L rank
+
+  -- The Gatekeeper. Lists by damage run from unhurt (0) to one fall from its end (2).
+  gatekeeper_toughness = 3, -- falls through a bridge that is all your ground to destroy it
+  gatekeeper_arrival = 3, -- before it sets off
+  gatekeeper_speed = { 3, 3.5, 4 }, -- cells per second
+  gatekeeper_patience = 6, -- how long it paces and hears nothing before it opens its gate anyway
+  gatekeeper_elsewhere = 3, -- ...and at least how far from where it did last time
+  gatekeeper_warning = 1, -- how long it trembles before that
+  gatekeeper_open = 2.5, -- how long the gate stays open
+  gatekeeper_reach = 5, -- of the pull, around its middle
+  gatekeeper_pull = { 3, 5 }, -- cells per second, at the end of its reach and beside the gate. Keep it below your slowest speed
+  gatekeeper_stun = { 0, 1, 2, 3 }, -- by L rank
+  gatekeeper_respite = 3, -- how long it hears nothing after you lose a Life
+  gatekeeper_falling = 0.8, -- after a fall: going down...
+  gatekeeper_gone = 1.2, -- ...out of sight...
+  gatekeeper_climb = 1, -- ...and coming back up
 
   -- The Collapse, on Boards that have one
   collapse_interval = { 15, 20 }, -- from one patch that starts to shake to the next: the least and the most
@@ -101,6 +127,7 @@ local Tuning = {
   trap_steps = 2, -- ...by a Crush or a Drop...
   dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
+  fall_points = 160, -- of each fall of the Gatekeeper
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
 
   -- All Monsters

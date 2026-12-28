@@ -9,23 +9,28 @@ particular to this game.
 Mode: code
 
 Geoarena is a single-screen arcade puzzle/shooter: capture 60% of the floor
-while Monsters come for the noise, then find the Door out, and end
-World 1 with its Boss. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
+while Monsters come for the noise, then find the Door out. World 1
+ends with its Boss, and World 2 follows in the same Run. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
 changing a rule. This repository is the game's only home: older versions for other
 engines are not maintained.
 
-- **Boards** are data in `src/boards.lua`: their Pits, Goal or Boss, and Pressure. `src/run.lua` plays
-  them in order and carries the player over, who starts each one as a Dot and keeps the Ranks of one Power.
+- **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua` (World 2): their Goal or Boss and
+  Pressure, and in World 2 their floor and the patches that can Collapse. `src/run.lua` plays both Worlds in order and carries
+  the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
-  `src/world_2.lua` holds a Board that no Run plays yet, for a test page (issue #34).
-- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `stomper`,
-  `shockwave`, `collapse`, `ghost`, `forms`)
+- **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
+  `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
+  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
+- **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
+  (`src/stomper_feedback.lua`) and song. `src/boss.lua` says what each of them must have, and where a new
+  Boss is listed. Nothing else asks which Boss it is.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
-  and effects). `src/outlines.lua` holds the Monsters' shapes and how they morph,
+  and effects). What they share with those of a Boss is in `src/canvas.lua` and `src/juice.lua`.
+  `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
-  `src/title.lua` and `src/victory.lua` draw the first and the last one, and `src/keep.lua`
+  `src/title.lua` draws the first one, `src/victory.lua` the end of a World and of the Run, and `src/keep.lua`
   the card between two Boards.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
@@ -33,11 +38,11 @@ engines are not maintained.
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`.
-- Rules measure in cells; only `src/view.lua` knows about pixels.
+- Rules measure in cells; only the drawing modules know about pixels, through `src/canvas.lua`.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
-- Colour: blue is you and your ground, red (Hunter, Stomper) and pink (Dasher)
-  are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse.
+- Colour: blue is you and your ground, red (Hunter, Stomper, Gatekeeper), pink (Dasher)
+  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder.
 
 ### Test
 
