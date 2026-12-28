@@ -7,6 +7,7 @@ local Collapse = require("src.collapse")
 local Dasher = require("src.dasher")
 local Exploder = require("src.exploder")
 local Forms = require("src.forms")
+local Gatekeeper = require("src.gatekeeper")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
 local Player = require("src.player")
@@ -24,11 +25,12 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
--- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`.
+-- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
+-- has it `pulled` it does nothing by itself.
 local KINDS = { Dasher, Hunter, Exploder }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
-local BOSSES = { stomper = Stomper }
+local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper }
 
 -- Moods worth a warning sound when a Monster falls into them.
 local ALARMING = { angry = true, aiming = true }
@@ -65,7 +67,7 @@ function Round.new(definition, player)
     player = player or Player.new(START_X, START_Y),
     kinds = kinds_in(board.pressure),
     monsters = {},
-    boss = board.boss and BOSSES[board.boss].new(),
+    boss = board.boss and BOSSES[board.boss].new(board),
     was_armored = true, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, START_X, START_Y),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
@@ -236,7 +238,7 @@ function Round:update_capture(dt, intent)
   local player, board = self.player, self.board
   local was_capturing = player.capturing
   local cells = player:cells()
-  player.capturing = intent.capture and not player:is_moving() and board:can_capture(cells)
+  player.capturing = intent.capture and not player:is_moving() and not player.pull and board:can_capture(cells)
   if not player.capturing then return nil end
   self.has_let_go = false
   if not was_capturing then
@@ -451,7 +453,7 @@ end
 -- Can a Monster that walks be at the spot (x, y)? Not over a pit, nor under a Boss.
 function Round:is_open_at(x, y)
   local boss = self.boss
-  if boss and boss:is_on_floor() and boss:covers(math.floor(x) + 1, math.floor(y) + 1) then return false end
+  if boss and boss:blocks(math.floor(x) + 1, math.floor(y) + 1) then return false end
   return self:is_floor_at(x, y)
 end
 
@@ -488,7 +490,7 @@ function Round:update_monsters(dt)
   local player = self.player
   for _, monster in ipairs(self.monsters) do
     local mood = monster.mood
-    monster:update(dt, self)
+    if not monster.pulled then monster:update(dt, self) end
     if monster.mood ~= mood then
       if ALARMING[monster.mood] then self:emit("spotted", monster.x, monster.y) end
       if monster.mood == "dashing" then self:emit("dashed", monster.x, monster.y) end
@@ -549,17 +551,18 @@ function Round:destroy_boss()
   self:emit("destroyed", self.boss:centre())
   for _, monster in ipairs(self.monsters) do self:emit("vanished", monster.x, monster.y, { kind = monster.kind }) end
   self.monsters, self.warnings = {}, {}
+  if self.collapse then self.collapse:settle() end
 end
 
--- The Boss leaves its Door under one of these cells.
+-- The Boss leaves its Door under one of these cells, if one of them has floor and isn't yours.
 function Round:hide_door_under(cells)
-  self.board:hide_door(function(x, y)
+  local hidden = self.board:hide_door(function(x, y)
     for _, cell in ipairs(cells) do
       if cell.x == x and cell.y == y then return true end
     end
     return false
   end)
-  self:emit("door_hidden", self.boss:centre())
+  if hidden then self:emit("door_hidden", self.boss:centre()) end
 end
 
 function Round:update_boss(dt)
@@ -595,7 +598,7 @@ end
 function Round:fall_with_patch()
   local player = self.player
   if self.board:has_floor(player.x, player.y) then return end
-  if player.invulnerable <= 0 then
+  if player.invulnerable <= 0 and not self.calm then
     self:emit("fell", player:centre())
     self:hurt_player()
   end
@@ -733,6 +736,7 @@ function Round:update(dt, intent)
   self:update_drops()
   if self.outcome then return end
   if self.calm then
+    self:update_collapse(dt) -- what is gone still comes back
     if self.boss then self.boss:update(dt, self) end -- it may still have a Door to hide
     self:update_shots(dt)
     return

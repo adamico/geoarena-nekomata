@@ -8,11 +8,14 @@
 --   update(dt, round)  everything it does, also what it does to you and to the Monsters. It
 --                      still runs in the calm after the last blow, where it can't hurt you
 --   cells(), covers(x, y), centre()   where it is, also while it isn't on the floor
---   is_on_floor()      is it in the way of Monsters?
+--   is_on_floor()      can it be touched and shot?
+--   blocks(x, y)       is it in the way of Monsters on that cell? The one here will do for
+--                      most
 --   is_touched_by(point, radius), struck(round)   for your shots
 --   life_lost(round)   you have just lost a Life, to whatever it was, and start again
 -- When it is hurt it lowers its `toughness`. After the last blow it calls
--- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later.
+-- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later. A new one gets
+-- the `board`.
 --
 -- How it looks and sounds is listed by kind in three other places:
 --   view.lua      a module that draws it, with a function for each layer it needs. They all
@@ -40,6 +43,10 @@ end
 -- From 0, unhurt, to 1, destroyed.
 function Boss:damage()
   return (self.full_toughness - self.toughness) / self.full_toughness
+end
+
+function Boss:blocks(x, y)
+  return self:is_on_floor() and self:covers(x, y)
 end
 
 -- Push you out from under it. That costs a Life unless you are `safe`, and `killer` says
