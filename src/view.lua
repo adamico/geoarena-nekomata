@@ -493,14 +493,14 @@ end
 
 local WRIGGLES = 3 -- in each cell it crawls
 
--- It wriggles as it comes. Its eye is red while it is after you.
+-- It wriggles as it comes. Its eye is red, as it is always after you.
 local function draw_larva(larva, outline)
   local wriggle = 0.35 * math.sin((larva.x + larva.y) * WRIGGLES * 2 * math.pi)
   local x, y, angle = px(larva.x), py(larva.y), larva.angle + wriggle
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, 1.4)
   draw_outline(outline, x, y, angle, larva.flash > 0 and TEXT or MONSTER_COLORS.larva)
   local head = util.vec_from_angle(angle, 2)
-  gfx.rect_fill(x - 1 + util.round(head.x), y - 1 + util.round(head.y), 2, 2, larva.mood == "swarming" and DANGER or TEXT)
+  gfx.rect_fill(x - 1 + util.round(head.x), y - 1 + util.round(head.y), 2, 2, DANGER)
 end
 
 -- Dropped Monsters slide out over the pit, spinning, and shrink to nothing.

@@ -92,7 +92,7 @@ Having your whole body on your **Ground**, where no **Monster** but the **Ghost*
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
-**Safe**, and unseen by every **Monster** but the **Ghost** as well. Firing leaves you **Exposed** instead for a moment.
+**Safe**, and unseen by every **Monster** but the **Ghost** and **Larvae** as well. Firing leaves you **Exposed** instead for a moment.
 _Avoid_: Sheltered, covered
 
 **Exposed**:
@@ -174,7 +174,7 @@ What a **Blighter** lays on the **Blight** it leaves. It hatches into three **La
 _Avoid_: Nest, spawn
 
 **Larva**:
-The small **Monster** that hatches from an **Egg**. It comes at you from anywhere unless you are **Hidden**, and dies with its first touch, also when you are **Safe** and it isn't a **Hit**. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
+The small **Monster** that hatches from an **Egg**. It comes at you from anywhere, also when you are **Hidden**, and dies with its first touch, also when you are **Safe** and it isn't a **Hit**. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
 _Avoid_: Baby, minion, spawn
 
 **Ghost**:
@@ -267,7 +267,7 @@ The time during which your **Multiplier** is above one. Kills and **Captures** t
 _Avoid_: Combo, chain, streak
 
 **Daring**:
-Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
+Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, a **Larva**, or the **Ghost** as soon as it is there.
 _Avoid_: Risky, brave
 
 **Full**:

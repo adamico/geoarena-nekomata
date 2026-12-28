@@ -5195,9 +5195,9 @@ end
 
 tests["blighter: it lays no more while there are nine larvae, eggs included"] = function()
   local round, most = laying_round(), 0
-  stand(round, 1, 1) -- Hidden, so that no larva dies on you
   for _ = 1, 30 do
     run(round, 1)
+    for _, monster in ipairs(round.monsters) do monster.pulled = monster.kind == "larva" end -- none gets to you
     most = math.max(most, count_kind(round, "larva") + 3 * count_kind(round, "egg"))
   end
   equal(most, 9, "the most larvae, eggs included")
@@ -5267,16 +5267,15 @@ tests["larva: it comes at you from anywhere, around Pits, a little slower than y
   equal(Tuning.larva_speed < Tuning.speed[1], true, "slower than you")
 end
 
-tests["larva: it doesn't find you while you are Hidden"] = function()
+tests["larva: it comes even while you are Hidden, so that you can kill it without a laser"] = function()
   local round = winding_round()
   own_area(round, 1, 8, 3, 10)
   stand(round, 2, 9)
-  local larva = add_larva(round, 9, 9)
-  run(round, 2 * DT)
-  equal(larva.mood, "roaming", "while you are Hidden")
-  stand(round, 4, 9)
-  run(round, DT)
-  equal(larva.mood, "swarming", "once you aren't")
+  equal(round.player:is_hidden(round.board), true, "Hidden")
+  local larvae = { add_larva(round, 9, 9), add_larva(round, 9, 10), add_larva(round, 14, 1) }
+  run(round, 6)
+  for i, larva in ipairs(larvae) do equal(larva.dead, true, "larva " .. i) end
+  equal(round.stats.hits, 0, "Hits")
 end
 
 tests["larva: its touch is a Hit and destroys it, but on your Ground it only dies"] = function()
@@ -5285,7 +5284,6 @@ tests["larva: its touch is a Hit and destroys it, but on your Ground it only die
     if is_safe then own_area(round, 9, 9, 9, 9) end
     stand(round, 9, 9)
     round.player.shields = 1
-    round.player.exposed = 9 -- so that it comes
     local larva = add_larva(round, 11, 9)
     run(round, 1)
     equal(larva.dead, true, "the larva")

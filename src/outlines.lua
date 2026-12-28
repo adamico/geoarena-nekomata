@@ -64,10 +64,7 @@ local BY_MOOD = {
     fleeing = { points = SWEPT, rate = 20 },
   },
   egg = { lying = { points = OVAL, rate = 12 } },
-  larva = {
-    roaming = { points = LARVA, rate = 12 },
-    swarming = { points = LARVA, rate = 12 },
-  },
+  larva = { swarming = { points = LARVA, rate = 12 } },
 }
 
 local CLOSE = 0.3 -- pixels
@@ -87,7 +84,7 @@ end
 -- The outline a kind of Monster has while it isn't up to anything.
 function Outlines.at_rest(kind)
   local moods = BY_MOOD[kind]
-  return (moods.roaming or moods.lying).points
+  return (moods.roaming or moods.lying or moods.swarming).points
 end
 
 -- The outlines of `monsters` a moment later, by Monster. Those of Monsters that

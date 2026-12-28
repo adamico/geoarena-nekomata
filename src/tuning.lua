@@ -79,7 +79,6 @@ local Tuning = {
   most_larvae = 9, -- on the board, and in the eggs: with this many it lays no more
   larva_toughness = 1,
   larva_speed = 4.5, -- keep it below your slowest speed
-  larva_pause = 0.6, -- between steps, while it doesn't find you
 
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
