@@ -23,6 +23,8 @@ On its own it was no threat: you could ignore it and win the floor back later. S
 now. It lays eggs on its blight, and their larvae come for you while it still runs. Each larva dies
 at a touch, and they are many. It also takes more than one shot.
 
+It spreads blight over free floor too. Before, it did nothing until it had found your ground.
+
 ## Considered Options
 
 - Walls and cover against monsters that shoot. Corners become free captures, see ADR 0005.

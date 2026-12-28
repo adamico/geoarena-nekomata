@@ -1,5 +1,5 @@
--- The Blighter: walks from cell to cell over your Ground, leaves a trail of Blight there and lays
--- its eggs on it. Its larvae come for you, but it never does: it runs from your Noise and from you, also when you are Hidden. Its way
+-- The Blighter: walks from cell to cell, over your Ground if that is near, leaves a trail of Blight
+-- and lays its eggs on it. Its larvae come for you, but it never does: it runs from your Noise and from you, also when you are Hidden. Its way
 -- ends in a corner, where you can catch it. The Board it is on has to have `hearts`.
 -- Positions are in cells from the board's top left corner.
 
@@ -26,14 +26,18 @@ local function is_scared(blighter, round)
   return false
 end
 
--- The first step of the shortest way to a cell it can turn into Blight. Nil if there is none.
-local function step_to_ground(blighter, round)
-  local step
+-- The first step of the way to the nearest cell it can turn into Blight. Your ground counts as
+-- nearer than it is. Nil if there is none.
+local function step_to_food(blighter, round)
+  local least, step = math.huge, nil
   Search.spread({ x = blighter.goal_x, y = blighter.goal_y }, function(x, y)
     return Walker.can_enter(blighter, round, x, y)
   end, function(spot)
-    step = round:may_blight(spot.x, spot.y) and spot.first or nil
-    return step ~= nil
+    if spot.steps - Tuning.blighter_taste >= least then return true end -- no better one can follow
+    if not spot.first or not round:may_blight(spot.x, spot.y) then return false end
+    local cost = spot.steps - (round:is_ground_at(spot.x, spot.y) and Tuning.blighter_taste or 0)
+    if cost < least then least, step = cost, spot.first end
+    return false
   end, shuffled_sides())
   return step
 end
@@ -49,7 +53,7 @@ local function step_away(blighter, round)
   end)
   local function worth(x, y)
     local steps = steps_to[key(x, y)] or 0
-    return steps + (round:may_blight(x, y) and 0.5 or 0)
+    return steps + (round:is_ground_at(x, y) and 0.5 or 0)
   end
   local here = steps_to[key(blighter.goal_x, blighter.goal_y)] or 0
   local most, best = here + 1, nil
@@ -86,9 +90,9 @@ local moods = util.state_machine({
   roaming = {
     update = function(blighter, dt, round)
       if is_scared(blighter, round) then return "fleeing" end
-      local on_ground = round:is_ground_at(blighter.x, blighter.y)
-      if not Walker.advance(blighter, dt, on_ground and Tuning.blighter_speed or Tuning.blighter_hurry_speed) then return end
-      local step = step_to_ground(blighter, round)
+      local speed = round:is_blight_at(blighter.x, blighter.y) and Tuning.blighter_hurry_speed or Tuning.blighter_speed
+      if not Walker.advance(blighter, dt, speed) then return end
+      local step = step_to_food(blighter, round)
       if step then
         Walker.step_towards(blighter, step[1], step[2])
       else

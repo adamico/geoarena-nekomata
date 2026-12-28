@@ -280,13 +280,14 @@ function Round:purge_heart(captured)
     if board:is_fresh_blight_of(heart, x, y) then self:kill_by("purged", monster, 0, 0) end
   end
   self:remove_dead()
-  self:win_back(cells)
+  self:undo_blight(cells)
 end
 
--- These cells are yours again without a Capture, with the shards that hid there.
-function Round:win_back(cells)
+-- These cells of Blight are what they were before. Those that are yours again bring the shards
+-- that hid there.
+function Round:undo_blight(cells)
   for _, cell in ipairs(cells) do
-    if self.board:claim(cell.x, cell.y) then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
+    if self.board:undo_blight(cell.x, cell.y) then self:collect_shard(cell.x - 0.5, cell.y - 0.5) end
   end
 end
 
@@ -387,7 +388,7 @@ function Round:kill(monster, steps)
   local trail = self.board:fresh_blight(monster)
   if #trail > 0 then
     self:emit("trail_undone", monster.x, monster.y, { cells = trail })
-    self:win_back(trail)
+    self:undo_blight(trail)
   end
   if math.random() < Tuning.drop_chance then
     local x, y = self.board:nearest_cell(monster.x, monster.y)
@@ -678,9 +679,9 @@ function Round:is_given_away()
   return false
 end
 
--- May Blight take the cell at the spot (x, y)? Then it is your ground, and nobody is on it.
+-- May a Blighter leave Blight on the cell at the spot (x, y)?
 function Round:may_blight(x, y)
-  return self.blight:may_take(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
+  return self.blight:may_cover(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
 end
 
 -- The `monster` leaves Blight on the cell at the spot (x, y), if it may. Returns true if it did.

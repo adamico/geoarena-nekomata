@@ -4978,20 +4978,20 @@ tests["blighter: it walks to your Ground and leaves a trail of Blight there"] = 
   run(round, 12)
   local taken = count_blight(round)
   equal(taken >= 4, true, taken .. " Cells of Blight")
-  equal(before - round.board.owned_count, taken, "Ground lost")
+  local lost = before - round.board.owned_count
+  equal(lost >= 4 and lost <= taken, true, lost .. " Cells of Ground lost")
   equal(round.board:blight_taker(cell_under(blighter)), nil, "what took the Cell it is on")
 end
 
-tests["blighter: it hurries to your Ground, then takes it slowly"] = function()
+tests["blighter: it hurries over Blight to what it can still take"] = function()
   local round = winding_round()
-  own_area(round, 8, 1, 12, 3)
-  add_blighter(round, 14, 9) -- 9 steps away
-  run(round, 5)
-  equal(count_blight(round) >= 1, true, "Blight after 5 s")
+  for y = 1, 10 do
+    for x = 14, 18 do round.board:blight(x, y, {}) end
+  end
   local before = count_blight(round)
-  run(round, 4)
-  local more = count_blight(round) - before
-  equal(more >= 3 and more <= 5, true, more .. " Cells in 4 s")
+  add_blighter(round, 14, 9) -- 9 steps away from the nearest free Cell
+  run(round, 5)
+  equal(count_blight(round) > before, true, "more Blight after 5 s")
 end
 
 tests["blighter: a Cell turns only as it steps off it"] = function()
@@ -5011,16 +5011,61 @@ tests["blighter: a Cell turns only as it steps off it"] = function()
   error("it never moved")
 end
 
-tests["blighter: it never takes free floor, the Cell you start on or a Door you have found"] = function()
+tests["blighter: it takes free floor too, but never the Cell you start on or a Door you have found"] = function()
   local round = winding_round()
   own_area(round, 1, 1, 3, 1)
   round.board.door = { x = 3, y = 1 }
   stand(round, 18, 10)
   add_blighter(round, 5, 1)
-  run(round, 20)
+  run(round, 60)
   equal(round.board:owns(1, 1), true, "your start")
   equal(round.board:is_door_found(), true, "the Door is still found")
-  equal(count_blight(round), 1, "Blight")
+  equal(round.board:is_blight(2, 1), true, "Blight on your Ground")
+  equal(count_blight(round) > 20, true, count_blight(round) .. " Cells of Blight")
+end
+
+tests["blighter: it starts to spread Blight where it arrives, a Cell each second"] = function()
+  local round = winding_round()
+  add_blighter(round, 16, 9)
+  run(round, 10)
+  local taken = count_blight(round)
+  equal(taken >= 8 and taken <= 11, true, taken .. " Cells in 10 s")
+end
+
+tests["blighter: it goes for your Ground when that is near, past free floor"] = function()
+  for _, case in ipairs({ { x = 9, eats = true }, { x = 1, eats = false } }) do
+    local round = winding_round()
+    stand(round, 18, 10)
+    own_area(round, case.x, 9, case.x, 9)
+    add_blighter(round, 11, 9) -- 2 steps from the one, 10 from the other
+    run(round, 6)
+    equal(round.board:is_blight(case.x, 9), case.eats, "Blight at " .. case.x)
+  end
+end
+
+tests["blighter: what comes back when it is destroyed is yours only if it was"] = function()
+  local round = winding_round()
+  own_area(round, 14, 5, 14, 5)
+  local blighter = add_blighter(round, 18, 9)
+  round.board:blight(14, 5, blighter)
+  round.board:blight(15, 5, blighter)
+  round.board.shards[round.board:index(15, 5)] = true
+  local before = round.board.owned_count
+  round:kill(blighter)
+  equal(round.board:owns(14, 5), true, "your Cell is yours")
+  equal(round.board:owns(15, 5), false, "the free one isn't")
+  equal(round.board:is_blight(15, 5), false, "nor is it Blight")
+  equal(round.board.owned_count, before + 1, "Ground")
+  equal(round.board:shows_shard(15, 5), true, "its Shard is still hidden there")
+end
+
+tests["blighter: free floor it has spread over still gives Points"] = function()
+  local round = winding_round()
+  round.board:blight(9, 9, {})
+  stand(round, 9, 9)
+  round.player.invulnerable = math.huge
+  run(round, 1.7, { capture = true })
+  equal(round.points, 10, "Points")
 end
 
 tests["blighter: it leaves the Cells under your body to you"] = function()
@@ -5141,8 +5186,11 @@ end
 
 tests["blighter: it lays nothing where it leaves no Blight"] = function()
   local round = winding_round()
-  add_blighter(round, 14, 9)
-  equal(saw(round, 8, nil, "laid"), false, "an egg on free floor")
+  for y = 1, 10 do
+    for x = 14, 18 do round.board:blight(x, y, {}) end
+  end
+  add_blighter(round, 16, 10)
+  equal(saw(round, 2.5, nil, "laid"), false, "an egg on old Blight")
 end
 
 tests["blighter: it lays no more while there are nine larvae, eggs included"] = function()

@@ -30,12 +30,18 @@ function Blight.new(board, start_x, start_y)
   }, Blight)
 end
 
--- May Blight take that cell of your ground? `is_held(x, y)` says if your body
+-- May that cell become Blight, whether it is free or yours? `is_held(x, y)` says if your body
 -- or a Blighter is on it.
-function Blight:may_take(x, y, is_held)
+function Blight:may_cover(x, y, is_held)
   local board = self.board
-  local is_door = board.door and board.door.x == x and board.door.y == y
-  return board:owns(x, y) and not is_door and not (x == self.start_x and y == self.start_y) and not is_held(x, y)
+  local is_found_door = board:is_door_found() and board.door.x == x and board.door.y == y
+  return board:has_floor(x, y) and not board:is_blight(x, y) and not is_found_door
+    and not (x == self.start_x and y == self.start_y) and not is_held(x, y)
+end
+
+-- May a Heart take that cell of your ground?
+function Blight:may_take(x, y, is_held)
+  return self.board:owns(x, y) and self:may_cover(x, y, is_held)
 end
 
 -- The cells it may take that have a cell beside them that passes `test(x, y)`.

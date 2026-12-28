@@ -97,7 +97,7 @@ local function drop(juice, event)
   })
 end
 
--- Blight that is yours again.
+-- Blight that is gone again.
 local function flash_won_back(juice, cells)
   for _, cell in ipairs(cells) do
     table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, left = WON_BACK_FLASH, duration = WON_BACK_FLASH })

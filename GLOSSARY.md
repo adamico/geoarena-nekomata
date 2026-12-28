@@ -31,7 +31,7 @@ The **Cells** you own.
 _Avoid_: Territory, owned cells, captured cells, shelter
 
 **Blight**:
-The **Cells** something else has taken, in World 3. It doesn't count towards your **Share**, and it does the opposite of your **Ground**: while any part of you is on it, every **Monster** but the **Blighter** knows where you are and comes. You win it back by **Capturing** it. A **Cell** of it is fresh at first, and sets after a while: then a **Purge** can't bring it back any more.
+The **Cells** something else has taken, from you or free, in World 3. It doesn't count towards your **Share**, and it does the opposite of your **Ground**: while any part of you is on it, every **Monster** but the **Blighter** knows where you are and comes. You win it back by **Capturing** it. A **Cell** of it is fresh at first, and sets after a while: then a **Purge** can't bring it back any more.
 _Avoid_: Corruption, infection, enemy ground
 
 **Heart**:
@@ -166,7 +166,7 @@ The round, orange **Monster** that walks slowly to **Noise**, stops near it and 
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Blighter**:
-The **Monster** that walks over your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it gives you back the part of its trail that is still fresh, and the **Eggs** there are gone.
+The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
 _Avoid_: Sneaker, eraser
 
 **Egg**:

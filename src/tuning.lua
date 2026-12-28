@@ -65,8 +65,9 @@ local Tuning = {
 
   -- Blighters
   blighter_toughness = 4,
-  blighter_speed = 1, -- from cell to cell, over your ground...
-  blighter_hurry_speed = 3, -- ...and on its way there
+  blighter_speed = 1, -- from cell to cell, while it spreads Blight...
+  blighter_hurry_speed = 3, -- ...and over Blight, on its way to what it can still take
+  blighter_taste = 3, -- how many steps farther than to free floor it goes for your ground
   blighter_flee_speed = 5, -- keep it below your slowest speed
   blighter_sight = 4, -- how close you can come before it runs...
   blighter_calm = 0.5, -- ...and for how long it runs on after that
