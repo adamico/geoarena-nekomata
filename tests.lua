@@ -4501,7 +4501,7 @@ end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
-local FRAMES = 40
+local FRAMES = 55
 
 function _init()
   local names = {}
