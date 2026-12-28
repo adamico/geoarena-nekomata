@@ -5168,11 +5168,11 @@ local function add_larva(round, x, y)
   return larva
 end
 
-tests["egg: it hatches into three larvae after 4 s"] = function()
+tests["egg: it hatches into three larvae after 2.5 s"] = function()
   local round = winding_round()
   add_egg(round, 16, 5)
-  run(round, 3.9)
-  equal(count_kind(round, "larva"), 0, "larvae after 3.9 s")
+  run(round, 2.4)
+  equal(count_kind(round, "larva"), 0, "larvae after 2.4 s")
   equal(saw(round, 0.2, nil, "hatched"), true, "it hatches")
   equal(count_kind(round, "larva"), 3, "larvae")
   equal(count_kind(round, "egg"), 0, "eggs")
@@ -5420,6 +5420,7 @@ tests["blighter: a Dot without any Power can catch it on its own Ground"] = func
     math.randomseed(try)
     local round = winding_round()
     own_area(round, 1, 1, 18, 10)
+    round.player.invulnerable = math.huge -- the chase alone counts: it never steps aside for larvae
     local seconds = chase(round, add_blighter(round, 10, 6), 20)
     if seconds then caught = caught + 1 end
   end
