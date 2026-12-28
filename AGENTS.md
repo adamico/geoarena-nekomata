@@ -19,10 +19,11 @@ engines are not maintained.
   the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
   Board 1 is frozen: don't change its numbers.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`,
-  `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `collapse`, `ghost`, `forms`)
+  `walker` (what the last two share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
+  `pull` (of its gate), `collapse`, `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
-- **A Boss** brings its own rules (`src/stomper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
+- **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
   (`src/stomper_feedback.lua`) and song. `src/boss.lua` says what each of them must have, and where a new
   Boss is listed. Nothing else asks which Boss it is.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound

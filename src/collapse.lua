@@ -5,7 +5,11 @@
 -- Each one is a "fall": its `patch` { x, y, w, h }, its `mood`, "shaking" and then "gone",
 -- and the seconds `left` of that. The ordinary one, of which there is one at a time, is kept
 -- in the Collapse itself. An Exploder's comes on top of it, in `others`, with that Monster as
--- its `owner`. Patches can overlap: a Cell is back once no patch over it is gone.
+-- its `owner`. So does the bridge that falls under the Gatekeeper. Patches can overlap: a Cell
+-- is back once no patch over it is gone.
+--
+-- What a Boss stands on, or will need on its way over a bridge, doesn't fall before it is gone
+-- from there: `held`, if it is set, says so of a patch.
 
 local Tuning = require("src.tuning")
 
@@ -48,6 +52,8 @@ function Collapse.new(board, start_x, start_y)
     mood = "still", -- when there is none
     left = 0,
     others = {},
+    held = nil,
+    bridges_stay = board.collapse.bridges_stay, -- for the ordinary Collapse
   }, Collapse)
 end
 
@@ -155,16 +161,46 @@ function Collapse:call_off(owner)
   end
 end
 
+-- This patch falls right now, whatever it cuts off: the only one that doesn't ask. What
+-- shakes and would cut off more stays where it is. Returns the fall.
+function Collapse:drop(patch)
+  local fall = { patch = patch, mood = "gone", left = Tuning.collapse_gone }
+  table.insert(self.others, fall)
+  for _, other in ipairs(self:falls()) do
+    if other.mood == "shaking" and not stays_whole(self.board, { patch, other.patch }, self:falls(), 1) then
+      self:cancel(other)
+    end
+  end
+  return fall
+end
+
+-- What was only shaking stays. An Exploder sees by the mood of its fall that it has to go on.
+function Collapse:cancel(fall)
+  fall.mood = "still"
+  for i = #self.others, 1, -1 do
+    if self.others[i] == fall then table.remove(self.others, i) end
+  end
+end
+
+-- From now on nothing falls any more, and what is gone comes back.
+function Collapse:settle()
+  self.wait = math.huge
+  for _, fall in ipairs(self:falls()) do
+    if fall.mood == "shaking" then self:cancel(fall) end
+  end
+end
+
 -- One of `patches` that may fall, or nil.
 function Collapse:pick_from(patches)
   local left = { table.unpack(patches) }
   while #left > 0 do
     local patch = table.remove(left, math.random(#left))
-    if self:may_take(patch) then return patch end
+    if self:may_take(patch) and not (self.held and self.held(patch)) then return patch end
   end
 end
 
 function Collapse:pick()
+  if self.bridges_stay then return self:pick_from(self.halls) end
   local first, second = self.halls, self.bridges
   if math.random() < Tuning.collapse_bridge_chance then first, second = second, first end
   return self:pick_from(first) or self:pick_from(second)
@@ -184,6 +220,10 @@ function Collapse:advance(fall, dt)
   fall.left = fall.left - dt
   if fall.left > 0 then return nil end
   if fall.mood == "shaking" then
+    if self.held and self.held(fall.patch) then -- it shakes on
+      fall.left = 0
+      return nil
+    end
     fall.mood, fall.left = "gone", Tuning.collapse_gone
     return { name = "collapsed", fall = fall, cells = Collapse.cells(fall) }
   end

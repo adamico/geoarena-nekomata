@@ -100,7 +100,10 @@ local moods = util.state_machine({
   },
   -- Until its patch falls, which the Collapse decides. Pushed away, it swells on.
   swelling = {
-    update = function(exploder, dt) Walker.advance(exploder, dt, Tuning.exploder_bounce_speed) end,
+    update = function(exploder, dt)
+      Walker.advance(exploder, dt, Tuning.exploder_bounce_speed)
+      if exploder.fall.mood == "still" then return "roaming" end -- called off
+    end,
   },
   -- Deaf for a moment, after a bounce.
   resting = {

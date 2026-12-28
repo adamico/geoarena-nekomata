@@ -55,6 +55,7 @@ function Player:calm_down()
   self.invulnerable = 0
   self.reload = 0
   self.capturing = false
+  self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see gatekeeper.lua
 end
 
 function Player:stand_at(x, y)
@@ -62,6 +63,8 @@ function Player:stand_at(x, y)
   self.from_x, self.from_y = x, y
   self.glide = 1
   self.pushed = false -- is the body sliding because something pushed it?
+  self.dragged = false -- is it making a step that a pull made?
+  self.resists = false -- is it making one away from where a pull comes from?
   self.next_axis = "x"
   self.queued = nil
 end
@@ -125,12 +128,42 @@ function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
   if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  self:take_step(dx, dy)
+  self.pushed, self.dragged = false, false
+  self.next_axis = dx ~= 0 and "y" or "x"
+  return true
+end
+
+function Player:take_step(dx, dy)
+  local before = self:distance_to_pull()
   self.from_x, self.from_y = self.x, self.y
   self.x, self.y = self.x + dx, self.y + dy
   self.glide = 0
-  self.pushed = false
-  self.next_axis = dx ~= 0 and "y" or "x"
+  self.resists = self:distance_to_pull() > before
+end
+
+-- How far your pivot is from what pulls it. Zero if nothing does.
+function Player:distance_to_pull()
+  local pull = self.pull
+  return pull and util.vec_dist({ x = self.x - 0.5, y = self.y - 0.5 }, pull) or 0
+end
+
+-- One step that you don't choose, also over a pit. Returns false if there is no room for it.
+function Player:drag(board, dx, dy)
+  if not board:has_all(Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)) then return false end
+  self:take_step(dx, dy)
+  self.pushed, self.dragged = true, true
+  self.queued = nil
+  self.capturing = false
   return true
+end
+
+-- In cells per second. A pull takes its own speed off that of a step away from it.
+function Player:step_speed()
+  local speed = Tuning.by_rank(Tuning.speed, self:rank("speed"))
+  if not self.pull then return speed end
+  if self.dragged then return self.pull.rate end
+  return self.resists and speed - self.pull.rate or speed
 end
 
 -- Slide to the nearest place where no cell of the body is one that `is_taken(x, y)`.
@@ -153,7 +186,7 @@ function Player:push_out(board, is_taken)
   self.from_x, self.from_y = from.x, from.y
   self.x, self.y = best_x, best_y
   self.glide = 0
-  self.pushed = true
+  self.pushed, self.dragged, self.resists = true, false, false
   self.queued = nil
   self.capturing = false
 end
@@ -176,17 +209,18 @@ function Player:move(dt, board, intent)
   if self:is_moving() and (intent.tap_x ~= 0 or intent.tap_y ~= 0) then
     self.queued = { x = intent.tap_x, y = intent.tap_y } -- a tap mid-step isn't lost
   end
-  local travel = Tuning.by_rank(Tuning.speed, self:rank("speed")) * dt
   if not self:is_moving() then
     if not self:choose_step(board, intent.move_x, intent.move_y) then return end
   end
-  self.glide = self.glide + travel
+  self.glide = self.glide + self:step_speed() * dt
   if self.glide < 1 then return end
   -- Spend what is left of this frame on the next step, so speed stays even.
   local left = self.glide - 1
   self.glide = 1
+  self.dragged = false
   local queued = self.queued
   self.queued = nil
+  if self.pull and self.pull.due >= 1 then return end -- its turn
   local stepped
   if intent.move_x ~= 0 or intent.move_y ~= 0 then
     stepped = self:choose_step(board, intent.move_x, intent.move_y)

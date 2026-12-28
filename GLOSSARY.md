@@ -23,7 +23,7 @@ A gap in the floor that you and **Dashers** can't cross, though your body can le
 _Avoid_: Wall, hole, gap, void
 
 **Collapse**:
-A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
+A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours, except on a bridge that fell under the **Gatekeeper**. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
 _Avoid_: Event, earthquake, trapdoor
 
 **Ground**:
@@ -76,7 +76,7 @@ _Avoid_: Centre, origin
 A quarter rotation of your body around its **Pivot**.
 
 **Safe**:
-Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave**.
+Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave** or the **Pull**.
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
@@ -169,11 +169,11 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, or by a **Collapse** under it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a hole. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
-How many of your shots it takes to destroy a **Monster**. For the **Stomper** it counts **Stomps** on your **Ground** instead.
+How many of your shots it takes to destroy a **Monster**. For a **Boss** it counts something else: **Stomps** on your **Ground** for the **Stomper**, and falls through a bridge for the **Gatekeeper**.
 _Avoid_: Hits, health, hit points
 
 **Pressure**:
@@ -200,12 +200,20 @@ _Avoid_: Blast, ripple, laser
 A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it before it was your **Ground**. It mends by itself.
 _Avoid_: Broken, burnt, blocked
 
+**Gatekeeper**:
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way.
+_Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**)
+
+**Pull**:
+What the **Gatekeeper**'s open gate does to everything within its reach: it drags you and the **Monsters** towards it, **Cell** by **Cell**. Walking away works, only slower. Going through the gate, or over a **Pit** or a fallen patch, costs you a **Life**, on your **Ground** too. **Monsters** are swallowed, or **Dropped** if they walk.
+_Avoid_: Suck, vacuum, wind, magnet
+
 **Armor**:
 What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
 _Avoid_: Shield (that is yours), guard, Goal
 
 **Stun**:
-Your shots stopping the **Stomper** for a while, once between two **Stomps**. It delays the next **Stomp** and costs no **Toughness**.
+Your shots stopping a **Boss** for a while: the **Stomper** once between two **Stomps**, the **Gatekeeper** once between two **Pulls** and never during one. It delays what comes next and costs no **Toughness**.
 _Avoid_: Freeze, daze
 
 ### Score
@@ -215,7 +223,7 @@ Your total for the **Run**. It is a number to beat and never makes you stronger.
 _Avoid_: Percent captured (that is your **Share**)
 
 **Points**:
-What a **Capture**, or a **Stomp** that hurts the **Stomper**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
+What a **Capture**, or anything that hurts a **Boss**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
 _Avoid_: Shards
 
 **Multiplier**:

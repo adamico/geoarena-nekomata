@@ -3692,6 +3692,622 @@ tests["the Stomper has its own music until it is destroyed"] = function()
   equal(name .. " " .. section, "board layer_1", "destroyed")
 end
 
+-- A quiet round against the Gatekeeper, whose body has its top left Cell on (x, y). It has just
+-- started to pace, and no patch shakes unless you say so. You are on your first Cell.
+local function gate_round(x, y)
+  local round = Round.new(World2[3])
+  round.spawn_wait = math.huge
+  round.collapse.wait = math.huge
+  round.board.shards = {}
+  round.board.armor = 0 -- open
+  local boss = round.boss
+  while boss.mood ~= "pacing" do round:update(DT, intent()) end
+  boss.x, boss.y, boss.from_x, boss.from_y, boss.glide = x or 14, y or 4, x or 14, y or 4, 1
+  return round, boss
+end
+
+-- Let time pass as long as `test()` says so.
+local function run_while(round, test)
+  local time = 0
+  while test() do
+    round:update(DT, intent())
+    time = time + DT
+    if time > 60 then error("it never ends", 2) end
+  end
+end
+
+local TOP, BOTTOM = World2[3].collapse.bridges[1], World2[3].collapse.bridges[2]
+
+-- Its gate opens now, right where it is.
+local function open_gate(round)
+  local boss = round.boss
+  boss.heard = { x = boss.x + 0.5, y = boss.y + 0.5 }
+  until_mood(round, "pulling")
+end
+
+-- It heard a Capture at that spot, in cells from the top left corner.
+local function call(round, x, y) round.boss.heard = { x = x, y = y } end
+
+-- The bridge it steps onto next.
+local function bridge_taken(round)
+  for _ = 1, 30 / DT do
+    round:update(DT, intent())
+    local boss = round.boss
+    if boss.x > 5 and boss.x < 12 then return boss.y == TOP.y and "top" or "bottom" end
+  end
+  return "none"
+end
+
+tests["gatekeeper: it comes in the hall you aren't in, and starts to pace after 3 s"] = function()
+  local round = Round.new(World2[3])
+  equal(round.boss.kind, "gatekeeper", "Boss")
+  run(round, 2.9)
+  equal(round.boss.mood, "arriving", "mood")
+  run(round, 0.2)
+  equal(round.boss.mood, "pacing", "mood")
+  equal(round.boss.x >= 12, true, "in the right hall")
+end
+
+tests["gatekeeper: it hears a Capture anywhere and crosses the nearest bridge to it"] = function()
+  for row, expected in pairs({ [2] = "top", [9] = "bottom" }) do
+    local round = gate_round(14, row == 2 and 2 or 7)
+    stand(round, 2, row)
+    run(round, 0.1, { capture = true })
+    equal(bridge_taken(round), expected, "bridge")
+    equal(round.boss.bridge, expected == "top" and TOP or BOTTOM, "the bridge it shows")
+  end
+end
+
+tests["gatekeeper: it keeps to 3 Cells per second, then 3.5 and 4"] = function()
+  for i, speed in ipairs({ 3, 3.5, 4 }) do
+    local round, boss = gate_round(12, 2)
+    boss.toughness = 4 - i
+    call(round, 2.5, 3.5)
+    run_while(round, function() return boss.x == 12 end)
+    local time = 0
+    while boss.x > 5 and time < 5 do
+      round:update(DT, intent())
+      time = time + DT
+    end
+    equal(math.abs(time - 6 / speed) < 0.2, true, "six Cells in " .. time)
+  end
+end
+
+tests["gatekeeper: a new Capture turns it around, but not on a bridge"] = function()
+  local round, boss = gate_round(12, 2)
+  call(round, 2.5, 3.5)
+  run_while(round, function() return boss.x > 11 end)
+  call(round, 17.5, 3.5)
+  local farthest = boss.x
+  for _ = 1, 3 / DT do
+    round:update(DT, intent())
+    farthest = math.min(farthest, boss.x)
+  end
+  equal(farthest, 5, "it finished crossing")
+  round, boss = gate_round(16, 2)
+  call(round, 2.5, 3.5)
+  run_while(round, function() return boss.x > 14 end)
+  call(round, 17.5, 3.5)
+  run(round, 2)
+  equal(boss.x >= 14, true, "it turned around")
+end
+
+tests["gatekeeper: it avoids a bridge that is all yours, unless there is no other way"] = function()
+  for _, case in ipairs({ { false, false, "top" }, { true, false, "bottom" }, { true, true, "top" } }) do
+    local round = gate_round(14, 2)
+    if case[1] then own(round, patch_cells(TOP)) end
+    if case[2] then own(round, patch_cells(BOTTOM)) end
+    call(round, 2.5, 3.5)
+    equal(bridge_taken(round), case[3], "bridge")
+  end
+  local round = gate_round(14, 2)
+  own(round, patch_cells(TOP))
+  let_fall(round, BOTTOM)
+  round.boss.x, round.boss.y = 14, 2
+  call(round, 2.5, 3.5)
+  equal(bridge_taken(round), "top", "with the other bridge gone")
+end
+
+-- Lure it onto the top bridge, all yours or without `missing` of its Cells.
+local function lure(round, missing)
+  local boss = round.boss
+  boss.x, boss.y, boss.from_x, boss.from_y = 12, 2, 12, 2
+  own(round, patch_cells(BOTTOM))
+  own(round, patch_cells(TOP))
+  if missing then round.board:erase({ missing }) end
+  call(round, 2.5, 3.5)
+end
+
+-- Its whole body has just arrived on the top bridge.
+local function put_on_bridge(boss)
+  boss.x, boss.from_x, boss.y, boss.from_y, boss.glide = 9, 9, 2, 2, 1
+  boss.crossing, boss.bridge, boss.mood = true, TOP, "walking"
+end
+
+tests["gatekeeper: a bridge that is all yours falls under its whole body, and comes back without your color"] = function()
+  local round, boss = gate_round()
+  lure(round)
+  run_while(round, function() return boss.x > 10 end)
+  run(round, 0.2)
+  equal(boss.toughness, 3, "toughness with a part of it still off the bridge")
+  local fell = saw(round, 1, {}, "gatekeeper_fell")
+  equal(fell, true, "it fell")
+  equal(boss.toughness, 2, "toughness")
+  equal(boss:is_on_floor(), false, "on the floor")
+  for _, cell in ipairs(patch_cells(TOP)) do equal(round.board:has_floor(cell.x, cell.y), false, "floor") end
+  run(round, 7.8)
+  equal(round.board:has_floor(8, 2), false, "floor just before 8 s")
+  equal(saw(round, 0.4, {}, "bridge_returned"), true, "the bridge is back")
+  equal(round.board:has_floor(8, 2), true, "floor")
+  equal(owned_at(round, patch_cells(TOP)), 0, "Cells of yours on it")
+  equal(owned_at(round, patch_cells(BOTTOM)), 12, "Cells of yours on the other")
+end
+
+tests["gatekeeper: a bridge with one Cell missing holds"] = function()
+  local round, boss = gate_round()
+  round.board.capture = function() end
+  lure(round, { x = 11, y = 4 })
+  equal(bridge_taken(round), "top", "bridge")
+  run(round, 4)
+  equal(boss.toughness, 3, "toughness")
+  equal(boss.x <= 5, true, "on the other side")
+end
+
+tests["gatekeeper: below a Share of 30% its Armor is closed, and your bridge holds it"] = function()
+  for cells, toughness in pairs({ [49] = 3, [50] = 2 }) do -- of 164
+    local round, boss = gate_round()
+    round.board.armor = World2[3].armor
+    lure(round)
+    own_first(round, cells)
+    local held = 0
+    for _ = 1, 4 / DT do
+      round:update(DT, intent())
+      held = held + count_events(round, "gatekeeper_held")
+    end
+    equal(boss.toughness, toughness, "toughness with " .. cells .. " Cells")
+    equal(held, toughness == 3 and 1 or 0, "told that the bridge held")
+  end
+end
+
+tests["gatekeeper: a Capture that finishes the bridge under it lets it fall at once"] = function()
+  local round, boss = gate_round()
+  lure(round, { x = 11, y = 4 })
+  round.player.ranks.laser = 3
+  run_while(round, function() return boss.x > 9 end)
+  boss:struck(round)
+  run(round, 0.5)
+  equal(boss.toughness, 3, "toughness before")
+  round.board:claim(11, 4)
+  run(round, 0.1)
+  equal(boss.toughness, 2, "toughness")
+end
+
+tests["gatekeeper: 3 s after a fall it is back up in the hall you aren't in"] = function()
+  for _, column in ipairs({ 3, 16 }) do
+    for seed = 1, 20 do
+      math.randomseed(seed)
+      local round, boss = gate_round()
+      stand(round, column, 9)
+      lure(round)
+      run_while(round, function() return boss.toughness == 3 end)
+      run(round, 2.8)
+      equal(boss:is_on_floor(), false, "too early")
+      equal(saw(round, 0.3, {}, "climbed"), true, "it has climbed up")
+      equal(column == 3 and boss.x >= 12 or column == 16 and boss.x <= 5, true, "in the other hall")
+    end
+  end
+end
+
+tests["gatekeeper: you on its bridge take the usual Hit, and Dashers and Exploders are Dropped"] = function()
+  local round, boss = gate_round()
+  local far = add_dasher(round, 9, 3)
+  local exploder = Exploder.new(7.5, 2.5)
+  far.update, exploder.update = function() end, function() end
+  table.insert(round.monsters, exploder)
+  lure(round)
+  put_on_bridge(boss)
+  stand(round, 8, 4)
+  round:update(DT, intent())
+  equal(boss.toughness, 2, "toughness")
+  equal(round.stats.hits, 1, "Hits")
+  equal(#round.monsters, 0, "Monsters left")
+  round, boss = gate_round()
+  lure(round)
+  put_on_bridge(boss)
+  stand(round, 8, 4, 2)
+  round.player.rotation = 2
+  round:update(DT, intent())
+  equal(round.player.lives .. "," .. round.player.size, "3,1", "Lives and Size")
+  equal(round.board:has_floor(round.player.x, round.player.y), true, "floor under you")
+end
+
+-- Beat it by its own rules, and stop as the last bridge falls.
+local function beaten_round()
+  local round, boss = gate_round()
+  boss.toughness = 1
+  lure(round)
+  run_while(round, function() return boss.toughness > 0 end)
+  return round, boss
+end
+
+tests["gatekeeper: after its third fall everything is calm, and the Door is under that bridge once it is back"] = function()
+  local round, boss = beaten_round()
+  equal(boss.mood, "destroyed", "mood")
+  equal(round.calm, true, "calm")
+  run(round, 7.8)
+  equal(round.board.door, nil, "Door while the bridge is gone")
+  run(round, 0.4)
+  local door = round.board.door
+  equal(door ~= nil and door.x >= 8 and door.x <= 11 and door.y >= 2 and door.y <= 4, true, "Door under it")
+  leave(round)
+  equal(round.outcome, "cleared", "outcome")
+end
+
+tests["gatekeeper: what shakes or is gone at its end is there again, and nothing falls after it"] = function()
+  local round, boss = gate_round()
+  boss.toughness = 1
+  let_fall(round, { x = 2, y = 5, w = 4, h = 3 })
+  lure(round)
+  put_on_bridge(boss)
+  round.collapse:shake_for({}, { x = 15, y = 5, w = 3, h = 3 }, 1)
+  round.collapse.wait = 0.5
+  round:update(DT, intent())
+  equal(round.calm, true, "calm")
+  for _ = 1, 20 / DT do
+    round:update(DT, intent())
+    equal(count_events(round, "collapsed") + count_events(round, "shook"), 0, "new Collapses")
+  end
+  equal(fallen_cells(round), "", "fallen Cells")
+end
+
+tests["gatekeeper: it trembles for 1 s, then the gate is open for 2.5 s"] = function()
+  local round, boss = gate_round(14, 5)
+  call(round, 14.5, 5.5)
+  until_mood(round, "trembling")
+  local warned = until_mood(round, "pulling")
+  equal(math.abs(warned - 1) < 0.05, true, "warning of " .. warned)
+  local open = until_mood(round, "pacing")
+  equal(math.abs(open - 2.5) < 0.05, true, "open for " .. open)
+  equal(boss.x .. "," .. boss.y, "14,5", "where it heard you")
+end
+
+tests["gatekeeper: the open gate drags you in, and going through it costs a Life, on your Ground and with Shields"] = function()
+  local round, boss = gate_round(14, 5)
+  own_first(round, 180)
+  stand(round, 15, 9, 2)
+  open_gate(round)
+  stand(round, 15, 9, 2)
+  round.player.shields = 2
+  local killer
+  for _ = 1, 1.5 / DT do
+    round:update(DT, intent())
+    for _, event in ipairs(round.events) do if event.name == "lost_life" then killer = event.detail end end
+  end
+  equal(killer, "gate", "what took a Life")
+  equal(round.player.lives, 2, "Lives")
+  equal(boss.mood, "pacing", "the gate shut")
+  equal(round.player.x .. "," .. round.player.y, "1,1", "where you start again")
+end
+
+tests["gatekeeper: the pull goes along the row or the column on which you are farther from it"] = function()
+  for _, case in ipairs({ { 12, 5, "13,5" }, { 14, 10, "14,9" }, { 17, 10, "17,9" }, { 18, 5, "17,5" } }) do
+    local round = gate_round(14, 5)
+    stand(round, 1, 1)
+    open_gate(round)
+    stand(round, case[1], case[2])
+    round:update(DT, intent())
+    equal(cell_of(round.player), case[3], "from " .. case[1] .. "," .. case[2])
+    equal(round.player.dragged, true, "dragged")
+  end
+  local round = gate_round(14, 5) -- its middle is on (15, 6)
+  open_gate(round)
+  stand(round, 15, 1)
+  round:update(DT, intent())
+  equal(cell_of(round.player), "15,2", "5 Cells away")
+  stand(round, 9, 8)
+  run(round, 0.5)
+  equal(cell_of(round.player), "9,8", "out of the circle")
+end
+
+tests["gatekeeper: being dragged over a Pit or a fallen patch costs a Life"] = function()
+  for _, fallen in ipairs({ false, true }) do
+    local round = gate_round(fallen and 14 or 5, fallen and 5 or 6)
+    stand(round, 18, 1)
+    open_gate(round)
+    if fallen then round.board:let_fall({ { x = 15, y = 9 } }) end
+    stand(round, fallen and 15 or 9, fallen and 10 or 4)
+    local detail = detail_of(round, 1.5, {}, "lost_life")
+    equal(detail, "gate_pit", "what took a Life")
+    equal(round.player.lives, 2, "Lives")
+  end
+end
+
+tests["gatekeeper: Invulnerable you aren't pulled, and lose no second Life"] = function()
+  local round = gate_round(14, 5)
+  open_gate(round)
+  stand(round, 15, 9)
+  round.player.invulnerable = math.huge
+  run(round, 2)
+  equal(cell_of(round.player), "15,9", "where you are")
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["gatekeeper: steps away from the open gate are slower, and Speed helps"] = function()
+  local times = {}
+  for rank = 0, 3 do
+    local round = gate_round(3, 2)
+    stand(round, 16, 9)
+    open_gate(round)
+    stand(round, 6, 3)
+    round.player.ranks.speed = rank
+    round:update(DT, intent({ move_x = 1 }))
+    times[rank] = 0
+    while round.player.pull do
+      round:update(DT, intent({ move_x = 1 }))
+      times[rank] = times[rank] + DT
+      if times[rank] > 2.5 then break end
+    end
+    equal(round.stats.hits, 0, "Hits")
+    if rank > 0 then equal(times[rank] < times[rank - 1], true, "faster with Rank " .. rank) end
+  end
+  equal(times[0] > 3 / 6, true, "slower than usual: " .. times[0])
+end
+
+tests["gatekeeper: Dashers and Hunters are swallowed, and Dashers Dropped on the way"] = function()
+  local round = gate_round(14, 5)
+  add_dasher(round, 15, 9)
+  add_hunter(round, 17.5, 9.5)
+  table.insert(round.monsters, Exploder.new(17.5, 5.5))
+  local far = add_dasher(round, 2, 9)
+  open_gate(round)
+  local eaten = 0
+  for _ = 1, 2.4 / DT do
+    round:update(DT, intent())
+    eaten = eaten + count_events(round, "swallowed")
+  end
+  equal(eaten, 3, "swallowed")
+  equal(#round.monsters == 1 and round.monsters[1] == far, true, "only the far one is left")
+  round = gate_round(12, 6) -- its middle is on (13, 7)
+  open_gate(round)
+  add_dasher(round, 11, 4)
+  equal(saw(round, 2, {}, "dropped"), true, "Dropped into the Pit")
+end
+
+tests["gatekeeper: a Monster that isn't swallowed goes on when the gate shuts"] = function()
+  local round, boss = gate_round(14, 5)
+  open_gate(round)
+  boss.wait = 0.1
+  local dasher = add_dasher(round, 15, 10)
+  run(round, 0.05)
+  equal(dasher.pulled, true, "pulled")
+  run(round, 0.2)
+  equal(dasher.pulled, nil, "pulled")
+  run(round, 1)
+  equal(dasher.x % 1 .. "," .. dasher.y % 1, "0.5,0.5", "on the middle of a Cell")
+end
+
+tests["gatekeeper: its touch costs a Life, but only a push when you are Safe"] = function()
+  for _, safe in ipairs({ true, false }) do
+    local round = gate_round(14, 5)
+    if safe then own_first(round, 180) end
+    stand(round, 15, 6, 2)
+    local detail = detail_of(round, 0.05, {}, "lost_life")
+    equal(detail, not safe and "touch" or nil, "what took a Life")
+    equal(round:is_under_boss(), false, "under it")
+  end
+end
+
+tests["gatekeeper: a shot Stuns it once between two openings, and never while the gate is open"] = function()
+  for rank = 1, 3 do
+    local round, boss = gate_round(14, 5)
+    round.player.ranks.laser = rank
+    boss:struck(round)
+    run(round, rank - 0.1)
+    equal(boss.mood, "stunned", "mood near the end at Rank " .. rank)
+    run(round, 0.2)
+    equal(boss.mood, "pacing", "mood after it")
+    boss:struck(round)
+    equal(boss.mood, "pacing", "mood after another shot")
+    open_gate(round)
+    boss:struck(round)
+    equal(boss.mood, "pulling", "mood while the gate is open")
+    until_mood(round, "pacing")
+    boss:struck(round)
+    equal(boss.mood, "stunned", "mood after the next one")
+    equal(boss.toughness, 3, "toughness")
+  end
+end
+
+tests["gatekeeper: after 6 s without a Noise it opens the gate in the hall where you own most, then in the other"] = function()
+  local round, boss = gate_round(14, 5)
+  own(round, patch_cells({ x = 13, y = 8, w = 2, h = 2 }))
+  stand(round, 1, 1)
+  local quiet = 0
+  while boss.mood == "pacing" and quiet < 10 do
+    round:update(DT, intent())
+    quiet = quiet + DT
+  end
+  equal(quiet >= 5.9 and quiet < 6.5, true, "patience of " .. quiet)
+  until_mood(round, "pulling")
+  equal(boss.x >= 12, true, "in the right hall")
+  until_mood(round, "pacing")
+  until_mood(round, "pulling")
+  equal(boss.x <= 5, true, "in the left hall")
+end
+
+tests["gatekeeper: with no way across it paces in its hall until there is one"] = function()
+  local round, boss = gate_round(14, 5)
+  round.collapse:drop(TOP)
+  round.collapse:drop(BOTTOM)
+  round.board:let_fall(patch_cells(TOP))
+  round.board:let_fall(patch_cells(BOTTOM))
+  call(round, 2.5, 5.5)
+  for _ = 1, 7.5 / DT do
+    round:update(DT, intent())
+    equal(boss.mood, "pacing", "mood")
+  end
+  equal(bridge_taken(round) ~= "none", true, "it crosses once a bridge is back")
+end
+
+tests["gatekeeper: what it stands on, or needs on its way across, falls only once it has gone"] = function()
+  local round, boss = gate_round(12, 2)
+  call(round, 2.5, 3.5)
+  run_while(round, function() return boss.x > 11 end)
+  round.collapse:shake_for({}, { x = 8, y = 2, w = 3, h = 3 }, 0.2)
+  for _ = 1, 3 / DT do
+    round:update(DT, intent())
+    for _, cell in ipairs(boss:cells()) do equal(round.board:has_floor(cell.x, cell.y), true, "floor under it") end
+  end
+  run(round, 0.2)
+  equal(round.board:has_floor(8, 2), false, "floor behind it")
+end
+
+tests["gatekeeper: while its bridge is gone nothing else that would cut off more can fall"] = function()
+  local round, boss = gate_round()
+  lure(round)
+  put_on_bridge(boss)
+  local exploder = swelling(round, 9, 8) -- on the other bridge
+  equal(boss.toughness, 2, "toughness")
+  equal(exploder.mood ~= "swelling" or exploder.fall.mood == "still", true, "it swells no more")
+  equal(round.collapse:may_take(BOTTOM), false, "the last bridge")
+  run(round, 7)
+  equal(round.board:is_all_solid_ground(patch_cells(BOTTOM)), true, "the last bridge still stands")
+end
+
+tests["gatekeeper: ordinary Collapses stay inside the halls"] = function()
+  local round = gate_round()
+  for _ = 1, 200 do
+    local patch = round.collapse:pick()
+    equal(patch.x + patch.w <= 8 or patch.x >= 12, true, "in a hall")
+  end
+end
+
+tests["gatekeeper: each fall brings more Monsters, and the first an Exploder"] = function()
+  for i, expected in ipairs({ "3,1,0", "4,2,1", "5,4,1" }) do
+    local round = gate_round()
+    round.boss.toughness = 4 - i
+    round.boss.update = function() end
+    round.spawn_wait = 0
+    local most = { dasher = 0, hunter = 0, exploder = 0 }
+    for _ = 1, 40 / DT do
+      round:update(DT, intent())
+      local count = { dasher = 0, hunter = 0, exploder = 0 }
+      for _, monster in ipairs(round.monsters) do count[monster.kind] = count[monster.kind] + 1 end
+      for kind, number in pairs(count) do most[kind] = math.max(most[kind], number) end
+      round.player.invulnerable = 1
+    end
+    equal(most.dasher .. "," .. most.hunter .. "," .. most.exploder, expected, "after " .. i - 1 .. " falls")
+  end
+end
+
+tests["gatekeeper: it never stands on your first Cell, however you call it"] = function()
+  local round, boss = gate_round(4, 4)
+  stand(round, 16, 9)
+  call(round, 0.5, 0.5)
+  for _ = 1, 6 / DT do
+    round:update(DT, intent())
+    equal(boss:covers(1, 1), false, "on it")
+  end
+end
+
+tests["gatekeeper: it doesn't open its gate while a hole shuts you in with it"] = function()
+  local round, boss = gate_round(1, 4)
+  stand(round, 1, 1)
+  let_fall(round, { x = 4, y = 1, w = 4, h = 3 }) -- you are in the three columns left of it
+  round.board:let_fall(patch_cells({ x = 4, y = 4, w = 1, h = 1 }))
+  boss.x, boss.y, boss.from_x, boss.from_y = 1, 4, 1, 4
+  for _ = 1, 7 / DT do
+    call(round, 1.5, 4.5)
+    round:update(DT, intent())
+    equal(boss.mood == "trembling", false, "it trembles")
+  end
+  equal(saw(round, 5, {}, "gate_warning"), true, "it does once the floor is back")
+end
+
+tests["gatekeeper: after you lost a Life it hears nothing for a moment"] = function()
+  local round, boss = gate_round(14, 5)
+  boss:life_lost(round)
+  stand(round, 3, 8)
+  run(round, 1.4, { capture = true })
+  equal(boss.heard, nil, "what it heard at once")
+  run(round, 2)
+  stand(round, 5, 8)
+  run(round, 0.2, { capture = true })
+  equal(boss.heard ~= nil, true, "what it heard later")
+end
+
+-- The steps of the shortest way out of the gate's reach, over floor and around its body.
+local function way_out(round, x, y)
+  local boss, board = round.boss, round.board
+  local cx, cy = boss:cells_centre()
+  local seen, queue, place = { [board:index(x, y)] = true }, { { x = x, y = y } }, 1
+  while queue[place] do
+    local spot = queue[place]
+    place = place + 1
+    if util.vec_dist({ x = spot.x - 0.5, y = spot.y - 0.5 }, { x = cx, y = cy }) > Tuning.gatekeeper_reach then
+      local steps = {}
+      while spot.before do
+        table.insert(steps, 1, { x = spot.x - spot.before.x, y = spot.y - spot.before.y })
+        spot = spot.before
+      end
+      return steps
+    end
+    for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      local nx, ny = spot.x + side[1], spot.y + side[2]
+      local i = board:index(nx, ny)
+      if board:has_floor(nx, ny) and not seen[i] and not boss:covers(nx, ny) then
+        seen[i] = true
+        table.insert(queue, { x = nx, y = ny, before = spot })
+      end
+    end
+  end
+end
+
+-- From every Cell in reach of its gate at (left, top), walk out from the moment it trembles.
+-- Its reach stays the same for you and it stays where it is, whatever you do.
+local function escape_all(left, top)
+  local round, boss = gate_round(left, top)
+  local reach, player, tried = Tuning.gatekeeper_reach, round.player, 0
+  for y = 1, Board.ROWS do
+    for x = 1, Board.COLS do
+      local far = util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = left + 0.5, y = top + 0.5 }) > reach
+      if not far and round.board:has_floor(x, y) and not boss:covers(x, y) then
+        tried = tried + 1
+        boss.mood, boss.wait, boss.target = "trembling", Tuning.gatekeeper_warning, nil
+        round.player.pull = nil
+        stand(round, x, y)
+        local steps, what = way_out(round, x, y), ("%d,%d with its body at %d,%d"):format(x, y, left, top)
+        equal(steps ~= nil, true, "a way out from " .. what)
+        local time = 0
+        for _, side in ipairs(steps) do
+          local to_x, to_y = player.x + side.x, player.y + side.y
+          while cell_of(player) ~= to_x .. "," .. to_y do
+            round:update(1 / 30, intent({ move_x = side.x, move_y = side.y }))
+            time = time + 1 / 30
+            equal(round.stats.hits, 0, "Hits from " .. what)
+            if time > 5 then error("stuck from " .. what) end
+          end
+        end
+        equal(time < 3.5, true, "out before it shuts, from " .. what)
+      end
+    end
+  end
+  return tried
+end
+
+-- One test for each column it can stand on, as the engine stops a frame that takes too long.
+for left = 1, 16 do
+  if left <= 5 or left >= 12 then
+    tests["gatekeeper: you get out of its gate from every Cell without Speed, column " .. left] = function()
+      local tried = 0
+      for top = 1, Board.ROWS - 2 do
+        if left > 1 or top > 1 then tried = tried + escape_all(left, top) end
+      end
+      equal(tried > 100, true, "Cells tried")
+    end
+  end
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
 local FRAMES = 40
