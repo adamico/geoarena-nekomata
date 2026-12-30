@@ -1,0 +1,53 @@
+-- The Boards of World 3, where your Ground is attacked. No Run plays them yet: they are
+-- for test pages. They are data like those in boards.lua, and have:
+--
+--   start   the Cell you start on, { x, y }, where the first one is a Pit
+--   hearts  if true, Hearts come and spread Blight over your Ground: see blight.lua
+--
+-- Their `pressure` can also bring the `blighter`, which needs `hearts`.
+
+local World2 = require("src.world_2")
+
+return {
+  {
+    floor = {
+      "#####........#####",
+      "#####........#####",
+      "#####........#####",
+      "..................",
+      "..................",
+      "..................",
+      "..................",
+      "#####........#####",
+      "#####........#####",
+      "#####........#####",
+    },
+    start = { x = 1, y = 4 },
+    goal = 0.6,
+    pressure = World2[1].pressure,
+    hearts = true,
+  },
+  {
+    -- One winding path, with corners at its ends to trap a Blighter in.
+    floor = {
+      ".....##...........",
+      ".....##...........",
+      ".....##...........",
+      ".....##....##.....",
+      ".....##....##.....",
+      ".....##....##.....",
+      ".....##....##.....",
+      "...........##.....",
+      "...........##.....",
+      "...........##.....",
+    },
+    goal = 0.6,
+    -- That of 2-2, with Blighters in place of the Exploders.
+    pressure = {
+      { below = 0.2, dasher = 3, hunter = 1, blighter = 1, hunter_speed = 0.7, interval = 2.5 },
+      { below = 0.4, dasher = 4, hunter = 2, blighter = 1, hunter_speed = 0.85, interval = 2 },
+      { below = 1, dasher = 5, hunter = 4, blighter = 2, hunter_speed = 1, interval = 1.5 },
+    },
+    hearts = true,
+  },
+}

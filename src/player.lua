@@ -10,16 +10,14 @@ local Player = {}
 Player.__index = Player
 
 -- `number` is their place in the Round's list, which also sets the `partner` of each of two.
--- They start in the corner (x, y), and again
--- after each lost Life.
+-- (x, y) is the cell they start on.
 function Player.new(number, x, y)
   local player = setmetatable({
     number = number,
-    start_x = x, start_y = y,
     ranks = { speed = 0, capture = 0, laser = 0 },
     bar = PowerBar.new(),
   }, Player)
-  player:enter()
+  player:enter(x, y)
   return player
 end
 
@@ -45,13 +43,14 @@ function Player:keep(power)
   end
 end
 
--- Start on a board, as a Dot in your corner. Your Ranks come along from the one before;
--- your Form, your shields and the shards you haven't spent don't.
-function Player:enter()
+-- Start on a board, as a Dot at (x, y), and again there after each lost Life. Your Ranks come
+-- along from the one before; your Form, your shields and the shards you haven't spent don't.
+function Player:enter(x, y)
+  self.start_x, self.start_y = x, y
   self.is_out = false -- have you left through the Door, before your Partner?
   self.bar:clear()
   self:calm_down()
-  self:place(self.start_x, self.start_y)
+  self:place(x, y)
 end
 
 function Player:calm_down()
@@ -61,6 +60,8 @@ function Player:calm_down()
   self.capturing = false
   self.leaving = 0 -- how far along you are, from 0 to 1
   self.has_let_go = true -- of the capture button, since your last capture or Hit?
+  self.was_given_away = false -- by Blight, a moment ago?
+  self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see pull.lua
 end
 
 function Player:stand_at(x, y)
@@ -68,6 +69,8 @@ function Player:stand_at(x, y)
   self.from_x, self.from_y = x, y
   self.glide = 1
   self.pushed = false -- is the body sliding because something pushed it?
+  self.dragged = false -- is it making a step that a pull made?
+  self.resists = false -- is it making one away from where a pull comes from?
   self.next_axis = "x"
   self.queued = nil
 end
@@ -143,6 +146,14 @@ function Player:is_hidden(board)
     or board:is_all_solid_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
 end
 
+-- Is any part of your body on Blight? Then every Monster knows where you are.
+function Player:is_given_away(board)
+  for _, cell in ipairs(self:cells()) do
+    if board:is_blight(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
 -- Is there room for your body on those cells? Your Partner's is as solid as the edge of
 -- the board, and a step frees the cells it leaves as soon as it starts.
 function Player:has_room(board, cells)
@@ -158,15 +169,46 @@ function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
   if not self:has_room(board, cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
-  self.from_x, self.from_y = self.x, self.y
-  self.x, self.y = self.x + dx, self.y + dy
-  self.glide = 0
-  self.pushed = false
+  self:take_step(dx, dy)
+  self.pushed, self.dragged = false, false
   self.next_axis = dx ~= 0 and "y" or "x"
   return true
 end
 
--- Slide to the nearest place where no cell of the body is one that `is_taken(x, y)`.
+function Player:take_step(dx, dy)
+  local before = self:distance_to_pull()
+  self.from_x, self.from_y = self.x, self.y
+  self.x, self.y = self.x + dx, self.y + dy
+  self.glide = 0
+  self.resists = self:distance_to_pull() > before
+end
+
+-- How far your pivot is from what pulls it. Zero if nothing does.
+function Player:distance_to_pull()
+  local pull = self.pull
+  return pull and util.vec_dist({ x = self.x - 0.5, y = self.y - 0.5 }, pull) or 0
+end
+
+-- One step that you don't choose, also over a pit. Returns false if there is no room for it.
+function Player:drag(board, dx, dy)
+  if not self:has_room(board, Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)) then return false end
+  self:take_step(dx, dy)
+  self.pushed, self.dragged = true, true
+  self.queued = nil
+  self.capturing = false
+  return true
+end
+
+-- In cells per second. A pull takes its own speed off that of a step away from it.
+function Player:step_speed()
+  local speed = Tuning.by_rank(Tuning.speed, self:rank("speed"))
+  if not self.pull then return speed end
+  if self.dragged then return self.pull.rate end
+  return self.resists and speed - self.pull.rate or speed
+end
+
+-- Slide to the nearest place with room for your body where no cell of it is one that
+-- `is_taken(x, y)`.
 function Player:push_out(board, is_taken)
   local tx, ty = self:trail()
   local from = { x = self.x + tx, y = self.y + ty }
@@ -176,7 +218,7 @@ function Player:push_out(board, is_taken)
       local distance = util.vec_dist(from, { x = x, y = y })
       if distance < nearest and board:has_floor(x, y) then
         local cells = Forms.cells(self.size, self.rotation, x, y)
-        local free = board:has_all(cells)
+        local free = self:has_room(board, cells)
         for _, cell in ipairs(cells) do free = free and not is_taken(cell.x, cell.y) end
         if free then nearest, best_x, best_y = distance, x, y end
       end
@@ -186,15 +228,15 @@ function Player:push_out(board, is_taken)
   self.from_x, self.from_y = from.x, from.y
   self.x, self.y = best_x, best_y
   self.glide = 0
-  self.pushed = true
+  self.pushed, self.dragged, self.resists = true, false, false
   self.queued = nil
   self.capturing = false
 end
 
--- With nothing under your pivot, slide to the nearest floor where your Partner leaves room.
+-- With nothing under your pivot, slide to the nearest floor.
 function Player:keep_on_floor(board)
   if board:has_floor(self.x, self.y) then return end
-  self:push_out(board, function(x, y) return self:is_partner_on(x, y) end)
+  self:push_out(board, function() return false end)
 end
 
 -- Holding a diagonal alternates between its two directions.
@@ -209,17 +251,18 @@ function Player:move(dt, board, intent)
   if self:is_moving() and (intent.tap_x ~= 0 or intent.tap_y ~= 0) then
     self.queued = { x = intent.tap_x, y = intent.tap_y } -- a tap mid-step isn't lost
   end
-  local travel = Tuning.by_rank(Tuning.speed, self:rank("speed")) * dt
   if not self:is_moving() then
     if not self:choose_step(board, intent.move_x, intent.move_y) then return end
   end
-  self.glide = self.glide + travel
+  self.glide = self.glide + self:step_speed() * dt
   if self.glide < 1 then return end
   -- Spend what is left of this frame on the next step, so speed stays even.
   local left = self.glide - 1
   self.glide = 1
+  self.dragged = false
   local queued = self.queued
   self.queued = nil
+  if self.pull and self.pull.due >= 1 then return end -- its turn
   local stepped
   if intent.move_x ~= 0 or intent.move_y ~= 0 then
     stepped = self:choose_step(board, intent.move_x, intent.move_y)

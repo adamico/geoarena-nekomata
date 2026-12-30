@@ -1,91 +1,45 @@
 -- The Stomper, the Boss of World 1: a square of plates that roam in small hops, leap
 -- off the screen, and Stomp the cells their shadow shows. Only a Stomp touches the
--- floor, and only a Stomp on cells that are all your ground hurts it. The Stomp itself is
--- in round.lua, because it concerns everything on the board.
+-- floor, and only a Stomp on cells that are all your ground hurts it. boss.lua says what
+-- the Round asks of it.
 -- (x, y) is the cell under its top left plate. As with your body it changes at once
 -- when a hop starts, and `glide` slides the plates there from (from_x, from_y).
 
 local Board = require("src.board")
+local Boss = require("src.boss")
+local Patch = require("src.patch")
+local Shockwave = require("src.shockwave")
 local Tuning = require("src.tuning")
 
-local Stomper = { kind = "stomper" }
+local Stomper = setmetatable({
+  kind = "stomper", full_toughness = Tuning.stomper_toughness, side = Tuning.stomper_side,
+}, Boss)
 Stomper.__index = Stomper
 
 local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local ON_FLOOR = { landing = true, roaming = true, stunned = true }
 
-local SIDE = Tuning.stomper_side
+local SIDE = Stomper.side
 local HALF = SIDE / 2
 
 -- The cells it covers with its top left plate on (x, y).
 local function cells_from(x, y)
-  local cells = {}
-  for dy = 0, SIDE - 1 do
-    for dx = 0, SIDE - 1 do table.insert(cells, { x = x + dx, y = y + dy }) end
-  end
-  return cells
+  return Patch.cells(Patch.square(x, y, SIDE))
 end
 
 local function sign(n) return n > 0 and 1 or n < 0 and -1 or 0 end
-
--- Every number that changes with the damage done is a list from unhurt on.
-function Stomper:by_damage(list)
-  return list[Tuning.stomper_toughness - self.toughness + 1]
-end
-
--- From 0, unhurt, to 1, destroyed.
-function Stomper:damage()
-  return (Tuning.stomper_toughness - self.toughness) / Tuning.stomper_toughness
-end
-
--- The cells it is on, or will Stomp.
-function Stomper:cells()
-  return cells_from(self.x, self.y)
-end
 
 -- Can it be touched or shot? Not while it is in the air.
 function Stomper:is_on_floor()
   return ON_FLOOR[self.mood] == true
 end
 
-local function is_covered(cell_x, cell_y, x, y)
-  return cell_x >= x and cell_x < x + SIDE and cell_y >= y and cell_y < y + SIDE
-end
-
-function Stomper:covers(cell_x, cell_y)
-  return is_covered(cell_x, cell_y, self.x, self.y)
-end
-
--- How far the plates still trail its cells, in cells.
-function Stomper:trail()
-  local behind = 1 - self.glide
-  return (self.from_x - self.x) * behind, (self.from_y - self.y) * behind
-end
-
--- The middle of its cells, in cells from the board's top left corner.
-function Stomper:cells_centre()
-  return self.x - 1 + HALF, self.y - 1 + HALF
-end
-
--- The middle of its plates, which may still be sliding there.
-function Stomper:centre()
-  local x, y = self:cells_centre()
-  local tx, ty = self:trail()
-  return x + tx, y + ty
-end
-
-function Stomper:is_touched_by(point, radius)
-  local x, y = self:centre()
-  return self:is_on_floor() and math.abs(point.x - x) <= HALF + radius and math.abs(point.y - y) <= HALF + radius
-end
-
 -- It remembers the last Noise that reached any of its plates.
 local function listen(stomper, round)
   local mx, my = stomper:centre()
-  local player = round:nearest_player(mx, my)
-  local noise = player:noise()
-  if noise == 0 then return end
-  local x, y = player:centre()
+  local player = round:nearest_player(mx, my, function(player) return player:noise() > 0 end)
+  if not player then return end
+  local noise, x, y = player:noise(), player:centre()
   local dx, dy = math.max(0, math.abs(x - mx) - HALF), math.max(0, math.abs(y - my) - HALF)
   if dx * dx + dy * dy <= noise * noise then stomper.heard = { x = x, y = y } end
 end
@@ -140,11 +94,7 @@ local function is_free(stomper, round, side)
     for _, monster in ipairs(round.monsters) do
       if monster:is_in_cell(cell.x, cell.y) then return false end
     end
-  end
-  for _, player in ipairs(round:players_inside()) do
-    for _, cell in ipairs(player:cells()) do
-      if is_covered(cell.x, cell.y, x, y) then return false end
-    end
+    if round:is_body_on(cell.x, cell.y) then return false end
   end
   return true
 end
@@ -172,40 +122,31 @@ local function glide_on(stomper, dt)
   return stomper.glide >= 1
 end
 
-local function set_wait(stomper, time)
-  stomper.wait, stomper.wait_time = time, time
-end
-
-local function wait_over(stomper, dt)
-  stomper.wait = stomper.wait - dt
-  return stomper.wait <= 0
-end
-
 local moods = util.state_machine({
   -- Not there yet.
   arriving = {
-    enter = function(stomper) set_wait(stomper, Tuning.stomper_arrival) end,
-    update = function(stomper, dt) if wait_over(stomper, dt) then return "aloft" end end,
+    enter = function(stomper) stomper:set_wait(Tuning.stomper_arrival) end,
+    update = function(stomper, dt) if stomper:wait_over(dt) then return "aloft" end end,
   },
   -- Off the screen. Its shadow is on (x, y) and doesn't move any more.
   aloft = {
-    enter = function(stomper) set_wait(stomper, stomper:by_damage(Tuning.stomper_shadow)) end,
+    enter = function(stomper) stomper:set_wait(stomper:by_damage(Tuning.stomper_shadow)) end,
     update = function(stomper, dt, round)
-      if not wait_over(stomper, dt) then return end
-      round:stomp()
-      return stomper.toughness > 0 and "landing" or "destroyed"
+      if not stomper:wait_over(dt) then return end
+      stomper:stomp(round)
+      if stomper.toughness > 0 then return "landing" end
     end,
   },
   landing = {
     enter = function(stomper)
-      set_wait(stomper, Tuning.stomper_landing)
+      stomper:set_wait(Tuning.stomper_landing)
       stomper.roam_left = Tuning.stomper_roam
       stomper.was_stunned = false
     end,
-    update = function(stomper, dt) if wait_over(stomper, dt) then return "roaming" end end,
+    update = function(stomper, dt) if stomper:wait_over(dt) then return "roaming" end end,
   },
   roaming = {
-    enter = function(stomper) set_wait(stomper, 0) end,
+    enter = function(stomper) stomper:set_wait(0) end,
     update = function(stomper, dt, round)
       stomper.roam_left = stomper.roam_left - dt
       if not glide_on(stomper, dt) then return end
@@ -216,16 +157,16 @@ local moods = util.state_machine({
         round:emit("leapt", stomper:centre())
         return "leaping"
       end
-      if wait_over(stomper, dt) then
-        set_wait(stomper, stomper:by_damage(Tuning.stomper_hop_pause))
+      if stomper:wait_over(dt) then
+        stomper:set_wait(stomper:by_damage(Tuning.stomper_hop_pause))
         hop(stomper, round)
       end
     end,
   },
   leaping = {
-    enter = function(stomper) set_wait(stomper, Tuning.stomper_leap) end,
+    enter = function(stomper) stomper:set_wait(Tuning.stomper_leap) end,
     update = function(stomper, dt, round)
-      if not wait_over(stomper, dt) then return end
+      if not stomper:wait_over(dt) then return end
       -- You may have finished that area since it left the floor.
       if count_yours(round, stomper.target_x, stomper.target_y) == SIDE * SIDE then
         local target = choose_target(stomper, round)
@@ -242,7 +183,7 @@ local moods = util.state_machine({
   stunned = {
     update = function(stomper, dt)
       glide_on(stomper, dt)
-      if wait_over(stomper, dt) then return "roaming" end
+      if stomper:wait_over(dt) then return "roaming" end
     end,
   },
   destroyed = { update = function() end },
@@ -254,14 +195,15 @@ function Stomper.new()
   local stomper = setmetatable({
     x = x, y = y, from_x = x, from_y = y, glide = 1,
     dx = 0, dy = 1, -- the way it hops or leaps
-    toughness = Tuning.stomper_toughness,
+    toughness = Stomper.full_toughness,
+    crater = nil, -- the cells of its last Stomp, once it is destroyed
   }, Stomper)
   moods:change(stomper, "arriving")
   return stomper
 end
 
--- A shot of `shooter` has hit it. Once between two Stomps that Stuns it, for longer with a better
--- laser. All other shots do nothing.
+-- A shot of `shooter` has hit it. Once between two Stomps that Stuns it, for longer with a
+-- better laser. All other shots do nothing.
 function Stomper:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned then
@@ -270,13 +212,86 @@ function Stomper:struck(round, shooter)
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  set_wait(self, Tuning.by_rank(Tuning.stomper_stun, shooter:rank("laser")))
+  self:set_wait(Tuning.by_rank(Tuning.stomper_stun, shooter:rank("laser")))
   round:emit("stunned", x, y, shooter)
+end
+
+-- It comes down and destroys the Monsters below. If you had all the cells
+-- there, it is hurt, or with its armor closed it bounces off and you keep them.
+-- Otherwise, and when it is hurt, it takes them from you. Those you didn't have crack, and
+-- a Shockwave runs out from it, which is `round.wave` for as long as it runs.
+function Stomper:stomp(round)
+  local board, cells = round.board, self:cells()
+  local filled, armored = board:owns_all(cells), round:is_boss_armored()
+  local inside, safe = round:players_inside(), {}
+  for i, player in ipairs(inside) do safe[i] = player:is_safe(board) end -- before they lose any Ground
+  local hurts, blocked = filled and not armored, filled and armored
+  local missing = {}
+  for _, cell in ipairs(cells) do
+    if not board:owns(cell.x, cell.y) then table.insert(missing, cell) end
+  end
+  local x, y = self:centre()
+  if hurts then
+    self.toughness = self.toughness - 1
+    round:earn(Tuning.stomp_points, x, y, { boss = true })
+  end
+  round:emit("stomped", x, y, nil, {
+    hurts = hurts, blocked = blocked, cracks = not filled, lost = blocked and {} or board:erase(cells),
+  })
+  if self.toughness <= 0 then
+    self:end_in_crater(round)
+    return
+  end
+  board:crack(missing)
+  round.wave = not filled and Shockwave.new(self) or nil
+  for _, monster in ipairs(round.monsters) do
+    if not monster.dead and not monster.flies and self:covers(math.floor(monster.x) + 1, math.floor(monster.y) + 1) then
+      round:kill(monster)
+    end
+  end
+  round:remove_dead()
+  round:turn_back(cells)
+  for i, player in ipairs(inside) do
+    if round:is_under_boss(player) then self:push_out(round, player, safe[i], "stomp") end
+  end
+end
+
+-- The Door is where it came down.
+function Stomper:end_in_crater(round)
+  moods:change(self, "destroyed")
+  round.wave = nil
+  self.crater = self:cells()
+  round:hide_door_under(self.crater)
+  round:destroy_boss()
+end
+
+-- The front of the Shockwave hurts you wherever you are, also on your ground.
+local function update_wave(round, dt)
+  local wave = round.wave
+  if not wave then return end
+  wave:update(dt)
+  for _, player in ipairs(round:players_inside()) do
+    if not wave.spared[player] and player.invulnerable <= 0 and wave:hits(player) then
+      round:hurt_player(player, "shockwave")
+    end
+  end
+  if wave:is_over() then round.wave = nil end
+end
+
+-- The Shockwave could still reach the cell they start again on.
+function Stomper:life_lost(round, player)
+  if round.wave then round.wave.spared[player] = true end
 end
 
 function Stomper:update(dt, round)
   if self:is_on_floor() then listen(self, round) end
   moods:update(self, dt, round)
+  for _, player in ipairs(round:players_inside()) do
+    if self:is_on_floor() and round:is_under_boss(player) then
+      self:push_out(round, player, player:is_safe(round.board), "touch")
+    end
+  end
+  update_wave(round, dt)
 end
 
 return Stomper

@@ -1,7 +1,7 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
--- and leave before the Ghost gets you, then use your ground to beat the Boss.
+-- and leave before the Ghost gets you, then use your ground to beat the Boss. After it,
+-- in World 2, the floor itself falls.
 
-local Boards = require("src.boards")
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
@@ -98,18 +98,26 @@ local function draw_controls()
   end
 end
 
-local function draw_victory(game)
+local function draw_victory(game, cleared, prompt)
   local score, totals = game.run:score(), game.run:totals()
   Victory.draw(game.shown, game.run.round.players[1], {
     score = score, best = best_score(game, 1), is_best = score > game.best_before,
     time = totals.time, hits = totals.hits,
-  }, key(input.BTN1))
+  }, cleared, ("Press %s to %s"):format(key(input.BTN1), prompt))
+end
+
+local function draw_world_cleared(game)
+  draw_victory(game, "WORLD " .. game.run.world, "continue")
+end
+
+local function draw_run_cleared(game)
+  draw_victory(game, "ALL WORLDS", "play again")
 end
 
 local function draw_result(game, title, color, prompt)
   local round, score, count = game.run.round, game.run:score(), player_count(game)
   local stats = round.stats
-  View.draw(round, game.juice, score)
+  View.draw(game.run, game.juice)
   gfx.rect_fill(60, 34, 200, 128, gfx.COLOR_BLACK)
   gfx.rect(60, 34, 200, 128, color)
   View.text_centred(title, MIDDLE, 42, color, 2)
@@ -139,7 +147,7 @@ end
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
 local function start_run(game, count)
-  game.run = Run.new(Boards, count)
+  game.run = Run.new(count)
   game.title = nil -- it begins again when you come back to it
   game.best_before = best_score(game, count) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
@@ -181,6 +189,7 @@ end
 
 -- A new record only counts once the Run is over: until then it can still grow.
 local function board_jingles() return { "jingle_board" } end
+local function world_jingles() return { "jingle_world" } end
 local function victory_jingles(is_best)
   return is_best and { "jingle_world", "jingle_record", "title" } or { "jingle_world", "title" }
 end
@@ -258,7 +267,7 @@ local scenes = util.state_machine({
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
     draw = function(game)
-      View.draw(game.run.round, game.juice, game.run:score())
+      View.draw(game.run, game.juice)
       if #game.missing > 0 then Join.draw_missing(game.missing) end
     end,
   },
@@ -271,11 +280,12 @@ local scenes = util.state_machine({
       if game.keep:update(dt) and Controls.pressed(input.BTN1) then return continue_run(game, game.keep:power()) end
     end,
     draw = function(game)
-      View.draw(game.run.round, game.juice, game.run:score())
+      View.draw(game.run, game.juice)
       game.keep:draw(key(input.BTN1))
     end,
   },
-  run_cleared = result_scene(draw_victory, victory_jingles, play_again),
+  world_cleared = result_scene(draw_world_cleared, world_jingles, leave_board),
+  run_cleared = result_scene(draw_run_cleared, victory_jingles, play_again),
   -- For two:
   test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again),
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, play_again),

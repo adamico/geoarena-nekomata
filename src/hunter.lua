@@ -19,8 +19,9 @@ end
 -- Can it see the player it is after? Without one, it goes after the nearest it sees.
 local function sees(hunter, round)
   local player = round:nearest_player(hunter.x, hunter.y, function(player, distance)
-    return (not hunter.prey or player == hunter.prey)
-      and not player:is_hidden(round.board) and distance <= Tuning.hunter_sight
+    if hunter.prey and player ~= hunter.prey then return false end
+    if player:is_given_away(round.board) then return true end
+    return not player:is_hidden(round.board) and distance <= Tuning.hunter_sight
   end)
   hunter.prey = hunter.prey or player
   return player ~= nil
@@ -123,6 +124,13 @@ function Hunter:bounce(nx, ny, round)
     self.target_x = util.clamp(self.x + nx * distance, 0.5, Board.COLS - 0.5)
     self.target_y = util.clamp(self.y + ny * distance, 0.5, Board.ROWS - 0.5)
   end
+end
+
+-- A shot gives away where its `shooter` is, also from out of its sight.
+function Hunter:struck(_, shooter)
+  if self.mood == "angry" then return end
+  moods:change(self, "curious")
+  self.target_x, self.target_y = shooter:centre()
 end
 
 -- It flies, so it is never in the way on the floor.

@@ -19,9 +19,8 @@ local Tuning = {
 
   -- Laser
   fire_interval = { false, 0.7, 0.5, 0.35 }, -- seconds between shots, by L rank; rank 0 is unarmed
-  pierce_rank = 3,
   shot_speed = 14,
-  shot_range = 7,
+  shot_range = { false, 7, 12, 18 }, -- how far a shot flies, by L rank; the last is the whole width
 
   -- Loot
   max_rank = 3,
@@ -53,6 +52,34 @@ local Tuning = {
   dasher_rest = 1.5, -- after a dash or a bounce, when it notices nothing
   dasher_bounce_speed = 6,
 
+  -- Exploders
+  exploder_toughness = 5,
+  exploder_speed = 1.5, -- from cell to cell
+  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
+  exploder_pause = 0.8, -- between steps, until it hears you
+  exploder_swell = 1, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_rest = 1.5, -- after a bounce, when it hears nothing
+  exploder_bounce_speed = 6,
+
+  -- Blighters
+  blighter_first_break = 20, -- seconds until the first one comes...
+  blighter_break = 20, -- ...and until the next, after you destroy one
+  blighter_toughness = 2,
+  blighter_speed = 1, -- from cell to cell, while it spreads Blight...
+  blighter_hurry_speed = 3, -- ...and over Blight, on its way to what it can still take
+  blighter_taste = 3, -- how many steps farther than to free floor it goes for your ground
+  blighter_flee_speed = 5, -- keep it below your slowest speed
+  blighter_sight = 4, -- how close you can come before it runs...
+  blighter_calm = 0.5, -- ...and for how long it runs on after that
+  blighter_fright = 0.4, -- how long it hesitates in a corner once there is a way out again
+  lay_interval = 5, -- from one egg to the next, the first comes with its first Blight
+  egg_time = 2.5, -- until it hatches...
+  brood = 3, -- ...into so many larvae
+  most_larvae = 9, -- on the board, and in the eggs: with this many it lays no more
+  larva_toughness = 2, -- shots, as your body squashes it at once
+  larva_speed = 4.5, -- keep it below your slowest speed
+
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it
   stomper_side = 4, -- cells along each side of it
@@ -67,6 +94,22 @@ local Tuning = {
   stomper_leap = 0.7, -- from the floor to off the screen
   stomper_stun = { 0, 1, 2, 3 }, -- by L rank
 
+  -- The Gatekeeper. Lists by damage run from unhurt (0) to one fall from its end (2).
+  gatekeeper_toughness = 3, -- falls through a bridge that is all your ground to destroy it
+  gatekeeper_arrival = 3, -- before it sets off
+  gatekeeper_speed = { 3, 3.5, 4 }, -- cells per second
+  gatekeeper_patience = 6, -- how long it paces and hears nothing before it opens its gate anyway
+  gatekeeper_elsewhere = 3, -- ...and at least how far from where it did last time
+  gatekeeper_warning = 1, -- how long it trembles before that
+  gatekeeper_open = 2.5, -- how long the gate stays open
+  gatekeeper_reach = 5, -- of the pull, around its middle
+  gatekeeper_pull = { 3, 5 }, -- cells per second, at the end of its reach and beside the gate. Keep it below your slowest speed
+  gatekeeper_stun = { 0, 1, 2, 3 }, -- by L rank
+  gatekeeper_respite = 3, -- how long it hears nothing after you lose a Life
+  gatekeeper_falling = 0.8, -- after a fall: going down...
+  gatekeeper_gone = 1.2, -- ...out of sight...
+  gatekeeper_climb = 1, -- ...and coming back up
+
   -- The Collapse, on Boards that have one
   collapse_interval = { 15, 20 }, -- from one patch that starts to shake to the next: the least and the most
   collapse_warning = 3, -- how long it shakes...
@@ -74,6 +117,18 @@ local Tuning = {
   collapse_bridge_chance = 0.5, -- that it takes a bridge, and not a patch of a hall...
   collapse_columns = 4, -- ...of this size
   collapse_rows = 3,
+
+  -- Hearts and Blight, on Boards that have them
+  heart_ground = 12, -- how many cells you own before the first one comes
+  heart_interval = { -- from the end of one to the warning of the next: the least and the most, by your share then
+    { below = 0.2, 15, 20 },
+    { below = 0.4, 12, 16 },
+    { below = math.huge, 8, 12 },
+  },
+  heart_warning = 3, -- before it comes...
+  heart_time = 15, -- ...and how long until it withers
+  blight_pace = 0.7, -- from one cell it takes to the next
+  blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
 
   -- The Door, and what comes for you if you stay after the Goal
   door_distance = 4, -- it hides at least this far from everybody, if it can
@@ -98,9 +153,10 @@ local Tuning = {
   full = 1.5, -- ...and when it takes only new Cells
   max_multiplier = 5,
   shot_steps = 1, -- how far a kill raises the Multiplier, also one by a Stomp...
-  trap_steps = 2, -- ...by a Crush or a Drop...
+  trap_steps = 2, -- ...by a Crush, a Drop or a Purge...
   dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
+  fall_points = 160, -- of each fall of the Gatekeeper
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
 
   -- All Monsters

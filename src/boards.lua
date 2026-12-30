@@ -1,4 +1,4 @@
--- The Boards of a Run, in the order they are played. A Board is only data:
+-- The Boards of World 1, in the order they are played. A Board is only data:
 --
 --   floor     a picture of its Cells, with "#" where there is a Pit instead.
 --             Left out, there are no Pits
@@ -14,6 +14,9 @@
 --             time adds to the last step. Two players meet more: see tuning.lua
 --
 --   collapse  the patches of floor that can Collapse, if any: see world_2.lua
+--   start     the Cell you start on, the top left one if left out: see world_3.lua. The second of
+--             two players always starts at the bottom right
+--   hearts    if true, Hearts come and spread Blight: see world_3.lua
 --
 -- Every other number is shared by all Boards, in tuning.lua.
 
@@ -29,18 +32,6 @@ return {
     },
   },
   {
-    floor = {
-      "..................",
-      "..................",
-      "....##......##....",
-      "....##......##....",
-      "..................",
-      "..................",
-      "....##......##....",
-      "....##......##....",
-      "..................",
-      "..................",
-    },
     goal = 0.6,
     pressure = {
       { below = 0.2, dasher = 3, hunter = 1, hunter_speed = 0.7, interval = 2.5 },

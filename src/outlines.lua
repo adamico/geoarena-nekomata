@@ -21,6 +21,23 @@ local TRIANGLE = { { 9, 0 }, { -6, 7 }, { -6, 0 }, { -6, -7 } }
 local SQUASHED = { { 5, 0 }, { -8, 10 }, { -5, 0 }, { -8, -10 } }
 local DART = { { 14, 0 }, { -12, 6 }, { -6, 0 }, { -12, -6 } }
 
+-- Round, from twelve straight sides.
+local function ball(radius)
+  local points = {}
+  for i = 1, 12 do
+    local corner = util.vec_from_angle(i * math.pi / 6, radius)
+    points[i] = { corner.x, corner.y }
+  end
+  return points
+end
+local BALL, SWOLLEN = ball(7), ball(11.5)
+
+local SQUARE = { { 7, 7 }, { -7, 7 }, { -7, -7 }, { 7, -7 } }
+local SWEPT = { { 8, 5 }, { -8, 8 }, { -8, -8 }, { 8, -5 } } -- narrow in front
+
+local OVAL = { { 0, -5 }, { 3, -2 }, { 4, 1 }, { 2, 4 }, { -2, 4 }, { -4, 1 }, { -3, -2 } }
+local LARVA = { { 5, 0 }, { 1, 4 }, { -5, 2 }, { -5, -2 }, { 1, -4 } } -- a drop, its head in front
+
 -- The outline for each mood, and how fast it gets there: a rate of 10 covers
 -- two thirds of the way in a tenth of a second.
 local BY_MOOD = {
@@ -36,6 +53,18 @@ local BY_MOOD = {
     dashing = { points = DART, rate = 30 },
     resting = { points = TRIANGLE, rate = 12 },
   },
+  exploder = {
+    roaming = { points = BALL, rate = 12 },
+    coming = { points = BALL, rate = 12 },
+    swelling = { points = SWOLLEN, rate = 4 },
+    resting = { points = BALL, rate = 12 },
+  },
+  blighter = {
+    roaming = { points = SQUARE, rate = 12 },
+    fleeing = { points = SWEPT, rate = 20 },
+  },
+  egg = { lying = { points = OVAL, rate = 12 } },
+  larva = { swarming = { points = LARVA, rate = 12 } },
 }
 
 local CLOSE = 0.3 -- pixels
@@ -54,7 +83,8 @@ end
 
 -- The outline a kind of Monster has while it isn't up to anything.
 function Outlines.at_rest(kind)
-  return BY_MOOD[kind].roaming.points
+  local moods = BY_MOOD[kind]
+  return (moods.roaming or moods.lying or moods.swarming).points
 end
 
 -- The outlines of `monsters` a moment later, by Monster. Those of Monsters that

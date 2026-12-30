@@ -11,7 +11,7 @@ One floor of **Cells** to clear, and everything on it.
 _Avoid_: Arena, level, stage, map
 
 **World**:
-A group of **Boards** that share an outline and end in a **Boss**.
+A group of **Boards** that share one idea and end in a **Boss**. In World 1 they are all floor, in Worlds 2 and 3 each has a floor of its own.
 _Avoid_: Level, stage
 
 **Cell**:
@@ -19,16 +19,28 @@ One square of the floor, and the smallest thing you can own.
 _Avoid_: Tile, square (the **Square** is a **Form**)
 
 **Pit**:
-A gap in the floor that you and **Dashers** can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
+A gap in the floor that you and **Monsters** that walk can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
 _Avoid_: Wall, hole, gap, void
 
 **Collapse**:
-A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
+A patch of floor that shakes, falls, and comes back later. While it is gone it acts like a **Pit**, but its **Cells** still count towards your **Share**, and your **Ground** comes back still yours, except on a bridge that fell under the **Gatekeeper**. If your **Pivot** is on it when it falls, that is a **Hit**, even when you are **Safe**.
 _Avoid_: Event, earthquake, trapdoor
 
 **Ground**:
 The **Cells** you own.
 _Avoid_: Territory, owned cells, captured cells, shelter
+
+**Blight**:
+The **Cells** something else has taken, from you or free, in World 3. It doesn't count towards your **Share**, and it does the opposite of your **Ground**: while any part of you is on it, every **Monster** but the **Blighter** knows where you are and comes. You win it back by **Capturing** it. A **Cell** of it is fresh at first, and sets after a while: then a **Purge** can't bring it back any more.
+_Avoid_: Corruption, infection, enemy ground
+
+**Heart**:
+The **Cell** from which **Blight** spreads over your **Ground**. It withers by itself after a while, and what it took stays **Blight**.
+_Avoid_: Source, core, seed
+
+**Purge**:
+**Capturing** a **Heart**. All its fresh **Blight** becomes your **Ground** again, and the **Monsters** on it are destroyed. The **Rival** isn't hurt by it.
+_Avoid_: Cleanse, cure
 
 **Share**:
 How much of the **Board** is your **Ground**.
@@ -76,11 +88,11 @@ _Avoid_: Centre, origin
 A quarter rotation of your body around its **Pivot**.
 
 **Safe**:
-Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave**.
+Having your whole body on your **Ground**, where no **Monster** but the **Ghost** can hurt you, except with a **Shockwave** or the **Pull**.
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
-**Safe**, and unseen by every **Monster** but the **Ghost** as well. Firing leaves you **Exposed** instead for a moment.
+**Safe**, and unseen by every **Monster** but the **Ghost** and **Larvae** as well. Firing leaves you **Exposed** instead for a moment.
 _Avoid_: Sheltered, covered
 
 **Exposed**:
@@ -92,11 +104,11 @@ Unable to be hurt for a moment after a **Hit**, wherever you stand.
 _Avoid_: Safe
 
 **Hit**:
-A **Monster** or a **Collapse** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s and the **Boss**'s always cost a **Life**.
+A **Monster** or a **Collapse** hurting you, which costs you a **Shield**, or a **Piece** if you have none, or a **Life** as a **Dot**. The **Ghost**'s and the **Boss**'s always cost a **Life**, except for the **Rival**'s laser.
 _Avoid_: Hit for what your shots do to a **Monster**
 
 **Life**:
-One of the chances you have to go on, lost by a **Hit** as a **Dot**, or by any **Hit** from the **Ghost** or a **Boss**. Your lives last the whole **Run**.
+One of the chances you have to go on, lost by a **Hit** as a **Dot**, or by any **Hit** from the **Ghost** or a **Boss** except the **Rival**'s laser. Your lives last the whole **Run**.
 
 **Partner**:
 The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
@@ -155,11 +167,27 @@ Anything on the **Board** that is against you.
 _Avoid_: Enemy, mob
 
 **Hunter**:
-The hexagonal, flying **Monster** that goes to **Noise** and chases what it sees. It grows spikes while it chases.
+The hexagonal, flying **Monster** that goes to **Noise**, or to where you shoot it from, and chases what it sees. It grows spikes while it chases.
 
 **Dasher**:
 The triangular **Monster** that moves from **Cell** to **Cell**, lines up with you when it hears **Noise** or sees you in front of it, then dashes along a row or a column until the **Board**'s edge or a **Pit** stops it.
 _Avoid_: Rusher, charger
+
+**Exploder**:
+The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+_Avoid_: Bomb, bomber, blast, explosion
+
+**Blighter**:
+The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
+_Avoid_: Sneaker, eraser
+
+**Egg**:
+What a **Blighter** lays on the **Blight** it leaves. It hatches into three **Larvae** unless your body breaks it first, or its **Cell** stops being **Blight**. Shots pass over it.
+_Avoid_: Nest, spawn
+
+**Larva**:
+The small **Monster** that hatches from an **Egg**. It comes at you from anywhere, also when you are **Hidden**, and dies with its first touch. That is a **Hit** only while you stand still and aren't **Safe**: moving onto it squashes it. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
+_Avoid_: Baby, minion, spawn
 
 **Ghost**:
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
@@ -181,20 +209,20 @@ Destroying a **Monster** by stepping onto it on your **Ground**, with the edge o
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** by stepping onto it on your **Ground**, with a **Pit** right behind it, or by a **Collapse** under it. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher**, an **Exploder** or a **Blighter** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
-How many of your shots it takes to destroy a **Monster**. For the **Stomper** it counts **Stomps** on your **Ground** instead.
+How many of your shots it takes to destroy a **Monster**. For a **Boss** it counts something else: **Stomps** on your **Ground** for the **Stomper**, falls through a bridge for the **Gatekeeper**, and **Forms** for the **Rival**.
 _Avoid_: Hits, health, hit points
 
 **Pressure**:
-How many **Monsters** can be on the **Board** at once, and how fast its **Hunters** are. It rises with your **Share**, or with the damage done to a **Boss**, and from the **Goal** on it rises with time. The **Ghost** doesn't count.
+How many **Monsters** can be on the **Board** at once, and how fast its **Hunters** are. It rises with your **Share**, or with the damage done to a **Boss**, and from the **Goal** on it rises with time. The **Ghost** doesn't count, and of **Blighters** no more come after the **Goal**.
 
 ### Bosses
 
 **Boss**:
-The one big **Monster** that ends a **World**. It doesn't count towards the **Pressure**, and it can't be **Crushed** or **Dropped**.
+The one big **Monster** that ends a **World**. It doesn't count towards the **Pressure**, and it can't be **Crushed** or **Dropped**. The **Rival** is **Shoved** instead.
 
 **Stomper**:
 The **Boss** of the first **World**: sixteen plates, four by four, that roam in small hops and then leap up to **Stomp**.
@@ -212,12 +240,28 @@ _Avoid_: Blast, ripple, laser
 A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it before it was your **Ground**. It mends by itself.
 _Avoid_: Broken, burnt, blocked
 
+**Gatekeeper**:
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
+_Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
+
+**Pull**:
+What the **Gatekeeper**'s open gate does to everything within its reach: it drags you and the **Monsters** towards it, **Cell** by **Cell**. Walking away works, only slower. Going through the gate, or over a **Pit** or a fallen patch, costs you a **Life**, on your **Ground** too. **Monsters** are swallowed, or **Dropped** if they walk.
+_Avoid_: Suck, vacuum, wind, magnet
+
+**Rival**:
+The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
+_Avoid_: Clone, twin, double, enemy player
+
+**Shove**:
+A step that pushes the other body back one **Cell**, between you and the **Rival**. It works on your **Ground** for you and on **Blight** for the **Rival**, never on free floor, and only if the one who steps has at least the other's **Size**. Against the edge of the **Board** or into a **Pit** it costs you a **Life**, or the **Rival** a **Form**.
+_Avoid_: Push, bump, and Shove for what your step does to other **Monsters** (that is a **Bounce**, a **Crush** or a **Drop**)
+
 **Armor**:
-What keeps a **Boss** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**.
+What keeps the **Stomper** or the **Gatekeeper** from being hurt while your **Share** is too small. It opens when your **Share** is large enough, and closes again when you lose **Ground**. The **Rival** has none.
 _Avoid_: Shield (that is yours), guard, Goal
 
 **Stun**:
-Your shots stopping the **Stomper** for a while, once between two **Stomps**. It delays the next **Stomp** and costs no **Toughness**.
+Your shots stopping a **Boss** for a while: the **Stomper** once between two **Stomps**, the **Gatekeeper** once between two **Pulls** and never during one, the **Rival** once between two **Captures**. It delays what comes next and costs no **Toughness**. The **Rival**'s laser does it to you too: for a moment you can't move, **Capture** or fire.
 _Avoid_: Freeze, daze
 
 ### Score
@@ -227,7 +271,7 @@ Your total for the **Run**. It is a number to beat and never makes you stronger.
 _Avoid_: Percent captured (that is your **Share**)
 
 **Points**:
-What a **Capture**, or a **Stomp** that hurts the **Stomper**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
+What a **Capture**, or anything that hurts a **Boss**, adds to your **Score**. A **Cell** gives **Points** only once per **Board**, even if you lose it and take it back.
 _Avoid_: Shards
 
 **Multiplier**:
@@ -239,7 +283,7 @@ The time during which your **Multiplier** is above one. Kills and **Captures** t
 _Avoid_: Combo, chain, streak
 
 **Daring**:
-Said of a **Capture** you finish while a **Monster** is after you or your **Partner**: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
+Said of a **Capture** you finish while a **Monster** is after you or your **Partner**: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, a **Larva**, or the **Ghost** as soon as it is there.
 _Avoid_: Risky, brave
 
 **Full**:

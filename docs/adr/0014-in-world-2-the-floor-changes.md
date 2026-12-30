@@ -32,3 +32,9 @@ World 2 follows the Stomper in the same run, and its first board brings the coll
   Accepted for now. If playing shows too many, only those that had noticed you will pay.
 
 Decided by Andrea on 2026-12-27.
+
+## Notes
+
+- 2026-12-28: tickets #9 and #11 allow several patches down at once, because an Exploder's collapse
+  and the Gatekeeper's fall come on top of the ordinary one. What stays is that one bridge is always
+  there as a whole, whatever causes the falls, except in the Gatekeeper's own fall.

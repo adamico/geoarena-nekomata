@@ -1,4 +1,4 @@
--- The floor: where there is any, which cells are yours, how far along each
+-- The floor: where there is any, which cells are yours and which are Blight, how far along each
 -- capture is, which shard hides where, and the Door. Cells are addressed from 1.
 
 local Boards = require("src.boards")
@@ -28,6 +28,7 @@ function Board.new(starts, definition)
     scarce = definition.scarce,
     pressure = definition.pressure,
     collapse = definition.collapse,
+    hearts = definition.hearts,
     pits = {}, -- cell index -> true, where there is no floor
     fallen = {}, -- cell index -> true, while a Collapse has taken it. It still counts
     floor_count = Board.COLS * Board.ROWS,
@@ -35,6 +36,7 @@ function Board.new(starts, definition)
     rows = Board.ROWS,
     owned = {}, -- cell index -> true
     owned_count = 0,
+    blighted = {}, -- cell index -> { taker, age, was_yours }: what took it, how many seconds ago, and if from you
     progress = {}, -- cell index -> 0..1, only while a capture is under way
     linger = {}, -- cell index -> seconds until that progress is lost
     cracks = {}, -- cell index -> seconds until that cell can be captured again
@@ -221,7 +223,7 @@ function Board:claim(x, y)
   if self.owned[i] or not self:has_floor(x, y) then return false end
   self.owned[i], self.paid[i] = true, true
   self.owned_count = self.owned_count + 1
-  self.progress[i], self.linger[i], self.cracks[i] = nil, nil, nil
+  self.progress[i], self.linger[i], self.cracks[i], self.blighted[i] = nil, nil, nil, nil
   local shard = self.shards[i] == true
   self.shards[i] = nil
   return shard
@@ -277,10 +279,58 @@ function Board:erase(cells)
   return lost
 end
 
+-- That cell becomes Blight. `taker` is what took it, such as a Heart.
+function Board:blight(x, y, taker)
+  local lost = self:erase({ { x = x, y = y } })
+  self.blighted[self:index(x, y)] = { taker = taker, age = 0, was_yours = #lost > 0 }
+end
+
+-- That cell of Blight is what it was before: yours, or free. Returns true if it is yours and hid
+-- a shard.
+function Board:undo_blight(x, y)
+  local i = self:index(x, y)
+  local was_yours = self.blighted[i].was_yours
+  self.blighted[i] = nil
+  return was_yours and self:claim(x, y)
+end
+
+function Board:is_blight(x, y)
+  return self:has(x, y) and self.blighted[self:index(x, y)] ~= nil
+end
+
+-- What took that cell, or nil if it isn't Blight.
+function Board:blight_taker(x, y)
+  return self:is_blight(x, y) and self.blighted[self:index(x, y)].taker or nil
+end
+
+-- Blight that a Purge, or destroying the Blighter that left it, can still bring back.
+function Board:is_fresh_blight(x, y)
+  return self:is_blight(x, y) and self.blighted[self:index(x, y)].age < Tuning.blight_set
+end
+
+-- Has `taker` taken that cell, and is it still fresh?
+function Board:is_fresh_blight_of(taker, x, y)
+  return self:is_fresh_blight(x, y) and self:blight_taker(x, y) == taker
+end
+
+-- All such cells.
+function Board:fresh_blight(taker)
+  local cells = {}
+  for y = 1, self.rows do
+    for x = 1, self.cols do
+      if self:is_fresh_blight_of(taker, x, y) then table.insert(cells, { x = x, y = y }) end
+    end
+  end
+  return cells
+end
+
 -- These cells fall. What is yours, or hidden there, waits for them to come back, but the
--- progress made on them is lost.
+-- progress made on them is lost. A pit stays a pit.
 function Board:let_fall(cells)
-  for _, cell in ipairs(cells) do self.fallen[self:index(cell.x, cell.y)] = true end
+  for _, cell in ipairs(cells) do
+    local i = self:index(cell.x, cell.y)
+    if not self.pits[i] then self.fallen[i] = true end
+  end
   self:spoil(cells)
 end
 
@@ -299,8 +349,9 @@ function Board:mend_all()
   self.cracks = {}
 end
 
--- Forget captures that were left alone for too long, and mend cracks.
+-- Forget captures that were left alone for too long, mend cracks, and let Blight age.
 function Board:update(dt)
+  for _, blight in pairs(self.blighted) do blight.age = blight.age + dt end
   for i, left in pairs(self.cracks) do
     self.cracks[i] = left > dt and left - dt or nil
   end
