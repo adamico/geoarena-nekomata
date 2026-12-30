@@ -35,7 +35,7 @@ function Board.new(start_x, start_y, definition)
     rows = Board.ROWS,
     owned = {}, -- cell index -> true
     owned_count = 0,
-    blighted = {}, -- cell index -> { taker, age }: what took it from you, and how many seconds ago
+    blighted = {}, -- cell index -> { taker, age, was_yours }: what took it, how many seconds ago, and if from you
     progress = {}, -- cell index -> 0..1, only while a capture is under way
     linger = {}, -- cell index -> seconds until that progress is lost
     cracks = {}, -- cell index -> seconds until that cell can be captured again
@@ -272,8 +272,17 @@ end
 
 -- That cell becomes Blight. `taker` is what took it, such as a Heart.
 function Board:blight(x, y, taker)
-  self:erase({ { x = x, y = y } })
-  self.blighted[self:index(x, y)] = { taker = taker, age = 0 }
+  local lost = self:erase({ { x = x, y = y } })
+  self.blighted[self:index(x, y)] = { taker = taker, age = 0, was_yours = #lost > 0 }
+end
+
+-- That cell of Blight is what it was before: yours, or free. Returns true if it is yours and hid
+-- a shard.
+function Board:undo_blight(x, y)
+  local i = self:index(x, y)
+  local was_yours = self.blighted[i].was_yours
+  self.blighted[i] = nil
+  return was_yours and self:claim(x, y)
 end
 
 function Board:is_blight(x, y)
@@ -285,7 +294,7 @@ function Board:blight_taker(x, y)
   return self:is_blight(x, y) and self.blighted[self:index(x, y)].taker or nil
 end
 
--- Blight that a Purge can still bring back.
+-- Blight that a Purge, or destroying the Blighter that left it, can still bring back.
 function Board:is_fresh_blight(x, y)
   return self:is_blight(x, y) and self.blighted[self:index(x, y)].age < Tuning.blight_set
 end

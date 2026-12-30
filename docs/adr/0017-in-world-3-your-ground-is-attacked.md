@@ -19,6 +19,16 @@ and never all of it.
 The new monster is the blighter, a heart that walks and leaves blight behind. It runs from you. Every
 other monster hunts you, and this is the one you hunt.
 
+On its own it was no threat: you could ignore it and win the floor back later. So it is a mother
+now. It lays eggs on its blight, and their larvae come for you while it still runs. Each larva dies
+at a touch, and they are many. It also takes more than one shot.
+
+Shots pass over the eggs, and moving onto a larva squashes it on any floor. At first a strong laser
+made the board too easy and a fast body found it very hard, and no number could close that gap,
+as each of them moved both. Now the brood is for your body, whatever power you bring.
+
+It spreads blight over free floor too. Before, it did nothing until it had found your ground.
+
 ## Considered Options
 
 - Walls and cover against monsters that shoot. Corners become free captures, see ADR 0005.
@@ -32,5 +42,7 @@ other monster hunts you, and this is the one you hunt.
 - A monster that plants hearts. Too close to the exploder.
 - A ring around a solid block, from the first design. Around a pit it looks like the Gatekeeper's
   board, and solid walls would be a second new idea in the same world.
+
+- Monsters that arrive on set blight. Too late to be a danger, and no more of them than before.
 
 Decided by Andrea on 2026-12-28.

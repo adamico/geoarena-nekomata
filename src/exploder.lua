@@ -12,9 +12,8 @@ Exploder.__index = Exploder
 
 local REACH = Tuning.exploder_reach
 
--- If it hears you or Blight gives you away, remember the cell of your body that is nearest to it.
-local function listen(exploder, round)
-  if not Walker.hears(exploder, round) and not round:is_given_away() then return false end
+-- Remember the cell of your body that is nearest to it.
+local function target_you(exploder, round)
   local nearest = math.huge
   for _, cell in ipairs(round.player:cells()) do
     local distance = util.vec_dist(exploder, { x = cell.x - 0.5, y = cell.y - 0.5 })
@@ -22,6 +21,12 @@ local function listen(exploder, round)
       nearest, exploder.target_x, exploder.target_y = distance, cell.x - 0.5, cell.y - 0.5
     end
   end
+end
+
+-- Does it hear you, or does Blight give you away? Then it remembers where.
+local function listen(exploder, round)
+  if not Walker.hears(exploder, round) and not round:is_given_away() then return false end
+  target_you(exploder, round)
   return true
 end
 
@@ -118,6 +123,16 @@ function Exploder.new(x, y)
   }, Exploder)
   moods:change(exploder, "roaming")
   return exploder
+end
+
+-- A shot gives away where you are, also from out of earshot.
+function Exploder:struck(round)
+  if self.mood ~= "roaming" and self.mood ~= "coming" then return end
+  if self.mood == "roaming" then
+    round:emit("heard", self.x, self.y)
+    moods:change(self, "coming")
+  end
+  target_you(self, round)
 end
 
 -- Only destroying it stops the swelling.

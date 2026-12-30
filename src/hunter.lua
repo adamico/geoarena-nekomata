@@ -109,6 +109,13 @@ function Hunter:bounce(nx, ny)
   end
 end
 
+-- A shot gives away where you are, also from out of its sight.
+function Hunter:struck(round)
+  if self.mood == "angry" then return end
+  moods:change(self, "curious")
+  self.target_x, self.target_y = round.player:centre()
+end
+
 -- It flies, so it is never in the way on the floor.
 function Hunter:is_in_cell()
   return false

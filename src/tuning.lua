@@ -19,9 +19,8 @@ local Tuning = {
 
   -- Laser
   fire_interval = { false, 0.7, 0.5, 0.35 }, -- seconds between shots, by L rank; rank 0 is unarmed
-  pierce_rank = 3,
   shot_speed = 14,
-  shot_range = 7,
+  shot_range = { false, 7, 12, 18 }, -- how far a shot flies, by L rank; the last is the whole width
 
   -- Loot
   max_rank = 3,
@@ -62,6 +61,24 @@ local Tuning = {
   exploder_patience = 2, -- how long it waits near you where the floor may not fall
   exploder_rest = 1.5, -- after a bounce, when it hears nothing
   exploder_bounce_speed = 6,
+
+  -- Blighters
+  blighter_first_break = 20, -- seconds until the first one comes...
+  blighter_break = 20, -- ...and until the next, after you destroy one
+  blighter_toughness = 2,
+  blighter_speed = 1, -- from cell to cell, while it spreads Blight...
+  blighter_hurry_speed = 3, -- ...and over Blight, on its way to what it can still take
+  blighter_taste = 3, -- how many steps farther than to free floor it goes for your ground
+  blighter_flee_speed = 5, -- keep it below your slowest speed
+  blighter_sight = 4, -- how close you can come before it runs...
+  blighter_calm = 0.5, -- ...and for how long it runs on after that
+  blighter_fright = 0.4, -- how long it hesitates in a corner once there is a way out again
+  lay_interval = 5, -- from one egg to the next, the first comes with its first Blight
+  egg_time = 2.5, -- until it hatches...
+  brood = 3, -- ...into so many larvae
+  most_larvae = 9, -- on the board, and in the eggs: with this many it lays no more
+  larva_toughness = 2, -- shots, as your body squashes it at once
+  larva_speed = 4.5, -- keep it below your slowest speed
 
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).
   stomper_toughness = 3, -- Stomps on cells that are all your ground to destroy it

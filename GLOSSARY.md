@@ -19,7 +19,7 @@ One square of the floor, and the smallest thing you can own.
 _Avoid_: Tile, square (the **Square** is a **Form**)
 
 **Pit**:
-A gap in the floor that you and **Dashers** can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
+A gap in the floor that you and **Monsters** that walk can't cross, though your body can lean over its rim. **Hunters** fly across it, and sight, shots and **Noise** cross it too. It isn't made of **Cells**, so it doesn't count towards your **Share**.
 _Avoid_: Wall, hole, gap, void
 
 **Collapse**:
@@ -31,7 +31,7 @@ The **Cells** you own.
 _Avoid_: Territory, owned cells, captured cells, shelter
 
 **Blight**:
-The **Cells** something else has taken, in World 3. It doesn't count towards your **Share**, and it does the opposite of your **Ground**: while any part of you is on it, every **Monster** knows where you are and comes. You win it back by **Capturing** it. A **Cell** of it is fresh at first, and sets after a while: then a **Purge** can't bring it back any more.
+The **Cells** something else has taken, from you or free, in World 3. It doesn't count towards your **Share**, and it does the opposite of your **Ground**: while any part of you is on it, every **Monster** but the **Blighter** knows where you are and comes. You win it back by **Capturing** it. A **Cell** of it is fresh at first, and sets after a while: then a **Purge** can't bring it back any more.
 _Avoid_: Corruption, infection, enemy ground
 
 **Heart**:
@@ -92,7 +92,7 @@ Having your whole body on your **Ground**, where no **Monster** but the **Ghost*
 _Avoid_: Invulnerable, sheltered, protected
 
 **Hidden**:
-**Safe**, and unseen by every **Monster** but the **Ghost** as well. Firing leaves you **Exposed** instead for a moment.
+**Safe**, and unseen by every **Monster** but the **Ghost** and **Larvae** as well. Firing leaves you **Exposed** instead for a moment.
 _Avoid_: Sheltered, covered
 
 **Exposed**:
@@ -155,19 +155,27 @@ Anything on the **Board** that is against you.
 _Avoid_: Enemy, mob
 
 **Hunter**:
-The hexagonal, flying **Monster** that goes to **Noise** and chases what it sees. It grows spikes while it chases.
+The hexagonal, flying **Monster** that goes to **Noise**, or to where you shoot it from, and chases what it sees. It grows spikes while it chases.
 
 **Dasher**:
 The triangular **Monster** that moves from **Cell** to **Cell**, lines up with you when it hears **Noise** or sees you in front of it, then dashes along a row or a column until the **Board**'s edge or a **Pit** stops it.
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Blighter**:
-The **Monster** that walks over your **Ground** and leaves a trail of **Blight**, and runs from you and your **Noise**. Destroying it gives you back the part of its trail that is still fresh.
+The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
 _Avoid_: Sneaker, eraser
+
+**Egg**:
+What a **Blighter** lays on the **Blight** it leaves. It hatches into three **Larvae** unless your body breaks it first, or its **Cell** stops being **Blight**. Shots pass over it.
+_Avoid_: Nest, spawn
+
+**Larva**:
+The small **Monster** that hatches from an **Egg**. It comes at you from anywhere, also when you are **Hidden**, and dies with its first touch. That is a **Hit** only while you stand still and aren't **Safe**: moving onto it squashes it. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
+_Avoid_: Baby, minion, spawn
 
 **Ghost**:
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
@@ -185,7 +193,7 @@ Destroying a **Monster** by stepping onto it at the edge of the **Board**, on yo
 _Avoid_: Squash, smash
 
 **Drop**:
-Destroying a **Dasher** or an **Exploder** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
+Destroying a **Dasher**, an **Exploder** or a **Blighter** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
 _Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
 
 **Toughness**:
@@ -193,7 +201,7 @@ How many of your shots it takes to destroy a **Monster**. For a **Boss** it coun
 _Avoid_: Hits, health, hit points
 
 **Pressure**:
-How many **Monsters** can be on the **Board** at once, and how fast its **Hunters** are. It rises with your **Share**, or with the damage done to a **Boss**, and from the **Goal** on it rises with time. The **Ghost** doesn't count.
+How many **Monsters** can be on the **Board** at once, and how fast its **Hunters** are. It rises with your **Share**, or with the damage done to a **Boss**, and from the **Goal** on it rises with time. The **Ghost** doesn't count, and of **Blighters** no more come after the **Goal**.
 
 ### Bosses
 
@@ -259,7 +267,7 @@ The time during which your **Multiplier** is above one. Kills and **Captures** t
 _Avoid_: Combo, chain, streak
 
 **Daring**:
-Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, or the **Ghost** as soon as it is there.
+Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, a **Larva**, or the **Ghost** as soon as it is there.
 _Avoid_: Risky, brave
 
 **Full**:
