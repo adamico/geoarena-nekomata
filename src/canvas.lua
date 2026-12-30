@@ -71,4 +71,23 @@ function Canvas.draw_eye(x, y, size, angle, alpha)
   gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
 end
 
+-- One drawn cell of a body, with an outline only on its open edges, 1 pixel wide or `width`.
+function Canvas.draw_body_cell(cell, body, tx, ty, fill, outline, alpha, width)
+  width = width or 1
+  local left, top = px(cell.x - 1 + tx), py(cell.y - 1 + ty)
+  local function open(dx, dy) return not body[(cell.x + dx) .. "," .. (cell.y + dy)] end
+  gfx.rect_fill(left, top, CELL, CELL, fill, alpha)
+  if open(-1, 0) then gfx.rect_fill(left, top, width, CELL, outline) end
+  if open(1, 0) then gfx.rect_fill(left + CELL - width, top, width, CELL, outline) end
+  if open(0, -1) then gfx.rect_fill(left, top, CELL, width, outline) end
+  if open(0, 1) then gfx.rect_fill(left, top + CELL - width, CELL, width, outline) end
+end
+
+-- All these cells as one body, `tx` and `ty` cells away from them.
+function Canvas.draw_body(cells, tx, ty, fill, outline, width)
+  local body = {}
+  for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
+  for _, cell in ipairs(cells) do Canvas.draw_body_cell(cell, body, tx, ty, fill, outline, 1, width) end
+end
+
 return Canvas

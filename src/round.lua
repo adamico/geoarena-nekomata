@@ -14,6 +14,7 @@ local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
 local Patch = require("src.patch")
 local Player = require("src.player")
+local Rival = require("src.rival")
 local Spree = require("src.spree")
 local Stomper = require("src.stomper")
 local Tuning = require("src.tuning")
@@ -39,7 +40,7 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
-local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper }
+local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper, rival = Rival }
 
 -- Moods worth a warning sound when a Monster falls into them.
 local ALARMING = { angry = true, aiming = true }
@@ -79,16 +80,16 @@ function Round.new(definition, player)
   local start = definition and definition.start or TOP_LEFT
   local board = Board.new(start.x, start.y, definition)
   if player then player:enter(start.x, start.y) end
-  return setmetatable({
+  local round = setmetatable({
     board = board,
     start = start, -- the cell you start on, and again after each Life you lose
     player = player or Player.new(start.x, start.y),
     kinds = kinds_in(board.pressure),
     monsters = {},
     boss = board.boss and BOSSES[board.boss].new(board),
-    was_armored = true, -- was the Boss's armor closed a moment ago?
+    was_armored = board.armor ~= nil, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, start.x, start.y),
-    blight = board.hearts and Blight.new(board, start.x, start.y),
+    blight = board.has_blight and Blight.new(board, start.x, start.y),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
     was_given_away = false, -- the same
@@ -108,6 +109,8 @@ function Round.new(definition, player)
     outcome = nil, -- "cleared" or "lost"
     stats = { time = 0, hits = 0 },
   }, Round)
+  round.player.obstacle = round.boss and round.boss:obstacle(round)
+  return round
 end
 
 function Round:emit(name, x, y, detail)
@@ -356,8 +359,15 @@ function Round:update_door(fresh)
   self.was_door_found = found
 end
 
+-- Stunned, all you can still do is buy.
+local function stunned_intent(intent)
+  return { move_x = 0, move_y = 0, tap_x = 0, tap_y = 0, aim_x = 0, aim_y = 0, turn = 0, capture = false, buy = intent.buy }
+end
+
 function Round:update_player(dt, intent)
   local player = self.player
+  if player.stunned > 0 then intent = stunned_intent(intent) end
+  player.stunned = math.max(0, player.stunned - dt)
   player.exposed = math.max(0, player.exposed - dt)
   player.invulnerable = math.max(0, player.invulnerable - dt)
   player.reload = math.max(0, player.reload - dt)
@@ -594,7 +604,7 @@ end
 
 -- Is your share too small to hurt the Boss?
 function Round:is_boss_armored()
-  return not self.calm and self.board:share() < self.board.armor
+  return not self.calm and self.board.armor ~= nil and self.board:share() < self.board.armor
 end
 
 -- Monsters that walk and are on their way to these cells, or across them, stop short.
@@ -696,9 +706,19 @@ function Round:is_given_away()
   return false
 end
 
--- May a Blighter leave Blight on the cell at the spot (x, y)?
+-- May a Blighter or the Rival leave Blight on the cell at the spot (x, y)?
 function Round:may_blight(x, y)
   return self.blight:may_cover(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
+end
+
+-- The Rival has Captured these cells, and leaves a Heart on (x, y). The Heart before withers.
+function Round:take_with_heart(cells, x, y)
+  local before = self.blight.heart
+  if before then self:emit("withered", before.x - 0.5, before.y - 0.5) end
+  self.blight:beat_at(x, y)
+  for _, cell in ipairs(cells) do
+    if cell.x ~= x or cell.y ~= y then self.board:blight(cell.x, cell.y, self.blight.heart) end
+  end
 end
 
 -- The `monster` leaves Blight on the cell at the spot (x, y), if it may. Returns true if it did.

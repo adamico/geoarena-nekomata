@@ -28,6 +28,7 @@ function Board.new(start_x, start_y, definition)
     pressure = definition.pressure,
     collapse = definition.collapse,
     hearts = definition.hearts,
+    has_blight = definition.hearts or definition.blight,
     pits = {}, -- cell index -> true, where there is no floor
     fallen = {}, -- cell index -> true, while a Collapse has taken it. It still counts
     floor_count = Board.COLS * Board.ROWS,
@@ -270,10 +271,12 @@ function Board:erase(cells)
   return lost
 end
 
--- That cell becomes Blight. `taker` is what took it, such as a Heart.
+-- That cell becomes Blight, or fresh again if it is already. `taker` is what took it, such as a Heart.
 function Board:blight(x, y, taker)
-  local lost = self:erase({ { x = x, y = y } })
-  self.blighted[self:index(x, y)] = { taker = taker, age = 0, was_yours = #lost > 0 }
+  local i = self:index(x, y)
+  local was_yours = self:owns(x, y) or self.blighted[i] ~= nil and self.blighted[i].was_yours
+  self:erase({ { x = x, y = y } })
+  self.blighted[i] = { taker = taker, age = 0, was_yours = was_yours }
 end
 
 -- That cell of Blight is what it was before: yours, or free. Returns true if it is yours and hid

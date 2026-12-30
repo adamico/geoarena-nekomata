@@ -27,7 +27,7 @@ local SECTIONS = {
 }
 
 -- The song of each Boss. They all have the sections "closed" and "open", for its armor.
-local BOSS_SONGS = { stomper = "stomper", gatekeeper = "stomper" } -- the Gatekeeper has none of its own yet
+local BOSS_SONGS = { stomper = "stomper", gatekeeper = "stomper", rival = "stomper" } -- only the Stomper has one of its own yet
 
 -- In a list for `Music.play`: whatever fits the Round.
 Music.ROUND = "round"

@@ -110,6 +110,27 @@ local Tuning = {
   gatekeeper_gone = 1.2, -- ...out of sight...
   gatekeeper_climb = 1, -- ...and coming back up
 
+  -- The Rival. Lists by Form run from the Square to the Dot.
+  rival_arrival = 3, -- before it sets off
+  rival_speed = { 3, 3.5, 4 }, -- cells per second
+  rival_capture = { 2.4, 2, 1.6 }, -- how long it holds still to take the cells under it
+  rival_rest = 1, -- after a Capture, before it moves again
+  rival_taste = { free = 3, yours = 6 }, -- how many steps farther it goes for cells of that kind
+  rival_hearing = 0.8, -- what each cell between it and the Noise it heard counts for, in steps
+  rival_stun = { 0, 1, 2, 3 }, -- by L rank
+  rival_marks = { 0.45, 0.6 }, -- your Share at which it loses a Form, until you fall back under it...
+  rival_tremble = 1.5, -- ...and how long it trembles before it has that Form again
+  rival_warning = 0.6, -- how long its line shows before its laser fires...
+  rival_reload = 4, -- ...and how long until it can aim again
+  rival_stuns_you = 0.5, -- how long that shot keeps you from moving, capturing and firing
+  rival_respite = 3, -- how long it hears nothing after you lose a Life
+  rival_reel = 0.4, -- how long it does nothing after a Shove or a mark
+  rival_falling = 0.6, -- after a fall: going down...
+  rival_gone = 1.4, -- ...out of sight...
+  rival_landing = 8, -- ...at least this far from you, if it can, from middle to middle...
+  rival_return = 1, -- ...and showing where it comes back
+  rival_wave = 14, -- how fast its Blight turns into your ground at its end, in cells per second
+
   -- The Collapse, on Boards that have one
   collapse_interval = { 15, 20 }, -- from one patch that starts to shake to the next: the least and the most
   collapse_warning = 3, -- how long it shakes...
@@ -157,6 +178,7 @@ local Tuning = {
   dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
   fall_points = 160, -- of each fall of the Gatekeeper
+  shove_points = 160, -- of each Shove that costs the Rival a Form
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
 
   -- All Monsters

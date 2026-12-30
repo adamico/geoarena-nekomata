@@ -5,7 +5,7 @@
 --   goal      the Share at which its Door can be found. A Board with a Boss has none:
 --             destroying the Boss does the same
 --   boss      the kind of Boss to destroy, if there is one
---   armor     the Share below which nothing hurts that Boss
+--   armor     the Share below which nothing hurts that Boss, if it has any
 --   scarce    if true, no Shards start near you, and Cells you take back bring none
 --   pressure  by your Share, or by the damage done to the Boss, both from 0 to 1:
 --             the most of each kind of Monster at once, and the seconds between
@@ -16,6 +16,7 @@
 --   collapse  the patches of floor that can Collapse, if any: see world_2.lua
 --   start     the Cell you start on, the top left one if left out: see world_3.lua
 --   hearts    if true, Hearts come and spread Blight: see world_3.lua
+--   blight    if true, only the Boss brings Hearts: see world_3.lua
 --
 -- Every other number is shared by all Boards, in tuning.lua.
 

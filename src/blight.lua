@@ -2,7 +2,7 @@
 -- when. What Blight does to you and to Monsters is in round.lua, and which Cells it has taken
 -- is in board.lua.
 --
--- There is one Heart at a time, in `heart`: its Cell { x, y }, its `mood`, "warning" and then
+-- They come by themselves, or the Rival leaves them. There is one Heart at a time, in `heart`: its Cell { x, y }, its `mood`, "warning" and then
 -- "beating", the seconds `left` of that, and the `pace`: the seconds until it takes one more cell.
 
 local Tuning = require("src.tuning")
@@ -105,6 +105,7 @@ function Blight:next_cell(is_held)
 end
 
 function Blight:look_for_place(dt, is_held)
+  if not self.board.hearts then return nil end -- a Boss brings them
   self.wait = (self.wait or time_to_next(self.board:share())) - dt
   if self.wait > 0 or self.board.owned_count < Tuning.heart_ground then return nil end
   local board = self.board

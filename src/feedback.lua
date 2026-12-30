@@ -9,7 +9,7 @@ local Tuning = require("src.tuning")
 local Feedback = {}
 
 -- How each Boss is heard and felt. boss.lua says what these modules have.
-local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback") }
+local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback"), rival = require("src.rival_feedback") }
 
 local blip, noise, float = Juice.blip, Juice.noise, Juice.float
 
