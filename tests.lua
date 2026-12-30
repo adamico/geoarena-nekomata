@@ -5750,11 +5750,12 @@ end
 
 tests["rival: only its Pivot needs floor, and it never stands on your first Cell"] = function()
   local round, leaned = rival_round(9, 5), false
-  own_area(round, 1, 1, 18, 10)
+  own_area(round, 1, 1, 4, 10) -- too little to cost it a Form
   stand(round, 1, 1)
-  for _ = 1, 100 / DT do
+  local rival = round.boss
+  rival.heard = { x = 1.5, y = 4.5 } -- on its way there it passes between two Pits
+  for _ = 1, 40 / DT do
     round:update(DT, intent())
-    local rival = round.boss
     equal(round.board:has_floor(rival.x, rival.y), true, "floor under its Pivot")
     equal(round.board:has_all(rival:cells()), true, "inside the edge")
     equal(rival:covers(1, 1), false, "on your first Cell")
@@ -6293,24 +6294,20 @@ tests["rival: its Heart takes a Cell every 1.4 s, half as fast as those that com
   equal(taken_in_7_s(1, function(round) round.blight:beat_at(9, 5) end), 10, "Cells by another")
 end
 
--- `nekomata check` stops any callback that takes 10 seconds, so the tests are
--- spread over the frames it runs.
-local FRAMES = 40
+-- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
+-- So each frame starts new tests for this long, and even a slow last one stays below that.
+local FRAME_TIME = 2 -- seconds
 
 function _init()
   local names = {}
   for name in pairs(tests) do table.insert(names, name) end
   table.sort(names)
-  -- Neighbours in the alphabet are often slow together, so they go to different frames.
-  local dealt = {}
-  for first = 1, FRAMES do
-    for i = first, #names, FRAMES do table.insert(dealt, names[i]) end
-  end
-  State = { names = dealt, passed = 0 }
+  State = { names = names, passed = 0 }
 end
 
 function _update()
-  for _ = 1, math.ceil(#State.names / FRAMES) do
+  local started = os.clock()
+  while os.clock() - started < FRAME_TIME do
     local name = State.names[State.passed + 1]
     if not name then
       print(("TESTS OK: %d passed"):format(State.passed))
