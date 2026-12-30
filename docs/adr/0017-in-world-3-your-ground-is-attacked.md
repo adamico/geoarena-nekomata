@@ -23,6 +23,10 @@ On its own it was no threat: you could ignore it and win the floor back later. S
 now. It lays eggs on its blight, and their larvae come for you while it still runs. Each larva dies
 at a touch, and they are many. It also takes more than one shot.
 
+Shots pass over the eggs, and moving onto a larva squashes it on any floor. At first a strong laser
+made the board too easy and a fast body found it very hard, and no number could close that gap,
+as each of them moved both. Now the brood is for your body, whatever power you bring.
+
 It spreads blight over free floor too. Before, it did nothing until it had found your ground.
 
 ## Considered Options

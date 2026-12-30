@@ -170,11 +170,11 @@ The **Monster** that walks over free floor and, when it is near, your **Ground**
 _Avoid_: Sneaker, eraser
 
 **Egg**:
-What a **Blighter** lays on the **Blight** it leaves. It hatches into three **Larvae** unless a shot or your body breaks it first, or its **Cell** stops being **Blight**.
+What a **Blighter** lays on the **Blight** it leaves. It hatches into three **Larvae** unless your body breaks it first, or its **Cell** stops being **Blight**. Shots pass over it.
 _Avoid_: Nest, spawn
 
 **Larva**:
-The small **Monster** that hatches from an **Egg**. It comes at you from anywhere, also when you are **Hidden**, and dies with its first touch, also when you are **Safe** and it isn't a **Hit**. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
+The small **Monster** that hatches from an **Egg**. It comes at you from anywhere, also when you are **Hidden**, and dies with its first touch. That is a **Hit** only while you stand still and aren't **Safe**: moving onto it squashes it. Neither **Eggs** nor **Larvae** give **Shards**, raise the **Multiplier** or count towards the **Pressure**.
 _Avoid_: Baby, minion, spawn
 
 **Ghost**:

@@ -5242,16 +5242,17 @@ tests["egg: destroying the Blighter takes the eggs on its fresh trail along"] = 
   equal(count_kind(round, "egg") + count_kind(round, "larva"), 0, "eggs and larvae")
 end
 
-tests["egg: a shot or your body breaks it, and it doesn't hurt you"] = function()
+tests["egg: only your body breaks it, and it doesn't hurt you"] = function()
   local round = winding_round()
-  add_egg(round, 16, 5)
-  table.insert(round.shots, { x = 14, y = 4.5, dx = 1, dy = 0, left = 3, struck = {} })
+  local egg = add_egg(round, 16, 5)
+  add_larva(round, 17, 5)
+  table.insert(round.shots, { x = 15, y = 4.5, dx = 1, dy = 0, left = 3, struck = {} })
   run(round, 0.3)
-  equal(#round.monsters, 0, "Monsters after a shot")
-  add_egg(round, 16, 6)
-  stand(round, 16, 6)
+  equal(egg.dead, nil, "after a shot")
+  equal(count_kind(round, "larva"), 0, "larvae behind it, as shots pass over it")
+  stand(round, 16, 5)
   run(round, DT)
-  equal(#round.monsters, 0, "Monsters under you")
+  equal(egg.dead, true, "under you")
   equal(round.stats.hits, 0, "Hits")
 end
 
@@ -5290,6 +5291,25 @@ tests["larva: its touch is a Hit and destroys it, but on your Ground it only die
     equal(round.stats.hits, is_safe and 0 or 1, is_safe and "Hits when Safe" or "Hits")
     equal(round.player.shields, is_safe and 1 or 0, "Shields")
   end
+end
+
+tests["larva: moving onto it squashes it on any floor, without a Hit"] = function()
+  for _, from in ipairs({ 12, 7 }) do
+    local round = winding_round()
+    stand(round, 8, 9)
+    local larva = add_larva(round, from, 9)
+    run(round, 0.5, { move_x = from > 8 and 1 or -1 })
+    equal(larva.dead, true, "the larva from " .. from)
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["larva: it bites while you push against a Pit, as you don't move"] = function()
+  local round = winding_round()
+  stand(round, 5, 5)
+  add_larva(round, 3, 5)
+  run(round, 1, { move_x = 1 })
+  equal(round.stats.hits, 1, "Hits")
 end
 
 tests["larva: neither larvae nor eggs give Shards or raise the Multiplier, or delay what comes next"] = function()

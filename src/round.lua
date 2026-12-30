@@ -30,9 +30,11 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
--- extra ones come after the Goal. One that `is_fragile` dies as it touches you. None of a kind
--- comes for its `first_pause`, in seconds, nor for its `pause` after you destroy one. Eggs and
--- larvae aren't in this list, as they never arrive by themselves.
+-- extra ones come after the Goal. One that `is_fragile` dies as it touches you, and if it
+-- `is_squashable` that can't hurt you while you move. Shots pass over one that `is_shotproof`,
+-- which has no `toughness` or `flash`. None of a kind comes for its `first_pause`, in seconds,
+-- nor for its `pause` after you destroy one. Eggs and larvae aren't in this list, as they never
+-- arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
@@ -429,7 +431,7 @@ function Round:update_shots(dt)
       return true
     end
     for _, monster in ipairs(self.monsters) do
-      if not monster.dead and not shot.struck[monster]
+      if not monster.dead and not monster.is_shotproof and not shot.struck[monster]
         and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
         shot.struck[monster] = true
         monster.toughness = monster.toughness - 1
@@ -569,7 +571,8 @@ function Round:update_monsters(dt)
       end
       self:bounce(monster)
     end
-    if not monster.is_harmless and player.invulnerable <= 0 and not player:is_safe(self.board) then
+    local is_squashed = monster.is_squashable and player:is_moving()
+    if not monster.is_harmless and not is_squashed and player.invulnerable <= 0 and not player:is_safe(self.board) then
       self:hurt_player()
     end
     ::continue::

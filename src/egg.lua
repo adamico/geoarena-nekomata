@@ -1,5 +1,5 @@
--- The egg of a Blighter. It lies on Blight, breaks as soon as anything touches it, and hatches
--- into larvae if you let it. Once its cell isn't Blight any more it is gone.
+-- The egg of a Blighter. It lies on Blight, breaks as soon as your body touches it, and
+-- hatches into larvae if you let it. Shots pass over it. Once its cell isn't Blight any more it is gone.
 -- Positions are in cells from the board's top left corner.
 
 local Larva = require("src.larva")
@@ -7,7 +7,8 @@ local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
 local Egg = {
-  kind = "egg", mood = "lying", on_grid = true, is_harmless = true, is_fragile = true, is_in_cell = Walker.is_in_cell,
+  kind = "egg", mood = "lying", on_grid = true, is_harmless = true, is_fragile = true, is_shotproof = true,
+  is_in_cell = Walker.is_in_cell,
 }
 Egg.__index = Egg
 
@@ -17,8 +18,6 @@ function Egg.new(x, y)
     x = x, y = y,
     goal_x = x, goal_y = y,
     angle = 0,
-    toughness = Tuning.egg_toughness,
-    flash = 0,
     left = Tuning.egg_time, -- until it hatches
   }, Egg)
 end
@@ -43,7 +42,6 @@ local function hatch(egg, round)
 end
 
 function Egg:update(dt, round)
-  self.flash = math.max(0, self.flash - dt)
   if not round:is_blight_at(self.x, self.y) then
     self.dead = true
     round:emit("squashed", self.x, self.y)

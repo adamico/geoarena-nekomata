@@ -1,13 +1,16 @@
 -- The larva of a Blighter: small, quick, and never alone. It comes straight at you from anywhere,
--- also when you are Hidden, and dies with its first touch. So your Ground is where you can get rid
--- of it without a laser.
+-- also when you are Hidden, and dies with its first touch. That is a Hit only while you stand still
+-- off your Ground: moving onto it, or waiting for it where you are Safe, gets rid of it without a laser.
 -- Positions are in cells from the board's top left corner.
 
 local Search = require("src.search")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
-local Larva = { kind = "larva", mood = "swarming", on_grid = true, is_fragile = true, is_in_cell = Walker.is_in_cell }
+local Larva = {
+  kind = "larva", mood = "swarming", on_grid = true, is_fragile = true, is_squashable = true,
+  is_in_cell = Walker.is_in_cell,
+}
 Larva.__index = Larva
 
 -- The first step of the shortest way to your body, around the others. Nil if there is none.

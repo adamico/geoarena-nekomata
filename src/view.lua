@@ -487,7 +487,7 @@ local function draw_egg(egg, outline)
   local is_soon = egg.left < HATCHING
   local swell = is_soon and util.flash(egg.left, 7) and 1.25 or 1
   draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 0.7, 1.4 * swell)
-  draw_outline(outline, x, y, 0, egg.flash > 0 and TEXT or swell > 1 and DANGER or MONSTER_COLORS.egg, 1, swell)
+  draw_outline(outline, x, y, 0, swell > 1 and DANGER or MONSTER_COLORS.egg, 1, swell)
   gfx.rect_fill(x - 2, y - 2, 2, 2, TEXT)
 end
 
