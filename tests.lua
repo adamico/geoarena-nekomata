@@ -799,15 +799,16 @@ local function reaches(rank, distance)
   local hunter = add_hunter(round, 0.5 + distance, 4.5)
   hunter.pulled = true -- it stays there
   round:update(DT, intent({ aim_x = 1 }))
-  run(round, 1.2)
+  run(round, 1.4)
   return hunter.toughness < Tuning.hunter_toughness
 end
 
-tests["a shot flies 7, 9 or 11 Cells by laser Rank"] = function()
-  for rank, range in ipairs({ 7, 9, 11 }) do
+tests["a shot flies 7 or 12 Cells by laser Rank, and across the whole Board at Rank 3"] = function()
+  for rank, range in ipairs({ 7, 12 }) do
     equal(reaches(rank, range), true, "Rank " .. rank .. " at " .. range)
     equal(reaches(rank, range + 1), false, "Rank " .. rank .. " at " .. range + 1)
   end
+  equal(reaches(3, 17), true, "Rank 3 from one edge to the other")
 end
 
 tests["a shot stops at the first Monster it hits, at any Rank"] = function()
