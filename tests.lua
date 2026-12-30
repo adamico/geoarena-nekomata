@@ -5558,6 +5558,36 @@ tests["blighter: the first comes after 20 s, and the next 20 s after you have de
   equal(next_one ~= nil and next_one >= 19.9 and next_one <= 21, true, "the next after " .. tostring(next_one) .. " s")
 end
 
+-- How many Blighters arrive in two minutes on 3-2, at that Share, if you destroy each `life`
+-- seconds after it came and any other Monster after 3 s.
+local function blighters_in_two_minutes(share, life)
+  local round = winding_round()
+  round.spawn_wait = 0
+  round.progress = function() return share end
+  local ages, count = {}, 0
+  for _ = 1, 120 / DT do
+    round:update_spawns(DT)
+    for _, monster in ipairs(round.monsters) do
+      if not ages[monster] and monster.kind == "blighter" then count = count + 1 end
+      ages[monster] = (ages[monster] or 0) + DT
+      if ages[monster] > (monster.kind == "blighter" and life or 3) then round:kill(monster) end
+    end
+    round:remove_dead()
+  end
+  return count
+end
+
+tests["blighter: at least three come in two minutes, however many Monsters you destroy"] = function()
+  for _, share in ipairs({ 0.1, 0.3, 0.5 }) do
+    for _, life in ipairs({ 5, 20 }) do
+      for _ = 1, 10 do
+        local count = blighters_in_two_minutes(share, life)
+        equal(count >= 3 and count <= 10, true, count .. " at a Share of " .. share .. ", each for " .. life .. " s")
+      end
+    end
+  end
+end
+
 tests["blighter: the break doesn't hold back other Monsters"] = function()
   local round = winding_round()
   round.spawn_wait = 0

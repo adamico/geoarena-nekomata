@@ -770,14 +770,18 @@ function Round:most_of(place)
   return most + (self:extra_monsters() + count - turn) // count
 end
 
--- A kind of Monster there is still room for, or nil.
+-- A kind of Monster there is still room for, or nil. One whose `pause` is over goes first, so that
+-- it comes about as often however many others you destroy.
 function Round:missing_kind()
   local count, missing = {}, {}
   for _, monster in ipairs(self.monsters) do count[monster.kind] = (count[monster.kind] or 0) + 1 end
   for _, warning in ipairs(self.warnings) do count[warning.kind.kind] = (count[warning.kind.kind] or 0) + 1 end
   for place, kind in ipairs(self.kinds) do
-    local can_come = (self.pauses[kind.kind] or 0) <= 0
-    if can_come and (count[kind.kind] or 0) < self:most_of(place) then table.insert(missing, kind) end
+    local pause = self.pauses[kind.kind]
+    if (count[kind.kind] or 0) < self:most_of(place) and (pause or 0) <= 0 then
+      if pause then return kind end
+      table.insert(missing, kind)
+    end
   end
   return missing[math.random(math.max(1, #missing))]
 end
