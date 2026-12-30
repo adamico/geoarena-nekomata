@@ -30,8 +30,8 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
--- extra ones come after the Goal. One that `is_fragile` dies as it touches you. A `pause` is
--- how many seconds none of its kind comes at first, and again after you destroy one. Eggs and
+-- extra ones come after the Goal. One that `is_fragile` dies as it touches you. None of a kind
+-- comes for its `first_pause`, in seconds, nor for its `pause` after you destroy one. Eggs and
 -- larvae aren't in this list, as they never arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
@@ -63,10 +63,10 @@ local function kinds_in(pressure)
   return kinds
 end
 
--- How long each kind that has a `pause` stays away at first.
+-- How long each kind that has a `first_pause` stays away.
 local function first_pauses()
   local pauses = {}
-  for _, kind in ipairs(KINDS) do pauses[kind.kind] = kind.pause end
+  for _, kind in ipairs(KINDS) do pauses[kind.kind] = kind.first_pause end
   return pauses
 end
 

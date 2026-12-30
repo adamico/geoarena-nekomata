@@ -5432,8 +5432,8 @@ end
 -- The seconds until a Blighter is about to arrive on 3-2, where nothing else can, or nil.
 local function wait_for_blighter(round, limit)
   local seconds = 0
-  round.spawn_wait = 0
   while seconds < limit do
+    round.spawn_wait = 0
     round:update(DT, intent())
     round.monsters = {}
     for _, warning in ipairs(round.warnings) do
@@ -5443,15 +5443,15 @@ local function wait_for_blighter(round, limit)
   end
 end
 
-tests["blighter: the first comes after 20 s, and the next 20 s after you have destroyed one"] = function()
+tests["blighter: the first comes after 20 s, and the next 10 s after you have destroyed one"] = function()
   local round = winding_round()
   local first = wait_for_blighter(round, 40)
-  equal(first ~= nil and first >= 19.9 and first <= 30, true, "the first after " .. tostring(first) .. " s")
+  equal(first ~= nil and first >= 19.9 and first <= 21, true, "the first after " .. tostring(first) .. " s")
   round.warnings = {}
   local blighter = add_blighter(round, 16, 5)
   round:kill(blighter)
   local next_one = wait_for_blighter(round, 40)
-  equal(next_one ~= nil and next_one >= 19.9 and next_one <= 30, true, "the next after " .. tostring(next_one) .. " s")
+  equal(next_one ~= nil and next_one >= 9.9 and next_one <= 11, true, "the next after " .. tostring(next_one) .. " s")
 end
 
 tests["blighter: the break doesn't hold back other Monsters"] = function()

@@ -10,7 +10,7 @@ local Walker = require("src.walker")
 
 local Blighter = {
   kind = "blighter", on_grid = true, is_harmless = true, is_in_cell = Walker.is_in_cell,
-  pause = Tuning.blighter_break,
+  first_pause = Tuning.blighter_first_break, pause = Tuning.blighter_break,
 }
 Blighter.__index = Blighter
 
