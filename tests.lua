@@ -5667,10 +5667,12 @@ tests["3-3: four Pits of four Cells, and the Rival is a Square at the far end"] 
   equal(round:is_boss_armored(), false, "Armor")
 end
 
-tests["rival: it waits 3 s, then walks 3 Cells a second as a Square"] = function()
+tests["rival: it waits 8 s, then walks 3 Cells a second as a Square"] = function()
   local round = Round.new(World3[3])
-  run(round, 2.9)
-  equal(rival_at(round), "17,9", "during the wait")
+  run(round, 7.9)
+  equal(round.boss.mood, "arriving", "mood during the wait")
+  run(round, 0.2)
+  equal(round.boss.mood ~= "arriving", true, "off after it")
   round = rival_round()
   round.board:claim(5, 9) -- something far away to go for
   round.boss.heard = { x = 4.5, y = 8.5 }
@@ -5706,7 +5708,7 @@ tests["rival: its Heart spreads over your Ground, and the one before withers"] =
   own_area(round, 8, 1, 10, 10)
   until_mood(round, "capturing")
   equal(saw(round, 2.5, nil, "rival_captured"), true, "a Capture")
-  equal(saw(round, 1, nil, "blighted"), true, "it spreads")
+  equal(saw(round, 1.5, nil, "blighted"), true, "it spreads")
   local first = round.blight.heart
   equal(saw(round, 12, nil, "rival_captured"), true, "the next Capture")
   equal(round.blight.heart ~= first, true, "another Heart")
@@ -5750,7 +5752,7 @@ tests["rival: only its Pivot needs floor, and it never stands on your first Cell
   local round, leaned = rival_round(9, 5), false
   own_area(round, 1, 1, 18, 10)
   stand(round, 1, 1)
-  for _ = 1, 60 / DT do
+  for _ = 1, 100 / DT do
     round:update(DT, intent())
     local rival = round.boss
     equal(round.board:has_floor(rival.x, rival.y), true, "floor under its Pivot")
@@ -6263,6 +6265,32 @@ tests["rival: a Purge can put your Ground under it, so that you can Shove it"] =
   equal(saw(round, 3, { capture = true }, "heart_purged"), true, "a Purge")
   step_once(round, 1, 0)
   equal(rival_at(round), "10,5", "the Rival")
+end
+
+tests["rival: after a Capture it rests, for less long the smaller it is"] = function()
+  for size, time in pairs({ [Forms.SQUARE] = 3, [3] = 2, [Forms.DOT] = 1 }) do
+    local round = rival_round(9, 5, (Forms.SQUARE - size) // 2)
+    until_mood(round, "resting")
+    run(round, time - 0.1)
+    equal(round.boss.mood, "resting", size .. " Pieces, mood just before its end")
+    run(round, 0.2)
+    equal(round.boss.mood ~= "resting", true, size .. " Pieces, up again")
+  end
+end
+
+tests["rival: its Heart takes a Cell every 1.4 s, half as fast as those that come by themselves"] = function()
+  local function taken_in_7_s(place, leave)
+    local round = Round.new(World3[place])
+    round.spawn_wait = math.huge
+    own_area(round, 6, 5, 13, 6)
+    if round.boss then round.boss.update = function() end end
+    leave(round)
+    local before = count_blight(round)
+    run(round, 7.1)
+    return count_blight(round) - before
+  end
+  equal(taken_in_7_s(3, function(round) round:take_with_heart({ { x = 9, y = 5 } }, 9, 5) end), 5, "Cells by its Heart")
+  equal(taken_in_7_s(1, function(round) round.blight:beat_at(9, 5) end), 10, "Cells by another")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

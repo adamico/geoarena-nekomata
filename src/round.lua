@@ -715,7 +715,7 @@ end
 function Round:take_with_heart(cells, x, y)
   local before = self.blight.heart
   if before then self:emit("withered", before.x - 0.5, before.y - 0.5) end
-  self.blight:beat_at(x, y)
+  self.blight:beat_at(x, y, Tuning.rival_blight_pace)
   for _, cell in ipairs(cells) do
     if cell.x ~= x or cell.y ~= y then self.board:blight(cell.x, cell.y, self.blight.heart) end
   end

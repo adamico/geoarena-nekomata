@@ -368,7 +368,12 @@ moods = util.state_machine({
     fire(rival, round)
     return rival.mood == "aiming" and "walking" or nil -- a lost Life may have moved it
   end),
-  resting = Boss.timed("rival_rest", function() return "walking" end),
+  resting = {
+    enter = function(rival) rival:set_wait(rival:by_damage(Tuning.rival_rest)) end,
+    update = function(rival, dt)
+      if rival:wait_over(dt) then return "walking" end
+    end,
+  },
   -- A Shove has thrown it out of what it did.
   reeling = {
     update = function(rival, dt)

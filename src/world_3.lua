@@ -67,9 +67,10 @@ return {
     },
     boss = "rival",
     scarce = true,
-    -- The build-up of the other Bosses, with a Blighter from its first lost Form on.
+    -- The build-up of the other Bosses, with a Blighter from its first lost Form on. It starts
+    -- milder than theirs, as the Rival takes the Ground on which you would be Safe.
     pressure = {
-      { below = 0.2, dasher = 3, hunter = 1, hunter_speed = 0.7, interval = 2.5 },
+      { below = 0.2, dasher = 2, hunter = 1, hunter_speed = 0.7, interval = 4 },
       { below = 0.4, dasher = 4, hunter = 2, blighter = 1, hunter_speed = 0.85, interval = 2 },
       { below = 1, dasher = 5, hunter = 4, blighter = 1, hunter_speed = 1, interval = 1.5 },
     },

@@ -111,10 +111,11 @@ local Tuning = {
   gatekeeper_climb = 1, -- ...and coming back up
 
   -- The Rival. Lists by Form run from the Square to the Dot.
-  rival_arrival = 3, -- before it sets off
+  rival_arrival = 8, -- before it sets off: your time to get going
   rival_speed = { 3, 3.5, 4 }, -- cells per second
   rival_capture = { 2.4, 2, 1.6 }, -- how long it holds still to take the cells under it
-  rival_rest = 1, -- after a Capture, before it moves again
+  rival_rest = { 3, 2, 1 }, -- after a Capture, before it moves again
+  rival_blight_pace = 1.4, -- `blight_pace` of its Hearts. Keep it above a Dot's capture time at C rank 1
   rival_taste = { free = 3, yours = 6 }, -- how many steps farther it goes for cells of that kind
   rival_hearing = 0.8, -- what each cell between it and the Noise it heard counts for, in steps
   rival_no_fall = 10, -- how many steps farther it goes for a Shove that makes you fall than for one that doesn't

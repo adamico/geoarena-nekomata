@@ -3,7 +3,7 @@
 -- is in board.lua.
 --
 -- They come by themselves, or the Rival leaves them. There is one Heart at a time, in `heart`: its Cell { x, y }, its `mood`, "warning" and then
--- "beating", the seconds `left` of that, and the `pace`: the seconds until it takes one more cell.
+-- "beating", the seconds `left` of that, the `pace`: from one cell it takes to the next, and the seconds it has to `wait` for that.
 
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
@@ -67,9 +67,10 @@ function Blight:warn_at(x, y)
   self.heart = { x = x, y = y, mood = "warning", left = Tuning.heart_warning }
 end
 
--- A Heart comes there now.
-function Blight:beat_at(x, y)
-  self.heart = { x = x, y = y, mood = "beating", left = Tuning.heart_time, pace = Tuning.blight_pace }
+-- A Heart comes there now. Without a `pace` it is as fast as those that come by themselves.
+function Blight:beat_at(x, y, pace)
+  pace = pace or Tuning.blight_pace
+  self.heart = { x = x, y = y, mood = "beating", left = Tuning.heart_time, pace = pace, wait = pace }
   self.board:blight(x, y, self.heart)
 end
 
@@ -142,9 +143,9 @@ function Blight:update(dt, is_held)
     self:lose_heart()
     return { name = "withered", x = heart.x, y = heart.y }
   end
-  heart.pace = heart.pace - dt
-  if heart.pace > 0 then return nil end
-  heart.pace = heart.pace + Tuning.blight_pace
+  heart.wait = heart.wait - dt
+  if heart.wait > 0 then return nil end
+  heart.wait = heart.wait + heart.pace
   local cell = self:next_cell(is_held)
   if not cell then return nil end
   self.board:blight(cell.x, cell.y, heart)
