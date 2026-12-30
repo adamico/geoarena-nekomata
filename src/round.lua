@@ -171,14 +171,14 @@ end
 
 function Round:fire(intent)
   local player = self.player
-  local interval = Tuning.by_rank(Tuning.fire_interval, player:rank("laser"))
+  local rank = player:rank("laser")
+  local interval, range = Tuning.by_rank(Tuning.fire_interval, rank), Tuning.by_rank(Tuning.shot_range, rank)
   if not interval or (intent.aim_x == 0 and intent.aim_y == 0) then return false end
   if player.reload <= 0 then
     player.reload = interval
     player.exposed = Tuning.exposed_by_firing
     for _, muzzle in ipairs(player:muzzles(intent.aim_x, intent.aim_y)) do
-      muzzle.left = Tuning.shot_range
-      muzzle.struck = {} -- Monsters a piercing shot has already struck
+      muzzle.left = range
       table.insert(self.shots, muzzle)
     end
     self:emit("fired", player:centre())
@@ -421,7 +421,6 @@ end
 
 function Round:update_shots(dt)
   local step = Tuning.shot_speed * dt
-  local pierces = self.player:rank("laser") >= Tuning.pierce_rank
   remove_where(self.shots, function(shot)
     shot.x, shot.y = shot.x + shot.dx * step, shot.y + shot.dy * step
     shot.left = shot.left - step
@@ -431,13 +430,12 @@ function Round:update_shots(dt)
       return true
     end
     for _, monster in ipairs(self.monsters) do
-      if not monster.dead and not monster.is_shotproof and not shot.struck[monster]
+      if not monster.dead and not monster.is_shotproof
         and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
-        shot.struck[monster] = true
         monster.toughness = monster.toughness - 1
         monster.flash = 0.1
         if monster.toughness <= 0 then self:kill(monster) else self:emit("struck", monster.x, monster.y) end
-        if not pierces then return true end
+        return true
       end
     end
     return false

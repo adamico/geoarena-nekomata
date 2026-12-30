@@ -19,9 +19,8 @@ local Tuning = {
 
   -- Laser
   fire_interval = { false, 0.7, 0.5, 0.35 }, -- seconds between shots, by L rank; rank 0 is unarmed
-  pierce_rank = 3,
   shot_speed = 14,
-  shot_range = 7,
+  shot_range = { false, 7, 9, 11 }, -- how far a shot flies, by L rank
 
   -- Loot
   max_rank = 3,

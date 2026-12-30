@@ -791,6 +791,37 @@ tests["shots kill a Hunter"] = function()
   equal(saw(round, 5, { aim_x = 1 }, "killed"), true, "killed")
 end
 
+-- Does a shot along a row reach a Hunter that many Cells away?
+local function reaches(rank, distance)
+  local round = quiet_round()
+  stand(round, 1, 5)
+  round.player.ranks.laser = rank
+  local hunter = add_hunter(round, 0.5 + distance, 4.5)
+  hunter.pulled = true -- it stays there
+  round:update(DT, intent({ aim_x = 1 }))
+  run(round, 1.2)
+  return hunter.toughness < Tuning.hunter_toughness
+end
+
+tests["a shot flies 7, 9 or 11 Cells by laser Rank"] = function()
+  for rank, range in ipairs({ 7, 9, 11 }) do
+    equal(reaches(rank, range), true, "Rank " .. rank .. " at " .. range)
+    equal(reaches(rank, range + 1), false, "Rank " .. rank .. " at " .. range + 1)
+  end
+end
+
+tests["a shot stops at the first Monster it hits, at any Rank"] = function()
+  local round = quiet_round()
+  stand(round, 1, 5)
+  round.player.ranks.laser = Tuning.max_rank
+  local near, far = add_hunter(round, 3.5, 4.5), add_hunter(round, 5.5, 4.5)
+  near.pulled, far.pulled = true, true
+  round:update(DT, intent({ aim_x = 1 }))
+  run(round, 1)
+  equal(near.toughness, Tuning.hunter_toughness - 1, "the near one")
+  equal(far.toughness, Tuning.hunter_toughness, "the one behind it")
+end
+
 tests["about one kill in four drops a shard, picked up by touch"] = function()
   local round = quiet_round()
   for _ = 1, 4000 do round:kill(Hunter.new(8.5, 4.5)) end
@@ -5149,7 +5180,7 @@ tests["blighter: it takes two shots to destroy"] = function()
   blighter.pulled = true -- it stays there
   for shot = 1, 2 do
     equal(blighter.dead, nil, "dead before shot " .. shot)
-    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3 })
     run(round, 0.2)
   end
   equal(blighter.dead, true, "dead after two")
@@ -5161,7 +5192,7 @@ tests["blighter: a shot from far away makes it run"] = function()
   local blighter = add_blighter(round, 8, 9)
   run(round, DT)
   equal(blighter.mood, "roaming", "before")
-  table.insert(round.shots, { x = 7, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+  table.insert(round.shots, { x = 7, y = 8.5, dx = 1, dy = 0, left = 3 })
   run(round, 3 * DT)
   equal(blighter.mood, "fleeing", "after")
 end
@@ -5246,7 +5277,7 @@ tests["egg: only your body breaks it, and it doesn't hurt you"] = function()
   local round = winding_round()
   local egg = add_egg(round, 16, 5)
   local larva = add_larva(round, 17, 5)
-  table.insert(round.shots, { x = 15, y = 4.5, dx = 1, dy = 0, left = 3, struck = {} })
+  table.insert(round.shots, { x = 15, y = 4.5, dx = 1, dy = 0, left = 3 })
   run(round, 0.3)
   equal(egg.dead, nil, "after a shot")
   equal(larva.toughness, Tuning.larva_toughness - 1, "the larva behind it, as shots pass over it")
@@ -5299,7 +5330,7 @@ tests["larva: it takes two shots to destroy"] = function()
   larva.pulled = true -- it stays there
   for shot = 1, 2 do
     equal(larva.dead, nil, "dead before shot " .. shot)
-    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3 })
     run(round, 0.2)
   end
   equal(larva.dead, true, "dead after two")
