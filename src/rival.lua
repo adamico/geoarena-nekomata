@@ -61,13 +61,8 @@ function Rival:put(x, y)
   self.x, self.y, self.from_x, self.from_y, self.glide = x, y, x, y, 1
 end
 
--- Every number that changes with its Form is a list from the Square on.
-local function by_form(rival, list)
-  return rival:by_damage(list)
-end
-
--- How many Forms it has left.
-function Rival:count_forms()
+-- As many as the Forms it has left.
+function Rival:update_toughness()
   self.toughness = self.full_toughness - self.shoved
   for mark in ipairs(MARKS) do
     if self.passed[mark] then self.toughness = self.toughness - 1 end
@@ -76,7 +71,7 @@ end
 
 -- Take on the Form that is left after what it has lost.
 function Rival:take_form()
-  self:count_forms()
+  self:update_toughness()
   self.size = FORMS[self.full_toughness - self.toughness + 1]
 end
 
@@ -104,10 +99,11 @@ end
 local function fall(rival, round, dx, dy)
   local x, y = rival:centre()
   rival.shoved = rival.shoved + 1
-  rival:count_forms()
-  rival.push = { x = dx, y = dy }
+  rival:update_toughness()
+  rival.thrown = { x = dx, y = dy }
+  rival.tremble = nil -- what it is owed takes a whole tremble once it is back
   round:earn(Tuning.shove_points, x, y, { boss = true })
-  round:emit("rival_fell", x, y, { dx = dx, dy = dy })
+  round:emit("rival_fell", x, y)
   if rival.toughness <= 0 then
     moods:change(rival, "destroyed")
     round:destroy_boss()
@@ -139,17 +135,14 @@ local function give_way(rival, round, cells, dx, dy)
   return true
 end
 
--- Is it on your ground, and no bigger than you are?
+-- Can you Shove it from at least one side, wherever you meet it there?
 function Rival:can_be_shoved(round)
   if not self:is_on_floor() or round.player.size < self.size then return false end
-  for _, cell in ipairs(self:cells()) do
-    if round.board:is_solid_ground(cell.x, cell.y) then return true end
-  end
-  return false
+  return Shove.has_open_side(round.board, self:cells(), function(x, y) return round.board:owns(x, y) end)
 end
 
 function Rival:threatens(round)
-  return self:is_on_floor() and Way.can_push_you(self, round)
+  return self:is_on_floor() and Way.can_shove_you(self, round)
 end
 
 function Rival:obstacle(round)
@@ -173,9 +166,8 @@ local function step(rival, round, dx, dy)
   if not rotation then return end
   rival.rotation = rotation
   rival.dx, rival.dy = dx, dy
-  move_to(rival, x, y, by_form(rival, Tuning.rival_speed))
+  move_to(rival, x, y, rival:by_damage(Tuning.rival_speed))
   rival:make_way(round)
-  round:emit("rival_stepped", rival:centre())
 end
 
 -- Its step pushes you. After a fall you are gone from there, and it stands where you were.
@@ -184,7 +176,7 @@ local function shove_you(rival, round, dx, dy)
   local cells = Forms.cells(player.size, player.rotation, player.x + dx, player.y + dy)
   local falls = Shove.falls(round.board, cells, player.x + dx, player.y + dy)
   local x, y = player:centre()
-  round:emit("shoved_you", x, y, { dx = dx, dy = dy })
+  round:emit("shoved_you", x, y)
   if falls then
     round:hurt_player("shoved")
   else
@@ -217,6 +209,7 @@ local function fire(rival, round)
       round:emit("lasered", player:centre())
       round:hurt_player()
       player.stunned = Tuning.rival_stuns_you
+      player.queued = nil -- a tap from before doesn't count either
       return
     end
   end
@@ -258,7 +251,7 @@ local function return_forms(rival, dt, round)
   rival:take_form()
   local spot = Way.nearest_room(rival, round)
   if spot and (spot.x ~= rival.x or spot.y ~= rival.y) then
-    move_to(rival, spot.x, spot.y, by_form(rival, Tuning.rival_speed))
+    move_to(rival, spot.x, spot.y, rival:by_damage(Tuning.rival_speed))
   end
   if spot then rival.rotation = spot.rotation end
   rival:make_way(round)
@@ -324,14 +317,10 @@ end
 
 moods = util.state_machine({
   -- Not there yet.
-  arriving = {
-    enter = function(rival) rival:set_wait(Tuning.rival_arrival) end,
-    update = function(rival, dt, round)
-      if not rival:wait_over(dt) then return end
-      rival:make_way(round)
-      return "walking"
-    end,
-  },
+  arriving = Boss.timed("rival_arrival", function(rival, round)
+    rival:make_way(round)
+    return "walking"
+  end),
   -- On its way to Shove you if it can, or else to where it Captures next.
   walking = {
     update = function(rival, dt, round)
@@ -361,7 +350,7 @@ moods = util.state_machine({
   capturing = {
     enter = function(rival)
       rival.heard = nil -- it answers what it hears from now on later
-      rival:set_wait(by_form(rival, Tuning.rival_capture))
+      rival:set_wait(rival:by_damage(Tuning.rival_capture))
     end,
     update = function(rival, dt, round)
       if #cells_to_take(rival, round) == 0 then return "walking" end
@@ -375,20 +364,11 @@ moods = util.state_machine({
     end,
   },
   -- Its line shows, and doesn't move any more.
-  aiming = {
-    enter = function(rival) rival:set_wait(Tuning.rival_warning) end,
-    update = function(rival, dt, round)
-      if not rival:wait_over(dt) then return end
-      fire(rival, round)
-      if rival.mood == "aiming" then return "walking" end -- a lost Life may have moved it
-    end,
-  },
-  resting = {
-    enter = function(rival) rival:set_wait(Tuning.rival_rest) end,
-    update = function(rival, dt)
-      if rival:wait_over(dt) then return "walking" end
-    end,
-  },
+  aiming = Boss.timed("rival_warning", function(rival, round)
+    fire(rival, round)
+    return rival.mood == "aiming" and "walking" or nil -- a lost Life may have moved it
+  end),
+  resting = Boss.timed("rival_rest", function() return "walking" end),
   -- A Shove has thrown it out of what it did.
   reeling = {
     update = function(rival, dt)
@@ -402,33 +382,20 @@ moods = util.state_machine({
       if rival:wait_over(dt) then return "walking" end
     end,
   },
-  falling = {
-    enter = function(rival) rival:set_wait(Tuning.rival_falling) end,
-    update = function(rival, dt)
-      if rival:wait_over(dt) then return "gone" end
-    end,
-  },
-  gone = {
-    enter = function(rival) rival:set_wait(Tuning.rival_gone) end,
-    update = function(rival, dt, round)
-      if not rival:wait_over(dt) then return end
-      rival:take_form()
-      local spot = Way.pick_landing(rival, round)
-      if not spot then return end -- it looks again
-      rival.rotation = spot.rotation
-      rival:put(spot.x, spot.y)
-      return "returning"
-    end,
-  },
-  returning = {
-    enter = function(rival) rival:set_wait(Tuning.rival_return) end,
-    update = function(rival, dt, round)
-      if not rival:wait_over(dt) then return end
-      rival:make_way(round)
-      round:emit("rival_returned", rival:centre())
-      return "walking"
-    end,
-  },
+  falling = Boss.timed("rival_falling", function() return "gone" end),
+  gone = Boss.timed("rival_gone", function(rival, round)
+    rival:take_form()
+    local spot = Way.pick_landing(rival, round)
+    if not spot then return end -- it looks again
+    rival.rotation = spot.rotation
+    rival:put(spot.x, spot.y)
+    return "returning"
+  end),
+  returning = Boss.timed("rival_return", function(rival, round)
+    rival:make_way(round)
+    round:emit("rival_returned", rival:centre())
+    return "walking"
+  end),
   destroyed = { update = win_back },
 }, { field = "mood" })
 
@@ -439,7 +406,7 @@ function Rival.new(board)
     rotation = 0,
     dx = -1, dy = 0, -- the way it walks or walked last
     rate = 0, -- how fast it glides, in cells per second
-    push = nil, -- { x, y }, the way of the Shove it fell from
+    thrown = nil, -- { x, y }, the way of the Shove it fell from
     passed = {}, -- mark -> true, for each that has cost it a Form
     tremble = nil, -- seconds until it has one of those again
     aim = nil, -- { dx, dy }, the way its laser points

@@ -173,18 +173,9 @@ end
 
 -- What it is up to ----------------------------------------------------------------------------
 
-local function timed(time, after)
-  return {
-    enter = function(keeper) keeper:set_wait(Tuning[time]) end,
-    update = function(keeper, dt, round)
-      if keeper:wait_over(dt) then return after(keeper, round) end
-    end,
-  }
-end
-
 moods = util.state_machine({
   -- Not there yet.
-  arriving = timed("gatekeeper_arrival", function(keeper, round)
+  arriving = Boss.timed("gatekeeper_arrival", function(keeper, round)
     keeper:make_way(round)
     return "pacing"
   end),
@@ -231,7 +222,7 @@ moods = util.state_machine({
     end,
   },
   -- The warning.
-  trembling = timed("gatekeeper_warning", function(keeper, round)
+  trembling = Boss.timed("gatekeeper_warning", function(keeper, round)
     local x, y = keeper:centre()
     keeper.target, keeper.opened_at = nil, { x = x, y = y }
     round:emit("gate_opened", x, y)
@@ -254,8 +245,8 @@ moods = util.state_machine({
       if keeper:wait_over(dt) then return (keeper.crossing or keeper.target) and "walking" or "pacing" end
     end,
   },
-  falling = timed("gatekeeper_falling", function() return "gone" end),
-  gone = timed("gatekeeper_gone", function(keeper, round)
+  falling = Boss.timed("gatekeeper_falling", function() return "gone" end),
+  gone = Boss.timed("gatekeeper_gone", function(keeper, round)
     local spot = Way.pick_landing(keeper, round)
     if not spot then return end -- it looks again
     keeper.x, keeper.y, keeper.from_x, keeper.from_y = spot.x, spot.y, spot.x, spot.y
@@ -263,7 +254,7 @@ moods = util.state_machine({
     head_for(keeper, nil)
     return "climbing"
   end),
-  climbing = timed("gatekeeper_climb", function(keeper, round)
+  climbing = Boss.timed("gatekeeper_climb", function(keeper, round)
     keeper:make_way(round)
     round:emit("climbed", keeper:centre())
     return "pacing"

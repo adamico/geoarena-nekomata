@@ -42,7 +42,7 @@ engines are not maintained.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, red (Hunter, Stomper, Gatekeeper), pink (Dasher)
-  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score, purple is Blight, the Blighter and the Rival. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder. A blue outline on the Rival means you can Shove it, a red one on you that it can Shove you.
+  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score, purple is Blight, the Blighter and the Rival. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder. A blue outline on the Rival means you can Shove it, a red one on you that it may Shove you.
 
 ### Test
 

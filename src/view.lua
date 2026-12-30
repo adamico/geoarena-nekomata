@@ -319,7 +319,7 @@ local function draw_player(round)
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
   local tx, ty = player:trail()
   -- A white outline means you can be hurt. Hidden, the body is see-through too.
-  -- Red, a Boss can push you from here.
+  -- Red, a Boss may push you where you are.
   local is_threatened = round.boss ~= nil and round.boss:threatens(round)
   local outline = player:is_safe(board) and BODY or is_threatened and DANGER or BODY_CORE
   local alpha = player:is_hidden(board) and 0.3 or 1

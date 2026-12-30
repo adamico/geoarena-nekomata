@@ -10,7 +10,6 @@ local Walker = require("src.walker")
 local Way = {}
 
 local NEARER = 0.1 -- what a step counts for when it goes by what it heard: only to choose between equals
-local NO_FALL = 10 -- what a Shove that ends without a fall costs more, in steps
 
 -- The cells its body can be on: inside the edge, and never the one where you start.
 local function is_open(round, x, y)
@@ -124,21 +123,21 @@ local function shoves_to_fall(rival, round, x, y, rotation, dx, dy)
 end
 
 -- Can it Shove you where you are: on Blight, and no bigger than it is?
-function Way.can_push_you(rival, round)
+function Way.can_shove_you(rival, round)
   return rival.size >= round.player.size and round:is_given_away()
 end
 
 -- The way to Shove you while you are on Blight, the shortest to your fall if there is one. Returns
 -- the `first` step there, or if it is there already the side to `shove` to. Nil if it can't.
 function Way.to_shove(rival, round)
-  if not Way.can_push_you(rival, round) then return nil end
+  if not Way.can_shove_you(rival, round) then return nil end
   local least, best = math.huge, nil
   local is_free = survey(round)
   spread(rival, round, is_free, function(spot)
     local rotation = rotation_at(rival, round, spot.x, spot.y, is_free) or rival.rotation
     for _, side in ipairs(Walker.SIDES) do
       local count = shoves_to_fall(rival, round, spot.x, spot.y, rotation, side[1], side[2])
-      local cost = count and spot.steps + math.min(count, NO_FALL)
+      local cost = count and spot.steps + math.min(count, Tuning.rival_no_fall)
       if cost and cost < least then
         least, best = cost, { first = spot.first, rotation = rotation, shove = not spot.first and side or nil }
       end

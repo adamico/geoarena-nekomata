@@ -68,7 +68,7 @@ local function draw_falling(rival, gone)
   if gone >= 1 then return end
   local scale = 1 - gone * gone
   local slid = 1 - (1 - gone) ^ 2
-  local x, y = px(rival.x - 0.5 + rival.push.x * slid), py(rival.y - 0.5 + rival.push.y * slid)
+  local x, y = px(rival.x - 0.5 + rival.thrown.x * slid), py(rival.y - 0.5 + rival.thrown.y * slid)
   local side = math.ceil(CELL * scale)
   for _, cell in ipairs(Forms.cells(rival.size, rival.rotation, 0, 0)) do
     gfx.rect_fill(util.round(x + (cell.x - 0.5) * CELL * scale), util.round(y + (cell.y - 0.5) * CELL * scale), side, side, FILL)
@@ -97,7 +97,7 @@ function RivalView.body(round)
     draw_growth(rival)
     tx = tx + (util.flash(rival.tremble, 15) and 1 or -1) / CELL
   end
-  -- Your color around it means that you can Shove it from here.
+  -- Your color around it means that you can Shove it, from one side at least.
   local can_shove = rival:can_be_shoved(round)
   local fill = rival.mood == "stunned" and STUNNED or FILL
   Canvas.draw_body(rival:cells(), tx, ty, fill, can_shove and YOURS or TEXT, can_shove and 2 or 1)

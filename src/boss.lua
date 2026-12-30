@@ -21,12 +21,12 @@
 --                      isn't on the floor
 --   blocks(x, y)       is it in the way of Monsters on that cell?
 --   is_touched_by(point, radius)   for your shots
---   threatens(round)   can it push you to a fall from where you are?
+--   threatens(round)   are you where it may push you?
 --   holds(patch)       must that patch wait before it falls?
 --   obstacle(round)    what it puts in the way of your body: a table with `covers(x, y)`, and
 --                      `give_way(cells, dx, dy)` for a step of yours onto those cells, which
 --                      returns true if there is room now. Nil if you can walk under it
---   set_wait(time), wait_over(dt)   how long it stays in its mood
+--   timed(time, after), set_wait(time), wait_over(dt)   how long it stays in its mood
 -- When it is hurt it lowers its `toughness`. After the last blow it calls
 -- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later. A new one gets
 -- the `board`.
@@ -52,6 +52,7 @@
 
 local Board = require("src.board")
 local Patch = require("src.patch")
+local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
 local Boss = {}
@@ -102,6 +103,17 @@ end
 
 function Boss:holds()
   return false
+end
+
+-- A mood that lasts for the number `time` of tuning.lua and ends with `after(boss, round)`, which
+-- returns the next one. Until it does it is asked again every frame.
+function Boss.timed(time, after)
+  return {
+    enter = function(boss) boss:set_wait(Tuning[time]) end,
+    update = function(boss, dt, round)
+      if boss:wait_over(dt) then return after(boss, round) end
+    end,
+  }
 end
 
 function Boss:threatens()

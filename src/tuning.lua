@@ -117,6 +117,7 @@ local Tuning = {
   rival_rest = 1, -- after a Capture, before it moves again
   rival_taste = { free = 3, yours = 6 }, -- how many steps farther it goes for cells of that kind
   rival_hearing = 0.8, -- what each cell between it and the Noise it heard counts for, in steps
+  rival_no_fall = 10, -- how many steps farther it goes for a Shove that makes you fall than for one that doesn't
   rival_stun = { 0, 1, 2, 3 }, -- by L rank
   rival_marks = { 0.45, 0.6 }, -- your Share at which it loses a Form, until you fall back under it...
   rival_tremble = 1.5, -- ...and how long it trembles before it has that Form again
