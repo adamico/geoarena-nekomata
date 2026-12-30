@@ -26,6 +26,8 @@ game, and Andrea decides after playing it with someone. It has to answer one
 question: do the two talk and plan together, as in "I'll lure it, you capture"? If each
 plays alone on the same board, the design has failed, even if it is fun for a while.
 
+A CPU can also take the second seat, and the test with it now decides instead: see ADR 0019.
+
 ## Considered Options
 
 - Playing against each other, each with their own ground. It needs its own way to win,

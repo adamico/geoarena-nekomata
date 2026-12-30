@@ -114,6 +114,14 @@ One of the chances you have to go on, lost by a **Hit** as a **Dot**, or by any 
 The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
 _Avoid_: Ally, teammate, opponent, and Player 2 for how one of you sees the other
 
+**CPU Partner**:
+A **Partner** that the game plays, for whoever has nobody beside them. It knows only what is on the screen and follows all the same rules. Where it doesn't matter who plays, say **Partner**.
+_Avoid_: Bot, AI, NPC, computer. The screen says "CPU"
+
+**Build**:
+The **Powers**, **Pieces** and **Shields** a player goes for, in order. The **CPU Partner** complements yours, or picks one of its own if you buy nothing: **Decoy** (speed, laser, a **Shield**) or **Builder** (capture, **Pieces**, speed).
+_Avoid_: Class, loadout, role
+
 **Player 1**, **Player 2**:
 The two players of a **Run** for two, where neither is "you", such as while they join or on the result. Player 1 is blue and starts at the top left, player 2 is orange and starts at the bottom right.
 _Avoid_: First player, host, guest

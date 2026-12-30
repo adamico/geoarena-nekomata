@@ -1,0 +1,60 @@
+# A CPU partner does what you don't
+
+A run for two needs a second person, so most players would never see it. The CPU can take the
+second seat instead. It does the opposite of what you do: it draws monsters away while you
+capture, and captures while they are after you. That is "I'll lure it, you capture" (ADR 0013)
+without the talking.
+
+It plays by your rules, as the rival does (ADR 0018), and knows only what is on the screen: no
+hidden shard before it has glinted, and no door. It spends the lives you share. Its mistakes then
+look like a player's, and it can't win by cheating.
+
+What you have bought says how you play, so the CPU reads your ranks and your form before it
+collects or spends a shard, and builds what you lack. It waits for your first purchase. If you
+have captured about 15% of the board without one, it picks a build of its own at random, so that
+you can complement it instead. It keeps that build until you have more ranks than it in its main
+power, or the two of you would keep changing places.
+
+| You have | It builds |
+|---|---|
+| Capture, or a big form | speed, then laser |
+| Speed or laser | capture, then pieces |
+| Shields | they say nothing about how you play |
+
+| Its own builds | |
+|---|---|
+| Decoy | speed, laser, a shield |
+| Builder | capture, pieces, speed |
+
+The moment decides what it does, your powers what it buys.
+
+- It leaves a shard to you if you are closer, or if one more would light a slot past the one it
+  wants.
+- With two lives or fewer it only plays decoy with a clear way back to your ground.
+- It steps aside when you push into it, unless it is about to finish a capture.
+- It takes a chance to crush a monster with you, as the wall behind it or by stepping in. It does so
+  only from your ground, for about a second, and never gives up a capture that is nearly done.
+- It says what it is up to in a few words over its body when it first buys and when it changes jobs,
+  at most every ten seconds or so.
+- It helps to find the door, never leaves before you go for it, and leaves at once when you are out.
+
+There is one level, which reacts in about a quarter of a second. If you do nothing, it should last
+a few minutes but rarely clear the board. A run with it has its own best score.
+
+It is first tried on the first board, and replaces the test of ADR 0013: what decides whether runs
+for two join the game is whether having a partner makes you play differently than alone. Playing
+with a person comes later, for tuning. So we may ship it before we know whether two people plan
+together.
+
+## Considered Options
+
+- Always the decoy. It is simpler, but the CPU gets all the running around, and nobody covers you
+  while you are chased.
+- A CPU that plays its own game. That is what ADR 0013 calls a failure for two people.
+- Copying what you build. You would both want the same job.
+- A build of its own from the start. It couldn't answer yours.
+- Free lives for the CPU. It would no longer play by your rules.
+- Setting traps on purpose, by luring a monster to where you can crush it. It is hard to do well, and
+  looks odd when it fails.
+
+Decided by Andrea on 2026-12-30.
