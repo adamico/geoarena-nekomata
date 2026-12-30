@@ -65,7 +65,7 @@ local Tuning = {
 
   -- Blighters
   blighter_first_break = 20, -- seconds until the first one comes...
-  blighter_break = 10, -- ...and until the next, after you destroy one
+  blighter_break = 20, -- ...and until the next, after you destroy one
   blighter_toughness = 2,
   blighter_speed = 1, -- from cell to cell, while it spreads Blight...
   blighter_hurry_speed = 3, -- ...and over Blight, on its way to what it can still take
