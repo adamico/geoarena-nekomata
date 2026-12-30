@@ -823,6 +823,36 @@ tests["a shot stops at the first Monster it hits, at any Rank"] = function()
   equal(far.toughness, Tuning.hunter_toughness, "the one behind it")
 end
 
+-- Shoot from there in the direction (aim_x, aim_y), and wait until the shot is gone.
+local function shoot_from(round, x, y, aim_x, aim_y)
+  stand(round, x, y)
+  round.player.ranks.laser, round.player.reload = Tuning.max_rank, 0
+  round:update(DT, intent({ aim_x = aim_x, aim_y = aim_y }))
+  run(round, 1.4)
+end
+
+tests["a Hunter you shoot from out of its sight comes to where you are"] = function()
+  local round = quiet_round()
+  local hunter = add_hunter(round, 14.5, 4.5)
+  hunter.pulled = true -- it stays there until the shot has hit it
+  equal(hunter.mood, "roaming", "before")
+  shoot_from(round, 1, 5, 1, 0)
+  equal(hunter.mood, "curious", "after")
+  hunter.pulled = nil
+  run(round, 5)
+  equal(round.stats.hits > 0, true, "it found you")
+end
+
+tests["a Hunter on its way to a Noise turns to where you shoot it from"] = function()
+  local round = quiet_round()
+  local hunter = add_hunter(round, 9.5, 2.5)
+  hunter.pulled = true
+  shoot_from(round, 1, 3, 1, 0)
+  equal(hunter.target_x .. "," .. hunter.target_y, "0.5,2.5", "its target")
+  shoot_from(round, 10, 10, 0, -1)
+  equal(hunter.target_x .. "," .. hunter.target_y, "9.5,9.5", "its target after another shot")
+end
+
 tests["about one kill in four drops a shard, picked up by touch"] = function()
   local round = quiet_round()
   for _ = 1, 4000 do round:kill(Hunter.new(8.5, 4.5)) end
@@ -2094,6 +2124,16 @@ tests["exploder: it comes for your Noise, swells for 1 s, then the floor falls u
   equal(round.stats.hits, 1, "Hits for you, who stayed")
   run(round, GONE)
   equal(fallen_cells(round), "", "it comes back")
+end
+
+tests["exploder: a shot from out of earshot makes it come for you"] = function()
+  local round = exploder_round()
+  local exploder = add_exploder(round, 18, 1)
+  exploder.pulled = true -- it stays there until the shot has hit it
+  shoot_from(round, 18, 10, 0, -1)
+  equal(exploder.mood, "coming", "its mood")
+  exploder.pulled = nil
+  equal(saw(round, 8, nil, "swelled"), true, "it swells near you")
 end
 
 tests["exploder: it stays inside the edge of the Board, and a Pit there stays a Pit"] = function()

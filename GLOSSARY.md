@@ -155,14 +155,14 @@ Anything on the **Board** that is against you.
 _Avoid_: Enemy, mob
 
 **Hunter**:
-The hexagonal, flying **Monster** that goes to **Noise** and chases what it sees. It grows spikes while it chases.
+The hexagonal, flying **Monster** that goes to **Noise**, or to where you shoot it from, and chases what it sees. It grows spikes while it chases.
 
 **Dasher**:
 The triangular **Monster** that moves from **Cell** to **Cell**, lines up with you when it hears **Noise** or sees you in front of it, then dashes along a row or a column until the **Board**'s edge or a **Pit** stops it.
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Blighter**:

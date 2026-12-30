@@ -28,7 +28,8 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
--- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`. While a Boss
+-- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`, and `struck(round)` if
+-- a shot it survives tells it where you are. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
 -- extra ones come after the Goal. One that `is_fragile` dies as it touches you, and if it
 -- `is_squashable` that can't hurt you while you move. Shots pass over one that `is_shotproof`,
@@ -434,7 +435,12 @@ function Round:update_shots(dt)
         and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
         monster.toughness = monster.toughness - 1
         monster.flash = 0.1
-        if monster.toughness <= 0 then self:kill(monster) else self:emit("struck", monster.x, monster.y) end
+        if monster.toughness <= 0 then
+          self:kill(monster)
+        else
+          self:emit("struck", monster.x, monster.y)
+          if monster.struck then monster:struck(self) end
+        end
         return true
       end
     end
