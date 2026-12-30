@@ -78,7 +78,7 @@ local Tuning = {
   egg_time = 2.5, -- until it hatches...
   brood = 3, -- ...into so many larvae
   most_larvae = 9, -- on the board, and in the eggs: with this many it lays no more
-  larva_toughness = 1,
+  larva_toughness = 2, -- shots, as your body squashes it at once
   larva_speed = 4.5, -- keep it below your slowest speed
 
   -- The Stomper. Lists by damage run from unhurt (0) to one Stomp from its end (2).

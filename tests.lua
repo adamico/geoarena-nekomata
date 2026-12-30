@@ -5245,11 +5245,11 @@ end
 tests["egg: only your body breaks it, and it doesn't hurt you"] = function()
   local round = winding_round()
   local egg = add_egg(round, 16, 5)
-  add_larva(round, 17, 5)
+  local larva = add_larva(round, 17, 5)
   table.insert(round.shots, { x = 15, y = 4.5, dx = 1, dy = 0, left = 3, struck = {} })
   run(round, 0.3)
   equal(egg.dead, nil, "after a shot")
-  equal(count_kind(round, "larva"), 0, "larvae behind it, as shots pass over it")
+  equal(larva.toughness, Tuning.larva_toughness - 1, "the larva behind it, as shots pass over it")
   stand(round, 16, 5)
   run(round, DT)
   equal(egg.dead, true, "under you")
@@ -5291,6 +5291,18 @@ tests["larva: its touch is a Hit and destroys it, but on your Ground it only die
     equal(round.stats.hits, is_safe and 0 or 1, is_safe and "Hits when Safe" or "Hits")
     equal(round.player.shields, is_safe and 1 or 0, "Shields")
   end
+end
+
+tests["larva: it takes two shots to destroy"] = function()
+  local round = winding_round()
+  local larva = add_larva(round, 6, 9)
+  larva.pulled = true -- it stays there
+  for shot = 1, 2 do
+    equal(larva.dead, nil, "dead before shot " .. shot)
+    table.insert(round.shots, { x = 5, y = 8.5, dx = 1, dy = 0, left = 3, struck = {} })
+    run(round, 0.2)
+  end
+  equal(larva.dead, true, "dead after two")
 end
 
 tests["larva: moving onto it squashes it on any floor, without a Hit"] = function()
