@@ -66,7 +66,10 @@ return {
       "..................",
     },
     boss = "rival",
-    scarce = true,
+    -- Not `scarce` as with the other Bosses: you have to outgrow this one, while it takes back
+    -- what you own.
+    first_shards = 2,
+    cells_per_shard = 4,
     -- The build-up of the other Bosses, with a Blighter from its first lost Form on. It starts
     -- milder than theirs, as the Rival takes the Ground on which you would be Safe.
     pressure = {

@@ -25,6 +25,7 @@ function Board.new(start_x, start_y, definition)
     boss = definition.boss,
     armor = definition.armor,
     scarce = definition.scarce,
+    cells_per_shard = definition.cells_per_shard or Tuning.cells_per_shard,
     pressure = definition.pressure,
     collapse = definition.collapse,
     hearts = definition.hearts,
@@ -46,7 +47,7 @@ function Board.new(start_x, start_y, definition)
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
   board:claim(start_x, start_y)
-  if not board.scarce then board:hide_first_shards(start_x, start_y) end
+  if not board.scarce then board:hide_first_shards(start_x, start_y, definition.first_shards or Tuning.first_shards) end
   return board
 end
 
@@ -184,11 +185,11 @@ function Board:hiding_places(test)
   return places
 end
 
-function Board:hide_first_shards(start_x, start_y)
+function Board:hide_first_shards(start_x, start_y, count)
   local near = shuffle(self:hiding_places(function(x, y)
     return math.abs(x - start_x) + math.abs(y - start_y) <= Tuning.first_shard_reach
   end))
-  for i = 1, math.min(Tuning.first_shards, #near) do self.shards[near[i]] = true end
+  for i = 1, math.min(count, #near) do self.shards[near[i]] = true end
 end
 
 -- Is a shard hidden there that can glint? Not while its cell has fallen.

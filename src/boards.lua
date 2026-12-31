@@ -7,6 +7,7 @@
 --   boss      the kind of Boss to destroy, if there is one
 --   armor     the Share below which nothing hurts that Boss, if it has any
 --   scarce    if true, no Shards start near you, and Cells you take back bring none
+--   first_shards, cells_per_shard   instead of those in tuning.lua, if given: see world_3.lua
 --   pressure  by your Share, or by the damage done to the Boss, both from 0 to 1:
 --             the most of each kind of Monster at once, and the seconds between
 --             two arrivals while there is room for more. `hunter_speed` is how much of

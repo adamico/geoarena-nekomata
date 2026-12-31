@@ -218,8 +218,8 @@ function Round:hide_new_shards(captured)
   for _, cell in ipairs(captured) do
     if cell.pays or not self.board.scarce then self.uncounted = self.uncounted + 1 end
   end
-  while self.uncounted >= Tuning.cells_per_shard do
-    self.uncounted = self.uncounted - Tuning.cells_per_shard
+  while self.uncounted >= self.board.cells_per_shard do
+    self.uncounted = self.uncounted - self.board.cells_per_shard
     self.board:hide_shard(self.player:centre())
   end
 end

@@ -6447,6 +6447,23 @@ tests["heart: on a Board without a Boss it counts down from 15 s, after its warn
   equal(math.abs(round:heart_time_left() - 10) < 0.05, true, "after 5 s")
 end
 
+tests["3-3: two Shards hide near you at first, and every four Cells bring one more, also Cells you take back"] = function()
+  local round = Round.new(World3[3])
+  local function hidden()
+    local count = 0
+    for _ in pairs(round.board.shards) do count = count + 1 end
+    return count
+  end
+  equal(hidden(), 2, "Shards at first")
+  local lost = {}
+  for x = 1, 4 do lost[x] = { x = x, y = 10 } end
+  round.board.shards = {}
+  round:hide_new_shards({ lost[1], lost[2], lost[3] }) -- without `pays`: they were yours before
+  equal(hidden(), 0, "Shards after three Cells")
+  round:hide_new_shards({ lost[4] })
+  equal(hidden(), 1, "Shards after four")
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.
 local FRAME_TIME = 2 -- seconds
