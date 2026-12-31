@@ -72,12 +72,14 @@ local function rate(cpu, prices, spot, highest)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
   local needed = spot.seconds + time + SPARE
-  local quiet, cause = cpu.dangers:seconds_to(spot, cpu.me.noise, needed)
   local idle = cpu.now - (cpu.captured_at or 0)
   local patience = math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
-  if cause == "ghost" then patience = 1 end -- there it knows better what comes
-  if quiet >= needed * patience then return value end
-  return cause == "dasher" and value * HEARD or 0
+  local quiet, cause = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
+  if quiet < needed * patience then value = cause == "dasher" and value * HEARD or 0 end
+  if value <= highest then return 0 end
+  -- It knows better what the Ghost does, so there is no patience to lose. Looking takes long, so this comes last.
+  local ghost = cpu.dangers.ghost:seconds_to(spot, needed)
+  return (ghost >= needed or ghost > quiet) and value or 0
 end
 
 function Capture.choose(cpu)

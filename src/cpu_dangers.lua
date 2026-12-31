@@ -192,8 +192,8 @@ function Dangers:seconds(cells, noise)
 end
 
 -- The same without the Ghost.
-function Dangers:seconds_beside_ghost(cells)
-  return monster_seconds(self, cells, 0)
+function Dangers:seconds_beside_ghost(cells, noise)
+  return monster_seconds(self, cells, noise or 0)
 end
 
 -- The same as Dangers:seconds for a body that goes to that `spot` now, which the Ghost follows on its way. If it
