@@ -1,5 +1,5 @@
 -- What the CPU Partner says, in a few words beside its body. It looks for a place where it hides neither
--- body and no warning, and says nothing while there is none. view.lua draws it, from `juice.words`.
+-- body, no warning and not the Ghost, and says nothing while there is none. view.lua draws it, from `juice.words`.
 
 local Canvas = require("src.canvas")
 local Seats = require("src.seats")
@@ -43,7 +43,13 @@ local function box_around(player)
   return box(left, top, right, bottom)
 end
 
--- What the words must never hide: both bodies, where a Monster will appear, and the line of a Dasher.
+-- Around the way from (x, y) to (to_x, to_y), half a cell wide on each side.
+local function box_along(x, y, to_x, to_y)
+  return box(math.min(x, to_x) - 0.5, math.min(y, to_y) - 0.5, math.max(x, to_x) + 0.5, math.max(y, to_y) + 0.5)
+end
+
+-- What the words must never hide: both bodies, where a Monster will appear, the line of a Dasher, and the Ghost
+-- with the rest of its slide.
 local function kept_clear(round)
   local boxes = {}
   for _, player in ipairs(round:players_inside()) do table.insert(boxes, box_around(player)) end
@@ -52,13 +58,11 @@ local function kept_clear(round)
   end
   for _, monster in ipairs(round.monsters) do
     if monster.mood == "aiming" then
-      local x, y = monster:dash_end(round)
-      table.insert(boxes, box(
-        math.min(monster.goal_x, x) - 0.5, math.min(monster.goal_y, y) - 0.5,
-        math.max(monster.goal_x, x) + 0.5, math.max(monster.goal_y, y) + 0.5
-      ))
+      table.insert(boxes, box_along(monster.goal_x, monster.goal_y, monster:dash_end(round)))
     end
   end
+  local ghost = round.ghost
+  if ghost then table.insert(boxes, box_along(ghost.x, ghost.y, ghost.to_x, ghost.to_y)) end
   return boxes
 end
 

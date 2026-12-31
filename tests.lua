@@ -8,8 +8,10 @@
 local Board = require("src.board")
 local Blighter = require("src.blighter")
 local Boards = require("src.boards")
+local Canvas = require("src.canvas")
 local Controls = require("src.controls")
 local Cpu = require("src.cpu")
+local CpuWords = require("src.cpu_words")
 local Dasher = require("src.dasher")
 local Egg = require("src.egg")
 local Exploder = require("src.exploder")
@@ -7765,6 +7767,29 @@ tests["with the CPU, the voice speaks only for you and the Run"] = function()
   equal(callout("hurry"), "hurry", "the Run")
   for _, event in ipairs({ "rank_up", "grew", "shielded", "lost_shield", "lost_piece", "lost_ranks" }) do
     equal(callout(event, "speed", 2), nil, event .. " of the CPU")
+  end
+end
+
+tests["what the CPU says doesn't hide the Ghost, nor where it slides"] = function()
+  local side = 14 -- pixels of the Ghost
+  local function is_clear(words, x, y)
+    local ghost = { x = Canvas.px(x) - side / 2, y = Canvas.py(y) - side / 2, w = side, h = side }
+    return words.at == nil or not util.rect_overlap(words.at, ghost)
+  end
+  -- The CPU's body is a Dot at (9, 5), and the Ghost comes past it on each side.
+  for _, spot in ipairs({ { 8.5, 3.2 }, { 8.5, 5.8 }, { 10.2, 4.5 }, { 6.8, 4.5 } }) do
+    local round = round_with_cpu_at(9, 5)
+    local juice, x, y = Feedback.new(), spot[1], spot[2]
+    round.ghost = Ghost.new(x, y)
+    CpuWords.update(juice, round, "lure", DT)
+    equal(juice.words.at ~= nil, true, "it finds a place")
+    equal(is_clear(juice.words, x, y), true, ("clear of the Ghost at %.1f,%.1f"):format(x, y))
+    round.ghost = Ghost.new(1.5, y)
+    round.ghost:slide_towards(16.5, y)
+    CpuWords.update(juice, round, nil, DT)
+    for way_x = 1.5, 16.5 do
+      equal(is_clear(juice.words, way_x, y), true, ("clear of its slide at %.1f,%.1f"):format(way_x, y))
+    end
   end
 end
 
