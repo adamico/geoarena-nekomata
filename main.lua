@@ -12,6 +12,7 @@ local Run = require("src.run")
 local Title = require("src.title")
 local Victory = require("src.victory")
 local View = require("src.view")
+local Voice = require("src.voice")
 
 function _config()
   ---@type Nekomata.Config
@@ -20,7 +21,8 @@ end
 
 local MIDDLE = 160
 
--- What outlives the game: the best Score of each kind of Run, once there is one.
+-- What outlives the game: the best Score of each kind of Run, once there is one, and `voice`,
+-- once you change it.
 local BEST = { "best_score", "best_score_for_two" } -- by the number of players
 
 local function saved(game)
@@ -151,6 +153,7 @@ local function start_run(game, count)
   game.title = nil -- it begins again when you come back to it
   game.best_before = best_score(game, count) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
+  Voice.say(game.voice, "ready")
   return "playing"
 end
 
@@ -161,17 +164,19 @@ local function play_again(game) return start_run(game, player_count(game)) end
 local function continue_run(game, kept)
   game.run:advance(kept)
   Music.play(game.music, { Music.ROUND })
+  if game.run.round.boss then Voice.say(game.voice, "warning") end
   return "playing"
 end
 
 -- `jingles(is_best)` lists what to play, and `go_on(game)` does what the button is for and
 -- returns the next scene. Two players can also go back to the title.
-local function result_scene(draw, jingles, go_on)
+local function result_scene(draw, callout, jingles, go_on)
   return {
     enter = function(game)
       game.shown = 0 -- for how long
       save_best(game)
       Music.play(game.music, jingles(game.run:score() > game.best_before))
+      Voice.say(game.voice, callout)
     end,
     update = function(game, dt)
       game.shown = game.shown + dt
@@ -263,6 +268,7 @@ local scenes = util.state_machine({
       if #game.missing > 0 or was_waiting then return end -- the press that joins mustn't do anything else
       game.run.round:update(dt, read_intents(game.controls, player_count(game)))
       Feedback.update(game.juice, game.run.round, dt)
+      Voice.hear(game.voice, game.run.round)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
@@ -271,7 +277,7 @@ local scenes = util.state_machine({
       if #game.missing > 0 then Join.draw_missing(game.missing) end
     end,
   },
-  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), board_jingles, leave_board),
+  board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), "board_clear", board_jingles, leave_board),
   keeping = {
     enter = function(game) game.keep = Keep.new(game.run.round.players[1].ranks) end,
     update = function(game, dt)
@@ -284,21 +290,43 @@ local scenes = util.state_machine({
       game.keep:draw(key(input.BTN1))
     end,
   },
-  world_cleared = result_scene(draw_world_cleared, world_jingles, leave_board),
-  run_cleared = result_scene(draw_run_cleared, victory_jingles, play_again),
+  world_cleared = result_scene(draw_world_cleared, "board_clear", world_jingles, leave_board),
+  run_cleared = result_scene(draw_run_cleared, "you_win", victory_jingles, play_again),
   -- For two:
-  test_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), test_jingles, play_again),
-  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), lost_jingles, play_again),
+  test_cleared = result_scene(
+    card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), "board_clear", test_jingles, play_again
+  ),
+  lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), "game_over", lost_jingles, play_again),
 }, { field = "scene" })
+
+-- The line of the pause menu that changes the voice. The game is silent while the menu is
+-- open, so the new voice speaks when you close it.
+local function show_voice_setting(game)
+  neko.clear_menu_items() -- a line keeps its text, so a new one takes its place
+  neko.menu_item("Voice: " .. game.voice.kind, function()
+    Voice.switch(game.voice)
+    saved(game).voice = game.voice.kind
+    neko.save(saved(game))
+    show_voice_setting(game)
+    return true -- the menu stays open
+  end)
+end
 
 function _init()
   State = { music = Music.new(), controls = Controls.new() }
+  State.voice = Voice.new(saved(State).voice)
+  show_voice_setting(State)
   scenes:change(State, "title")
 end
 
 function _update(dt)
   scenes:update(State, math.min(dt, 1 / 20)) -- a slow frame mustn't skip through things
+  local song_before = State.music.name
   Music.update(State.music, State.run and State.run.round)
+  -- A record is said with its own Jingle, which comes after another.
+  local is_record = State.music.name == "jingle_record" and song_before ~= "jingle_record"
+  if is_record then Voice.say(State.voice, "high_score") end
+  Voice.update(State.voice, dt)
 end
 
 function _draw()

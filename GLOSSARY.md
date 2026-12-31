@@ -298,7 +298,7 @@ _Avoid_: Risky, brave
 Said of a **Capture** in which every **Cell** under your body gives **Points**. A **Dot** is too small for it.
 _Avoid_: Perfect, clean
 
-### Music
+### Music and voice
 
 **Layer**:
 A part of a **Board**'s music that joins in as your **Share** grows.
@@ -307,3 +307,7 @@ _Avoid_: Track, level
 **Jingle**:
 A short tune that takes the place of the music when a **Run** starts or ends, a **Board** or a **World** is cleared, or you set a new best **Score**.
 _Avoid_: Sting, fanfare, and Jingle for a sound that plays over the music
+
+**Callout**:
+A word or two that the voice says about you or the **Run**, such as "speed up" or "game over". About **Monsters** it says only that you **Crushed** one, or "goodbye" when your own step **Drops** one. Only one is heard at a time, and danger and endings cut the others off.
+_Avoid_: Phrase, line, announcement

@@ -333,13 +333,15 @@ function Player:take_hit(board, deadly)
     self:resize(board, self.size - 1)
     return "piece"
   end
+  local had_ranks = false
   for power, rank in pairs(self.ranks) do
+    had_ranks = had_ranks or rank > 0
     self.ranks[power] = math.max(0, rank - 1)
   end
   self:place(board:nearest_cell(self.start_x - 0.5, self.start_y - 0.5, function(x, y)
     return self:has_room(board, { { x = x, y = y } }) -- your Partner may be in your corner
   end))
-  return "life"
+  return "life", had_ranks
 end
 
 -- Where shots leave from when aiming at (aim_x, aim_y): one per body cell with

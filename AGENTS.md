@@ -35,6 +35,9 @@ engines are not maintained.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
   you are asked to, and never write one again from scratch. Keep C# out of the Boards' songs (ADR 0011).
+- **The voice** is `src/voice.lua`, which says a Callout for some of `round.events` and when `main.lua` asks. Each is
+  a word file in `words/`, one per voice (`speed_up_f`, `speed_up_m`), and a pair of words is one file, not two
+  glued together. Ready ones ship with Nekomata; make others in the same voices with its `scripts/gen_factory_words.py`.
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`. For two players, say which one: each has a device.

@@ -26,6 +26,7 @@ local Search = require("src.search")
 local Title = require("src.title")
 local Tuning = require("src.tuning")
 local Victory = require("src.victory")
+local Voice = require("src.voice")
 local World2 = require("src.world_2")
 local World3 = require("src.world_3")
 
@@ -6773,6 +6774,83 @@ tests["blighter: a Dot without any Power can catch it on its own Ground"] = func
     if seconds then caught = caught + 1 end
   end
   equal(caught >= 9, true, caught .. " of 12 caught within 20 s")
+end
+
+-- What the voice is about to say after what happened in a Round, to player 1 if `number` is left out.
+local function callout_of(round, event, detail, number)
+  local voice = Voice.new()
+  round.events = { { name = event, x = 1, y = 1, detail = detail, player = number or 1 } }
+  Voice.hear(voice, round)
+  return voice.waiting
+end
+
+tests["the voice says what you buy, lose and crush"] = function()
+  local round = Round.new(Boards[1])
+  local player = round.players[1]
+  player.ranks.speed = 2
+  equal(callout_of(round, "rank_up", "speed"), "speed_up", "the second Rank")
+  player.ranks.speed = Tuning.max_rank
+  equal(callout_of(round, "rank_up", "speed"), "speed_max", "the last Rank")
+  equal(callout_of(round, "shielded"), "shield_up", "a Shield bought")
+  equal(callout_of(round, "lost_shield"), "shield_down", "a Shield lost")
+  equal(callout_of(round, "lost_ranks"), "power_down", "Ranks lost")
+  player.size = 3
+  equal(callout_of(round, "grew", "Angle"), "angle", "a Form gained")
+  equal(callout_of(round, "lost_piece"), "angle", "a Form lost")
+  equal(callout_of(round, "crushed"), "crushed", "a Crush")
+  equal(callout_of(round, "dropped", { dx = 0, dy = -1 }), "goodbye", "a Monster you push into a Pit")
+  equal(callout_of(round, "dropped", { dx = 0, dy = 0 }), nil, "one that a Collapse or a Pull drops")
+  equal(callout_of(round, "killed"), nil, "a Monster shot")
+end
+
+tests["every callout the game can ask for exists"] = function()
+  local round = Round.new(Boards[1])
+  for size = 1, 5 do
+    round.players[1].size = size
+    equal(Voice.CALLOUTS[callout_of(round, "lost_piece")] ~= nil, true, Forms.name(size))
+  end
+  for power in pairs(round.players[1].ranks) do
+    for _, rank in ipairs({ 1, Tuning.max_rank }) do
+      round.players[1].ranks[power] = rank
+      equal(Voice.CALLOUTS[callout_of(round, "rank_up", power)] ~= nil, true, power .. " at " .. rank)
+    end
+  end
+end
+
+tests["a lost life costs ranks only if you had some"] = function()
+  for _, rank in ipairs({ 0, 1 }) do
+    local round = Round.new(Boards[1])
+    round.players[1].ranks.laser = rank
+    round:hurt_player(round.players[1], "ghost")
+    local lost = false
+    for _, event in ipairs(round.events) do lost = lost or event.name == "lost_ranks" end
+    equal(lost, rank > 0, "Ranks lost at Rank " .. rank)
+  end
+end
+
+tests["the newest callout wins, but nothing small cuts off an urgent one"] = function()
+  local voice = Voice.new()
+  Voice.say(voice, "speed_up")
+  Voice.say(voice, "shield_down")
+  equal(voice.waiting, "shield_down", "the newest")
+  Voice.say(voice, "hurry")
+  equal(voice.waiting, "hurry", "an urgent one")
+  Voice.say(voice, "speed_up")
+  equal(voice.waiting, "hurry", "a small one after it")
+  Voice.say(voice, "game_over")
+  equal(voice.waiting, "game_over", "another urgent one")
+end
+
+tests["the voice goes from female to male to off, and is remembered by name"] = function()
+  local voice = Voice.new()
+  equal(voice.kind, "female", "at first")
+  for _, kind in ipairs({ "male", "off", "female" }) do
+    Voice.switch(voice)
+    equal(voice.kind, kind, "the next one")
+    equal(voice.waiting, kind ~= "off" and "ready" or nil, "what it says as " .. kind)
+  end
+  for _, kind in ipairs(Voice.KINDS) do equal(Voice.new(kind).kind, kind, "remembered") end
+  equal(Voice.new("robot").kind, "female", "one that doesn't exist")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

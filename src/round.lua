@@ -532,7 +532,7 @@ function Round:hurt_player(player, killer)
   self:end_spree(player)
   self.stats.hits = self.stats.hits + 1
   self.board:spoil(player:cells())
-  local cost = player:take_hit(self.board, killer ~= nil)
+  local cost, lost_ranks = player:take_hit(self.board, killer ~= nil)
   if cost == "shield" then
     self:emit("lost_shield", x, y, player)
   elseif cost == "piece" then
@@ -540,6 +540,7 @@ function Round:hurt_player(player, killer)
   else
     self.lives = self.lives - 1
     self:emit("lost_life", x, y, player, killer)
+    if lost_ranks then self:emit("lost_ranks", x, y, player) end
     -- A Boss may have taken the cell you start again on.
     if self.board:claim(player.start_x, player.start_y) then
       self:collect_shard(player, player.start_x - 0.5, player.start_y - 0.5)
