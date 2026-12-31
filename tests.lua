@@ -7176,6 +7176,139 @@ tests["with the CPU, the same seed gives the same Run"] = function()
   equal(play(4) == first, false, "another seed gives the same")
 end
 
+-- Changes for player 1, who Captures one Cell after another to the right: call `go_on` after each update.
+local function capture_a_row(round)
+  local changes, you = {}, round.players[1]
+  local function go_on()
+    changes.capture = round.board:can_capture(you:cells())
+    changes.move_x = changes.capture and 0 or 1
+  end
+  go_on()
+  return changes, go_on
+end
+
+-- A round in which you Capture along the bottom as a Zigzag, which is heard from afar, and Hunters are as
+-- fast as at 30% of Board 1.
+local function round_with_your_capture(cpu_x, cpu_y)
+  local round = round_with_cpu_at(cpu_x, cpu_y)
+  round.board.pressure = { { below = 1, hunter_speed = 0.7, interval = math.huge } }
+  stand(round, 3, 8, 4)
+  return round
+end
+
+local function distance_to_you(round, monster)
+  local x, y = round.players[1]:centre()
+  return util.vec_dist(monster, { x = x, y = y })
+end
+
+tests["the CPU draws a Hunter away from your Capture"] = function()
+  local round, cpu = round_with_your_capture(14, 6), Cpu.new()
+  local changes, go_on = capture_a_row(round)
+  play_with_cpu(round, 0.5, changes, go_on, cpu)
+  local hunter, taken = add_hunter(round, 8.6, 5.2), nil
+  play_with_cpu(round, 6, changes, function(time)
+    go_on()
+    if hunter.prey == round.players[2] then taken = taken or time end
+    equal(hunter.prey ~= round.players[1], true, "it never goes for you")
+  end, cpu)
+  equal(taken ~= nil and taken < 2, true, "it went for the CPU at once")
+  equal(distance_to_you(round, hunter) > Tuning.noise[4], true, "it is out of earshot of you")
+  equal(round.stats.hits, 0, "Hits")
+  equal(round.players[1].captured >= 3, true, "you got your Cells")
+end
+
+tests["the CPU draws Dashers away from your Capture"] = function()
+  local taken = 0
+  for seed = 1, 10 do
+    math.randomseed(seed)
+    local round = round_with_cpu_at(12, 5)
+    round.players[1]:place(3, 9)
+    local dasher = add_dasher(round, 5, 5)
+    local changes, go_on = capture_a_row(round)
+    play_with_cpu(round, 6, changes, function()
+      go_on()
+      return dasher.prey ~= nil
+    end)
+    if dasher.prey == round.players[2] then taken = taken + 1 end
+  end
+  equal(taken >= 8, true, ("it went for the CPU first, %d times out of 10"):format(taken))
+end
+
+tests["the CPU Captures away from you while a Hunter is after you"] = function()
+  local round, cpu_body = round_with_cpu_at(11, 6)
+  local you, near = round.players[1], 0
+  you:place(9, 5)
+  local hunter = add_hunter(round, 7, 4.5)
+  play_with_cpu(round, 8, {}, function(time)
+    you.invulnerable = 1 -- so that it goes on
+    if time > 0.5 then equal(hunter.prey, you, "whom it is after") end
+    for _, event in ipairs(round.events) do
+      if event.name == "captured" and distance_to_you(round, event) < 4 then near = near + 1 end
+    end
+  end)
+  equal(cpu_body.captured >= 3, true, "at least 3 Cells, not " .. cpu_body.captured)
+  equal(near <= 1, true, ("%d of them were near you"):format(near))
+end
+
+-- Whom a Hunter goes for that could hear you, with so many Lives left. `ground` lists more Ground.
+local function lured_with(lives, ground)
+  local round, cpu = round_with_your_capture(14, 6), Cpu.new()
+  round.lives = lives
+  own(round, ground)
+  local changes, go_on = capture_a_row(round)
+  play_with_cpu(round, 0.5, changes, go_on, cpu)
+  local hunter, prey = add_hunter(round, 8.6, 5.2), nil
+  play_with_cpu(round, 1.5, changes, function() -- before it has Captured Ground there itself
+    go_on()
+    prey = hunter.prey
+    return prey ~= nil
+  end, cpu)
+  return prey and prey.number
+end
+
+tests["with two Lives or fewer, the CPU lures only with a way back to Ground"] = function()
+  local shelter = {}
+  for x = 8, 12 do table.insert(shelter, { x = x, y = 3 }) end
+  equal(lured_with(3, {}), 2, "whom it went for with 3 Lives")
+  equal(lured_with(2, {}) ~= 2, true, "with 2 Lives and no Ground near")
+  equal(lured_with(2, shelter), 2, "with 2 Lives and Ground near")
+end
+
+tests["the CPU ends a Capture that is nearly done before it lures"] = function()
+  -- Does it finish the one it is at, with `left` seconds to go as you begin yours near a Hunter?
+  local function finishes(left)
+    local round = round_with_your_capture(14, 6)
+    local cpu, changes, go_on = Cpu.new(), capture_a_row(round)
+    local done = 1 - left / Tuning.capture_time[1]
+    play_with_cpu(round, 5, {}, function() return round.board:capture_progress(14, 6) >= done end, cpu)
+    add_hunter(round, 8.6, 5.2)
+    play_with_cpu(round, left + 0.1, changes, go_on, cpu)
+    return round.board:owns(14, 6)
+  end
+  equal(finishes(0.5), true, "with 0.5 seconds to go")
+  equal(finishes(1), false, "with 1 second to go")
+end
+
+tests["the CPU says that it lures, and speaks at most every 10 seconds"] = function()
+  math.randomseed(5)
+  local round, cpu, said, last = Round.new(Boards[1], 2), Cpu.new(), {}, nil
+  round.lives = 99
+  local changes, go_on = capture_a_row(round)
+  round.players[1]:place(1, 5)
+  play_with_cpu(round, 60, changes, function(time)
+    go_on()
+    if time % 24 > 12 then changes.capture, changes.move_x = false, 0 end -- you take a rest
+    round.players[1].invulnerable = 1
+    if round.players[1].x == Board.COLS then round.players[1]:place(1, round.players[1].y + 1) end
+    if not cpu.says then return end
+    table.insert(said, cpu.says)
+    equal(not last or time - last >= 10, true, ("it spoke at %.1f and %.1f seconds"):format(last or 0, time))
+    last = time
+  end, cpu)
+  equal(said[1], "lure", "the first it says")
+  equal(said[2], "capture", "the second, as you rest")
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
 local FRAMES = 40

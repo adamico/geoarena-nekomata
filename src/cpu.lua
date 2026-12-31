@@ -5,7 +5,8 @@
 --   cpu_sight.lua    what it knows: the screen as it was a moment ago, and its own body as it is now
 --   cpu_dangers.lua  how soon something could hurt a body in some place
 --   cpu_way.lua      the ways over the Board for its whole Form
---   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_capture.lua   what it can do: see CHOICES
+--   cpu_job.lua      whether it lures or Captures
+--   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_lure.lua, cpu_capture.lua   what it can do: see CHOICES
 --
 -- Only cpu_sight.lua touches the Round. All others get what they know from the `cpu`:
 --
@@ -14,12 +15,16 @@
 --   dangers  those in the view
 --   news     the events of the Round it has noticed since its last decision
 --   now      seconds since the Run began
+--   job      "lure" or "capture", from cpu_job.lua
 --   lane     the cells to keep clear of for a while, by index, or nil: see cpu_room.lua
+--   says     what it says to you in this update, by its name in cpu_words.lua, or nil
 --   target   the spot it is going to, or is at, or nil
 
 local Controls = require("src.controls")
 local Dangers = require("src.cpu_dangers")
+local Job = require("src.cpu_job")
 local Sight = require("src.cpu_sight")
+local Tuning = require("src.tuning")
 local Way = require("src.cpu_way")
 
 local Cpu = {}
@@ -32,21 +37,37 @@ local THINK_TIME = 0.1 -- seconds between two decisions, unless something change
 --
 --   spot     where to go, a spot of cpu_way.lua. Without one it stays where it is
 --   hold     should it hold the capture button once it is there?
+--   says     the job this plan does: it tells you when that is another than it told you last
 --   changes  what else to put into the intent of this one update, such as { buy = true }
 local CHOICES = {
   require("src.cpu_escape"),
   require("src.cpu_room"),
   require("src.cpu_leave"),
+  require("src.cpu_lure"),
   require("src.cpu_capture"),
 }
 
 function Cpu.new()
-  return setmetatable({ sight = Sight.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge }, Cpu)
+  return setmetatable({
+    sight = Sight.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge,
+    job = "capture", job_since = -math.huge, told = "capture", said_at = -math.huge,
+  }, Cpu)
 end
 
--- Goes over all spots its body can get to, the easiest to reach first: see cpu_way.lua.
+-- Goes over all spots its body can get to, the easiest to reach first: see cpu_way.lua. Several look at them for
+-- each decision, so they are kept until the next, or until there is another lane to keep clear of.
 function Cpu:spread(visit)
-  Way.spread(self, visit)
+  local known = self.spots
+  if not known or known.lane ~= self.lane then
+    known = { lane = self.lane, find_next = Way.spread(self) }
+    self.spots = known
+  end
+  local i = 1
+  while true do
+    known[i] = known[i] or known.find_next()
+    if not known[i] or visit(known[i]) then return end
+    i = i + 1
+  end
 end
 
 -- The first of those spots that `test(spot, cells)` accepts, or nil.
@@ -92,16 +113,32 @@ local function is_time_to_think(cpu)
   return true
 end
 
+-- Say something, by its name in cpu_words.lua. Returns false if it has just said something else.
+function Cpu:say(name)
+  if self.now - self.said_at < Tuning.cpu_words_pause then return false end
+  self.says, self.said_at = name, self.now
+  return true
+end
+
+-- Only what it does now, and not while that is only for a moment.
+local function tell_job(cpu)
+  local says = cpu.plan.says
+  if says == cpu.job and says ~= cpu.told and cpu:say(says) then cpu.told = says end
+end
+
 -- The intent for the next update of the `round`, `dt` seconds after the last.
 function Cpu:intent(dt, round)
-  self.now = self.now + dt
+  self.now, self.says = self.now + dt, nil
   self.view, self.me = self.sight:look(dt, round)
   local intent = Controls.idle()
   if not self.view or self.me.is_out then return intent end
   for _, event in ipairs(self.view.news) do table.insert(self.news, event) end
   if is_time_to_think(self) then
+    self.spots = nil
     self.dangers = Dangers.new(self.view, self.me)
+    Job.update(self)
     self.plan = choose(self)
+    tell_job(self)
     self.news = {}
     self.target = self.plan.spot
     for name, value in pairs(self.plan.changes or {}) do intent[name] = value end

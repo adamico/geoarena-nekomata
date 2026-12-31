@@ -150,6 +150,9 @@ local Tuning = {
   -- The CPU Partner
   cpu_reaction = 0.25, -- how old what it sees is
   cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
+  cpu_job_time = 3, -- how long it keeps a job at least: to lure, or to Capture
+  cpu_words_pause = 10, -- it says something at most this often
+  cpu_careful_lives = 2, -- with so many Lives or fewer it only lures with a way back to Ground
 
   -- The voice
   voice_delay = 0.1, -- after the sound of what it speaks about

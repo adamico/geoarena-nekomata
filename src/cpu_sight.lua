@@ -78,6 +78,7 @@ local function body_of(player, board)
     cells = player:cells(), centre_x = x, centre_y = y, is_moving = player:is_moving(),
     start_x = player.start_x, start_y = player.start_y, is_out = player.is_out,
     ranks = copy(player.ranks), shields = player.shields, slot = player.bar:slot(),
+    noise = Tuning.noise[player.size], -- of a Capture, also if they aren't Capturing now
     capturing = player.capturing, captured = player.captured, leaving = player.leaving,
     invulnerable = player.invulnerable, is_safe = player:is_safe(board), is_hidden = player:is_hidden(board),
   }
@@ -147,7 +148,6 @@ local function feel(sight, round, player)
   me.has_let_go = player.has_let_go
   me.speed = Tuning.by_rank(Tuning.speed, player:rank("speed")) -- cells per second
   me.capture_time = Tuning.capture_seconds(player.size, player:rank("capture")) -- seconds
-  me.noise = Tuning.noise[player.size] -- of a Capture, also if it isn't Capturing now
   me.touches_free = board:can_capture(me.cells)
   me.progress = {} -- cell index -> how far that is Captured, of those under its body
   for _, cell in ipairs(me.cells) do

@@ -43,10 +43,6 @@ local function price_list(cpu)
   end })
 end
 
-local function is_same(spot, other)
-  return other ~= nil and spot.x == other.x and spot.y == other.y and spot.rotation == other.rotation
-end
-
 -- What it gets there for each second it takes, or 0 if it had better not go. `highest` is the best so far:
 -- what can't beat that isn't looked at any closer.
 local function rate(cpu, prices, spot, highest)
@@ -59,7 +55,7 @@ local function rate(cpu, prices, spot, highest)
   end
   local time = (1 - least) * cpu.me.capture_time
   value = value * (1 + PER_SIDE * math.min(sides, MOST_SIDES)) / (spot.effort + time + SETTLE)
-  if is_same(spot, cpu.target) then value = value * LOYALTY end
+  if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
   local quiet, cause = cpu.dangers:seconds(spot:cells(), cpu.me.noise)
   local idle = cpu.now - (cpu.captured_at or 0)
@@ -72,7 +68,7 @@ function Capture.choose(cpu)
   local view, me = cpu.view, cpu.me
   if me.capture_left then
     cpu.captured_at = cpu.now
-    return { hold = true }
+    return { hold = true, says = "capture" }
   end
   local most = (1 + PER_SIDE * MOST_SIDES) * LOYALTY -- that a Cell can be worth
   local prices, best, highest = price_list(cpu), nil, 0
@@ -87,7 +83,7 @@ function Capture.choose(cpu)
   end)
   if not best then return nil end
   if me.is_safe and best.before and not Escape.is_quiet(cpu, best:first()) then return {} end -- in a moment
-  return { spot = best, hold = true }
+  return { spot = best, hold = true, says = "capture" }
 end
 
 return Capture

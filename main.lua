@@ -4,6 +4,7 @@
 
 local Controls = require("src.controls")
 local Cpu = require("src.cpu")
+local CpuWords = require("src.cpu_words")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Join = require("src.join")
@@ -275,6 +276,7 @@ local scenes = util.state_machine({
       if #game.missing > 0 or was_waiting then return end -- the press that joins mustn't do anything else
       game.run.round:update(dt, read_intents(game, dt))
       Feedback.update(game.juice, game.run.round, dt)
+      if game.cpu then CpuWords.update(game.juice, game.run.round, game.cpu.says, dt) end
       Voice.hear(game.voice, game.run.round)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome

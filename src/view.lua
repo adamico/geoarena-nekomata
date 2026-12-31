@@ -539,6 +539,22 @@ local function draw_shots(shots)
   end
 end
 
+-- A black outline keeps it readable over anything.
+local function outlined(text, x, y, color)
+  for dy = -1, 1 do
+    for dx = -1, 1 do
+      if dx ~= 0 or dy ~= 0 then text_centred(text, x + dx, y + dy, gfx.COLOR_BLACK) end
+    end
+  end
+  text_centred(text, x, y, color)
+end
+
+-- What the CPU Partner says, in the color of its body: see cpu_words.lua.
+local function draw_words(words)
+  if not words or not words.at then return end
+  outlined(words.text, words.at.x + words.at.w / 2, words.at.y - 1, BODY_COLORS[2])
+end
+
 local function draw_floats(floats)
   for _, float in ipairs(floats) do
     local rise = (1 - float.left / float.duration) * 10
@@ -546,13 +562,7 @@ local function draw_floats(floats)
     -- Inside the board, clear of the Lives in the margin.
     local x = util.clamp(px(float.x), BOARD_X + half + 1, BOARD_X + BOARD_W - half - 1)
     local y = math.max(18, util.round(py(float.y) - 12 - rise))
-    -- A black outline keeps it readable over anything.
-    for dy = -1, 1 do
-      for dx = -1, 1 do
-        if dx ~= 0 or dy ~= 0 then text_centred(float.text, x + dx, y + dy, gfx.COLOR_BLACK) end
-      end
-    end
-    text_centred(float.text, x, y, float.color)
+    outlined(float.text, x, y, float.color)
   end
 end
 
@@ -815,6 +825,7 @@ function View.draw(run, juice)
   draw_hurry(juice.hurry)
   draw_announcement(run)
   draw_hint(juice.hint, round)
+  draw_words(juice.words)
   draw_floats(juice.floats)
   -- The strip goes last, over the part of the noise ring that spills onto it.
   gfx.rect_fill(0, 0, neko.GAME_W, BOARD_Y - 1, gfx.COLOR_BLACK)

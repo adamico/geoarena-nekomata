@@ -16,11 +16,16 @@ local STEPS = { { dx = 1, dy = 0 }, { dx = -1, dy = 0 }, { dx = 0, dy = 1 }, { d
 local TURNS = { { dx = 0, dy = 0, turn = 1 }, { dx = 0, dy = 0, turn = -1 } }
 for _, step in ipairs(STEPS) do step.turn = 0 end
 
--- The cells of each Form in each rotation, seen from its Pivot.
+-- The cells of each Form in each rotation, seen from its Pivot, and the middle of them.
 local OUTLINES = {}
 for size = Forms.DOT, Forms.SQUARE do
   OUTLINES[size] = {}
-  for rotation = 0, 3 do OUTLINES[size][rotation] = Forms.cells(size, rotation, 0, 0) end
+  for rotation = 0, 3 do
+    local cells, x, y = Forms.cells(size, rotation, 0, 0), 0, 0
+    for _, cell in ipairs(cells) do x, y = x + cell.x / #cells, y + cell.y / #cells end
+    cells.middle_x, cells.middle_y = x - 0.5, y - 0.5
+    OUTLINES[size][rotation] = cells
+  end
 end
 
 function Spot:cells()
@@ -31,7 +36,13 @@ function Spot:cells()
   return cells
 end
 
--- The same as a list of their indices, which costs less.
+-- The middle of the body there, { x, y } from the corner of the Board.
+function Spot:middle()
+  local outline = OUTLINES[self.size][self.rotation]
+  return { x = self.x + outline.middle_x, y = self.y + outline.middle_y }
+end
+
+-- The cells as a list of their indices, which costs less.
 function Spot:indices() return self.place.indices end
 
 -- How many of those cells aren't Ground.
@@ -43,6 +54,9 @@ function Spot:is_in_lane() return self.place.in_lane end
 local function is_at(spot, body)
   return spot.x == body.x and spot.y == body.y and spot.rotation == body.rotation
 end
+
+-- Is it the same place as that `other` spot, if there is one?
+function Spot:is_same(other) return other ~= nil and is_at(self, other) end
 
 -- What to do next to get there: { dx, dy, turn }. Nil once that `body` is there, or if it isn't on the way.
 function Spot:next_step(body)
@@ -74,9 +88,9 @@ local function taken_cells(view, me)
   return taken
 end
 
--- Goes over all spots the `cpu` can get to, the cheapest first, and gives each to `visit(spot)` until that
--- returns true.
-function Way.spread(cpu, visit)
+-- Returns a function that gives the spots the `cpu` can get to one by one, the cheapest first, and nil after
+-- the last. (A coroutine would do the same, but is slow in the web build.)
+function Way.spread(cpu)
   local view, me, dangers, lane = cpu.view, cpu.me, cpu.dangers, cpu.lane or {}
   local taken, outlines = taken_cells(view, me), OUTLINES[me.size]
   local owned, costs, ghost_costs, cols, rows = view.owned, dangers.costs, dangers.ghost_costs, view.cols, view.rows
@@ -131,21 +145,28 @@ function Way.spread(cpu, visit)
     }, Spot))
   end
 
-  while waiting > 0 do
-    for _, spot in ipairs(buckets[cost] or {}) do
-      waiting = waiting - 1
-      local key = view:index(spot.x, spot.y) * 4 + spot.rotation
-      if not done[key] then
-        done[key] = true
-        if visit(spot) then return end
-        for _, move in ipairs(STEPS) do add(spot, move) end
-        if can_turn then
-          for _, move in ipairs(TURNS) do add(spot, move) end
+  local place_in_bucket = 0
+  return function()
+    while waiting > 0 do
+      place_in_bucket = place_in_bucket + 1
+      local spot = buckets[cost] and buckets[cost][place_in_bucket]
+      if not spot then
+        buckets[cost] = nil
+        cost, place_in_bucket = cost + 1, 0
+      else
+        waiting = waiting - 1
+        local key = view:index(spot.x, spot.y) * 4 + spot.rotation
+        if not done[key] then
+          done[key] = true
+          for _, move in ipairs(STEPS) do add(spot, move) end
+          if can_turn then
+            for _, move in ipairs(TURNS) do add(spot, move) end
+          end
+          return spot
         end
       end
     end
-    buckets[cost] = nil
-    cost = cost + 1
+    return nil
   end
 end
 
