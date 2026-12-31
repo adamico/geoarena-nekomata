@@ -75,6 +75,27 @@ function Board:is_pit(x, y)
   return self:has(x, y) and not self:has_floor(x, y)
 end
 
+-- The middle of the Pit that has the cell (x, y), in cells from the top left corner. Nil if
+-- that cell is no Pit.
+function Board:pit_middle(x, y)
+  if not self:is_pit(x, y) then return nil end
+  local seen, cells = { [self:index(x, y)] = true }, { { x = x, y = y } }
+  local place, sum_x, sum_y = 1, 0, 0
+  while cells[place] do
+    local cell = cells[place]
+    place = place + 1
+    sum_x, sum_y = sum_x + cell.x - 0.5, sum_y + cell.y - 0.5
+    for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      local nx, ny = cell.x + side[1], cell.y + side[2]
+      if self:is_pit(nx, ny) and not seen[self:index(nx, ny)] then
+        seen[self:index(nx, ny)] = true
+        table.insert(cells, { x = nx, y = ny })
+      end
+    end
+  end
+  return { x = sum_x / #cells, y = sum_y / #cells }
+end
+
 function Board:has_floor(x, y)
   local i = self:index(x, y)
   return self:has(x, y) and not self.pits[i] and not self.fallen[i]

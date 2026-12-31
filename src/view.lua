@@ -507,6 +507,38 @@ local function draw_falls(falls)
   end
 end
 
+local HALF = CELL / 2
+local FALLING_CELL = { { -HALF, -HALF }, { HALF, -HALF }, { HALF, HALF }, { -HALF, HALF } }
+local FALLING_EDGE = { { -HALF - 1, -HALF - 1 }, { HALF + 1, -HALF - 1 }, { HALF + 1, HALF + 1 }, { -HALF - 1, HALF + 1 } }
+local PIVOT_MARK = { { -2, -2 }, { 2, -2 }, { 2, 2 }, { -2, 2 } }
+local FALL_TURNS = 1.25
+
+-- You, after a Shove off the floor: around the middle of the Pit and down into it, or over the
+-- edge the way you were pushed. You turn and shrink to nothing.
+local function draw_your_fall(fall)
+  local gone = 1 - fall.left / fall.duration
+  local angle, scale = 2 * math.pi * FALL_TURNS * gone, 1 - gone * gone
+  local cos, sin = math.cos(angle), math.sin(angle)
+  local x, y
+  if fall.hole then
+    local near = (1 - gone) ^ 2 -- faster than you shrink, or you would circle over the floor
+    local dx, dy = (fall.x - fall.hole.x) * near, (fall.y - fall.hole.y) * near
+    x, y = px(fall.hole.x + dx * cos - dy * sin), py(fall.hole.y + dx * sin + dy * cos)
+  else
+    local slid = 1 - (1 - gone) ^ 2
+    x, y = px(fall.x + fall.dx * slid), py(fall.y + fall.dy * slid)
+  end
+  local function draw_cells(shape, color)
+    for _, cell in ipairs(fall.cells) do
+      local cx, cy = cell.x * CELL * scale, cell.y * CELL * scale
+      draw_outline(shape, x + cx * cos - cy * sin, y + cx * sin + cy * cos, angle, color, 1, scale)
+    end
+  end
+  draw_cells(FALLING_EDGE, BODY_CORE)
+  draw_cells(FALLING_CELL, BODY)
+  draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
+end
+
 local DRAW_MONSTER = {
   hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter,
   egg = draw_egg, larva = draw_larva,
@@ -754,7 +786,7 @@ function View.draw(run, juice)
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
   draw_boss(round, juice, "under_player")
-  draw_player(round)
+  if juice.your_fall then draw_your_fall(juice.your_fall) else draw_player(round) end
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)

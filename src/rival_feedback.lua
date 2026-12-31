@@ -2,7 +2,8 @@
 -- Boss in feedback.lua. boss.lua says what it needs to have.
 --
 -- `juice.beam` is its last shot, for rival_view.lua: the `cells` it went through, whether
--- those are in a row (`is_level`) or a column, and when.
+-- those are in a row (`is_level`) or a column, and when. `juice.your_fall` is you on your way down
+-- after its Shove, for view.lua.
 
 local Juice = require("src.juice")
 local Tuning = require("src.tuning")
@@ -29,6 +30,11 @@ function RivalFeedback.above(event)
   return { x = event.x, y = event.y - 1.6 }
 end
 
+-- The text of a lost Life: clear of your fall.
+function RivalFeedback.beside(event)
+  return { x = event.x, y = event.y > 2.5 and event.y - 1.5 or event.y + 2 }
+end
+
 local function flash(juice, cells, color, time)
   for _, cell in ipairs(cells) do
     table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, color = color, left = time, duration = time })
@@ -49,6 +55,14 @@ RivalFeedback.reactions = {
   shoved_you = function()
     synth.sfx(blip(82, 220, -7, 0.55))
     effect.screen_shake(0.15, 2)
+  end,
+  you_fell = function(juice, event)
+    local fall = event.detail
+    juice.your_fall = {
+      x = event.x, y = event.y, dx = fall.dx, dy = fall.dy, cells = fall.cells, hole = fall.hole,
+      left = Tuning.your_fall, duration = Tuning.your_fall,
+    }
+    synth.sfx(blip(880, Tuning.your_fall * 1000, -36, 0.5))
   end,
   too_small = function(juice) hint(juice, "small", HINTS.small) end,
   rival_fell = function(juice, event, round)

@@ -170,6 +170,20 @@ local function step(rival, round, dx, dy)
   rival:make_way(round)
 end
 
+-- You go over the edge or into a Pit. You start again once you have had the time to fall.
+local function throw_down(round, dx, dy)
+  local player = round.player
+  local tx, ty = player:trail()
+  round:emit("you_fell", player.x - 0.5 + tx, player.y - 0.5 + ty, {
+    dx = dx, dy = dy,
+    cells = Forms.cells(player.size, player.rotation, 0, 0), -- around your Pivot
+    hole = round.board:pit_middle(player.x + dx, player.y + dy),
+  })
+  round:hurt_player("shoved")
+  player.stunned = Tuning.your_fall
+  player.invulnerable = player.invulnerable + Tuning.your_fall
+end
+
 -- Its step pushes you. After a fall you are gone from there, and it stands where you were.
 local function shove_you(rival, round, dx, dy)
   local player = round.player
@@ -178,7 +192,7 @@ local function shove_you(rival, round, dx, dy)
   local x, y = player:centre()
   round:emit("shoved_you", x, y)
   if falls then
-    round:hurt_player("shoved")
+    throw_down(round, dx, dy)
   else
     player:shove(dx, dy)
   end

@@ -126,6 +126,7 @@ local Tuning = {
   rival_reload = 4, -- ...and how long until it can aim again
   rival_stuns_you = 0.5, -- how long that shot keeps you from moving, capturing and firing
   rival_respite = 3, -- how long it hears nothing after you lose a Life
+  your_fall = 0.8, -- how long you fall when it Shoves you off the floor, before you start again
   rival_reel = 0.4, -- how long it does nothing after a Shove or a mark
   rival_falling = 0.6, -- after a fall: going down...
   rival_gone = 1.4, -- ...out of sight...
