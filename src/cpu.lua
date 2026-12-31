@@ -48,6 +48,7 @@ local Cpu = {}
 Cpu.__index = Cpu
 
 local THINK_TIME = 0.1 -- seconds between two decisions, unless something changes before
+local WAYS_FIRST = 300 -- how many spots it finds in the first update of a decision. The rest is for the second
 
 -- What to do next is decided here, and nowhere else: the first of these that has a plan gets its
 -- way, so the most urgent comes first. `choose(cpu)` returns nil, or a plan:
@@ -68,7 +69,7 @@ local CHOICES = {
 
 function Cpu.new()
   return setmetatable({
-    sight = Sight.new(), search = Search.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge,
+    sight = Sight.new(), search = Search.new(), now = 0, plan = {}, news = {}, heard = {}, thought_at = -math.huge,
     job = "capture", job_since = -math.huge, told = "capture", said_at = -math.huge,
   }, Cpu)
 end
@@ -145,28 +146,50 @@ local function tell_job(cpu)
   if says == cpu.job and says ~= cpu.told and cpu:say(says) then cpu.told = says end
 end
 
+-- A decision takes two updates, so that no frame has to wait for all of it. First it looks around...
+local function look_around(cpu)
+  cpu.spots = nil
+  cpu.dangers = Dangers.new(cpu.view, cpu.me)
+  cpu.search:hear(cpu.view, cpu.news)
+  Build.update(cpu)
+  Shards.update(cpu)
+  local count = 0
+  cpu:spread(function()
+    count = count + 1
+    return count >= WAYS_FIRST
+  end)
+end
+
+-- ...and then it chooses. This may add to the `intent`.
+local function decide(cpu, intent)
+  Job.update(cpu)
+  cpu.plan = choose(cpu)
+  cpu.target = cpu.plan.spot
+  for name, value in pairs(cpu.plan.changes or {}) do intent[name] = value end
+  if Build.is_time_to_buy(cpu) then intent.buy = true end
+  Build.tell(cpu)
+  tell_job(cpu)
+  cpu.aim = Laser.aim(cpu)
+end
+
 -- The intent for the next update of the `round`, `dt` seconds after the last.
 function Cpu:intent(dt, round)
   self.now, self.says = self.now + dt, nil
-  self.view, self.me = self.sight:look(dt, round)
+  local view
+  view, self.me = self.sight:look(dt, round)
   local intent = Controls.idle()
-  if not self.view or self.me.is_out then return intent end
-  for _, event in ipairs(self.view.news) do table.insert(self.news, event) end
-  if is_time_to_think(self) then
-    self.spots = nil
-    self.dangers = Dangers.new(self.view, self.me)
-    self.search:hear(self.view, self.news)
-    Build.update(self)
-    Shards.update(self)
-    Job.update(self)
-    self.plan = choose(self)
-    self.news = {}
-    self.target = self.plan.spot
-    for name, value in pairs(self.plan.changes or {}) do intent[name] = value end
-    if Build.is_time_to_buy(self) then intent.buy = true end
-    Build.tell(self)
-    tell_job(self)
-    self.aim = Laser.aim(self)
+  if not view or self.me.is_out then return intent end
+  for _, event in ipairs(view.news) do table.insert(self.heard, event) end
+  local has_changed = is_time_to_think(self)
+  if has_changed then -- also in the middle of a decision, if its body has moved
+    self.view, self.is_deciding = view, true
+    for _, event in ipairs(self.heard) do table.insert(self.news, event) end
+    self.heard = {}
+    look_around(self)
+  end
+  if self.is_deciding and not has_changed then
+    decide(self, intent)
+    self.is_deciding, self.news = false, {}
   end
   local step = self.target and self.target:next_step(self.me)
   if step then
