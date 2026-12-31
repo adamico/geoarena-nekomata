@@ -25,9 +25,11 @@ function Board.new(start_x, start_y, definition)
     boss = definition.boss,
     armor = definition.armor,
     scarce = definition.scarce,
+    cells_per_shard = definition.cells_per_shard or Tuning.cells_per_shard,
     pressure = definition.pressure,
     collapse = definition.collapse,
     hearts = definition.hearts,
+    has_blight = definition.hearts or definition.blight,
     pits = {}, -- cell index -> true, where there is no floor
     fallen = {}, -- cell index -> true, while a Collapse has taken it. It still counts
     floor_count = Board.COLS * Board.ROWS,
@@ -45,7 +47,7 @@ function Board.new(start_x, start_y, definition)
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
   board:claim(start_x, start_y)
-  if not board.scarce then board:hide_first_shards(start_x, start_y) end
+  if not board.scarce then board:hide_first_shards(start_x, start_y, definition.first_shards or Tuning.first_shards) end
   return board
 end
 
@@ -72,6 +74,27 @@ end
 -- A fallen cell acts like a pit.
 function Board:is_pit(x, y)
   return self:has(x, y) and not self:has_floor(x, y)
+end
+
+-- The middle of the Pit that has the cell (x, y), in cells from the top left corner. Nil if
+-- that cell is no Pit.
+function Board:pit_middle(x, y)
+  if not self:is_pit(x, y) then return nil end
+  local seen, cells = { [self:index(x, y)] = true }, { { x = x, y = y } }
+  local place, sum_x, sum_y = 1, 0, 0
+  while cells[place] do
+    local cell = cells[place]
+    place = place + 1
+    sum_x, sum_y = sum_x + cell.x - 0.5, sum_y + cell.y - 0.5
+    for _, side in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      local nx, ny = cell.x + side[1], cell.y + side[2]
+      if self:is_pit(nx, ny) and not seen[self:index(nx, ny)] then
+        seen[self:index(nx, ny)] = true
+        table.insert(cells, { x = nx, y = ny })
+      end
+    end
+  end
+  return { x = sum_x / #cells, y = sum_y / #cells }
 end
 
 function Board:has_floor(x, y)
@@ -162,11 +185,11 @@ function Board:hiding_places(test)
   return places
 end
 
-function Board:hide_first_shards(start_x, start_y)
+function Board:hide_first_shards(start_x, start_y, count)
   local near = shuffle(self:hiding_places(function(x, y)
     return math.abs(x - start_x) + math.abs(y - start_y) <= Tuning.first_shard_reach
   end))
-  for i = 1, math.min(Tuning.first_shards, #near) do self.shards[near[i]] = true end
+  for i = 1, math.min(count, #near) do self.shards[near[i]] = true end
 end
 
 -- Is a shard hidden there that can glint? Not while its cell has fallen.
@@ -270,10 +293,12 @@ function Board:erase(cells)
   return lost
 end
 
--- That cell becomes Blight. `taker` is what took it, such as a Heart.
+-- That cell becomes Blight, or fresh again if it is already. `taker` is what took it, such as a Heart.
 function Board:blight(x, y, taker)
-  local lost = self:erase({ { x = x, y = y } })
-  self.blighted[self:index(x, y)] = { taker = taker, age = 0, was_yours = #lost > 0 }
+  local i = self:index(x, y)
+  local was_yours = self:owns(x, y) or self.blighted[i] ~= nil and self.blighted[i].was_yours
+  self:erase({ { x = x, y = y } })
+  self.blighted[i] = { taker = taker, age = 0, was_yours = was_yours }
 end
 
 -- That cell of Blight is what it was before: yours, or free. Returns true if it is yours and hid

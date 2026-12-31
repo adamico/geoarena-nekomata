@@ -237,7 +237,7 @@ The **Boss** of the third **World**: a body like yours that leaves **Blight** wh
 _Avoid_: Clone, twin, double, enemy player
 
 **Shove**:
-A step that pushes the other body back one **Cell**, between you and the **Rival**. It works on your **Ground** for you and on **Blight** for the **Rival**, never on free floor, and only if the one who steps has at least the other's **Size**. Against the edge of the **Board** or into a **Pit** it costs you a **Life**, or the **Rival** a **Form**.
+A step that pushes the other body back one **Cell**, between you and the **Rival**. It works on your **Ground** for you and on **Blight** for the **Rival**, never on free floor, and only if the one who steps has at least the other's **Size**. Against the edge of the **Board** or into a **Pit** it costs you a **Life**, or the **Rival** a **Form**. At the edge the body is crushed flat, and into a **Pit** it falls.
 _Avoid_: Push, bump, and Shove for what your step does to other **Monsters** (that is a **Bounce**, a **Crush** or a **Drop**)
 
 **Armor**:

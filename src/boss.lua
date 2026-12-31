@@ -4,22 +4,30 @@
 -- back on this one. The Round keeps what is the same for all: the armor, the damage as the
 -- progress of its board, the calm after the last blow, and the Door. A Boss has
 --   kind, full_toughness, toughness
---   side               how many cells it is wide and high
---   x, y               the top left cell of its body. As with yours they change at once when a
+--   side               how many cells it is wide and high, unless it has `cells`, `covers`,
+--                      `cells_centre` and `is_touched_by` of its own
+--   x, y               the top left cell of its body, or its Pivot if it has no `side`. As with yours they change at once when a
 --                      step starts, and `glide` slides the body there from (from_x, from_y)
 --   mood               what it is up to, for its drawing
 --   update(dt, round)  everything it does, also what it does to you and to the Monsters. It
 --                      still runs in the calm after the last blow, where it can't hurt you
 --   is_on_floor()      can it be touched and shot?
 --   struck(round)      a shot of yours has hit it
+--   marks, passed      the shares of yours that cost it a Form, if any do, and by their place
+--                      which of them do so now
 --   life_lost(round)   you have just lost a Life, to whatever it was, and start again
 -- and from here, where it doesn't need its own:
 --   cells(), covers(x, y), cells_centre(), trail(), centre()   where it is, also while it
 --                      isn't on the floor
 --   blocks(x, y)       is it in the way of Monsters on that cell?
 --   is_touched_by(point, radius)   for your shots
+--   threatens(round)   are you where it may push you?
+--   time_to_heart()    seconds until it leaves a Heart, which ends the one there is
 --   holds(patch)       must that patch wait before it falls?
---   set_wait(time), wait_over(dt)   how long it stays in its mood
+--   obstacle(round)    what it puts in the way of your body: a table with `covers(x, y)`, and
+--                      `give_way(cells, dx, dy)` for a step of yours onto those cells, which
+--                      returns true if there is room now. Nil if you can walk under it
+--   timed(time, after), set_wait(time), wait_over(dt)   how long it stays in its mood
 -- When it is hurt it lowers its `toughness`. After the last blow it calls
 -- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later. A new one gets
 -- the `board`.
@@ -32,6 +40,8 @@
 --                   under_player   over those lines
 --                   body           between the Monsters that walk and those that fly
 --                   over_monsters  over them all
+--                 and `colors`, its `fill` and `edge`, and the `warning` under its name, if they
+--                 aren't those of the first two
 --   feedback.lua  a module with
 --                   reactions      by event, for its own events and on top of the shared ones
 --                   killers        the text for each `killer` that costs a Life
@@ -41,7 +51,10 @@
 --                   update(juice, round)   every frame, for hints that no event brings
 --   music.lua     its song, with a section for its armor `closed` and one for `open`
 
+local Board = require("src.board")
 local Patch = require("src.patch")
+local Tuning = require("src.tuning")
+local Walker = require("src.walker")
 
 local Boss = {}
 Boss.__index = Boss
@@ -93,6 +106,29 @@ function Boss:holds()
   return false
 end
 
+-- A mood that lasts for the number `time` of tuning.lua and ends with `after(boss, round)`, which
+-- returns the next one. Until it does it is asked again every frame.
+function Boss.timed(time, after)
+  return {
+    enter = function(boss) boss:set_wait(Tuning[time]) end,
+    update = function(boss, dt, round)
+      if boss:wait_over(dt) then return after(boss, round) end
+    end,
+  }
+end
+
+function Boss:threatens()
+  return false
+end
+
+function Boss:time_to_heart()
+  return math.huge
+end
+
+function Boss:obstacle()
+  return nil
+end
+
 function Boss:set_wait(time)
   self.wait, self.wait_time = time, time
 end
@@ -104,6 +140,28 @@ end
 
 function Boss:blocks(x, y)
   return self:is_on_floor() and self:covers(x, y)
+end
+
+-- The Monsters that walk give way to it, to the nearest free cell. An egg stays where it lies.
+function Boss:make_way(round)
+  for _, monster in ipairs(round.monsters) do
+    local is_in_way = false
+    for _, cell in ipairs(self:cells()) do is_in_way = is_in_way or monster:is_in_cell(cell.x, cell.y) end
+    if is_in_way and not monster.is_shotproof then
+      monster:bounce(0, 0, round)
+      if self:covers(monster.goal_x + 0.5, monster.goal_y + 0.5) then
+        local nearest = math.huge
+        for y = 0.5, Board.ROWS do
+          for x = 0.5, Board.COLS do
+            local distance = util.vec_dist(monster, { x = x, y = y })
+            if distance < nearest and round:is_open_at(x, y) and not Walker.is_taken(monster, round, x, y) then
+              nearest, monster.goal_x, monster.goal_y = distance, x, y
+            end
+          end
+        end
+      end
+    end
+  end
 end
 
 -- Push you out from under it. That costs a Life unless you are `safe`, and `killer` says

@@ -17,13 +17,13 @@ engines are not maintained.
 - **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua` (World 2): their Goal or Boss and
   Pressure, and in World 2 their floor and the patches that can Collapse. `src/run.lua` plays both Worlds in order and carries
   the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
-  Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the first two Boards of World 3, which no Run plays yet.
+  Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the Boards of World 3, which no Run plays yet.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`, its `egg` and `larva`,
   `walker` (what those from the Dasher on share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
-  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `ghost`, `forms`)
+  `gatekeeper_way` (where it goes), `pull` (of its gate), `rival`, `rival_way`, `shove` (what holds for both bodies), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
-- **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
+- **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`, `src/rival.lua`), drawing (`src/stomper_view.lua`), sounds and hints
   (`src/stomper_feedback.lua`) and song. `src/boss.lua` says what each of them must have, and where a new
   Boss is listed. Nothing else asks which Boss it is.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
@@ -45,7 +45,7 @@ engines are not maintained.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, red (Hunter, Stomper, Gatekeeper), pink (Dasher)
-  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score, purple is Blight and the Blighter. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder.
+  and orange (Exploder) are monsters, yellow is loot, green is the way out, the Spree and your best Score, purple is Blight, the Blighter and the Rival. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder. A blue outline on the Rival means you can Shove it, a red one on you that it may Shove you.
 
 ### Test
 

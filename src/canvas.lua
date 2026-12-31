@@ -71,4 +71,53 @@ function Canvas.draw_eye(x, y, size, angle, alpha)
   gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
 end
 
+-- One drawn cell of a body, with an outline only on its open edges, 1 pixel wide or `width`.
+function Canvas.draw_body_cell(cell, body, tx, ty, fill, outline, alpha, width)
+  width = width or 1
+  local left, top = px(cell.x - 1 + tx), py(cell.y - 1 + ty)
+  local function open(dx, dy) return not body[(cell.x + dx) .. "," .. (cell.y + dy)] end
+  gfx.rect_fill(left, top, CELL, CELL, fill, alpha)
+  if open(-1, 0) then gfx.rect_fill(left, top, width, CELL, outline) end
+  if open(1, 0) then gfx.rect_fill(left + CELL - width, top, width, CELL, outline) end
+  if open(0, -1) then gfx.rect_fill(left, top, CELL, width, outline) end
+  if open(0, 1) then gfx.rect_fill(left, top + CELL - width, CELL, width, outline) end
+end
+
+-- All these cells as one body, `tx` and `ty` cells away from them.
+function Canvas.draw_body(cells, tx, ty, fill, outline, width)
+  local body = {}
+  for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
+  for _, cell in ipairs(cells) do Canvas.draw_body_cell(cell, body, tx, ty, fill, outline, 1, width) end
+end
+
+-- A body Crushed against the edge of the Board: it gets flat, and wider. `crush` has its Pivot
+-- (x, y), its `cells` around that, and the way (dx, dy) to the edge. `gone` runs from 0 to 1.
+-- Returns where its Pivot is now, in pixels.
+local CRUSH_SPREAD = 0.3
+
+function Canvas.draw_crush(crush, gone, fill, outline)
+  local flat, wide = 1 - gone, 1 + CRUSH_SPREAD * gone
+  local far = 0 -- from its Pivot to the side that is against the edge
+  for _, cell in ipairs(crush.cells) do far = math.max(far, cell.x * crush.dx + cell.y * crush.dy + 0.5) end
+  local function place(along, across)
+    along, across = far - (far - along) * flat, across * wide
+    return crush.x + (crush.dx ~= 0 and along * crush.dx or across), crush.y + (crush.dy ~= 0 and along * crush.dy or across)
+  end
+  local function draw_cells(margin, color)
+    for _, cell in ipairs(crush.cells) do
+      local along = cell.x * crush.dx + cell.y * crush.dy
+      local across = crush.dx ~= 0 and cell.y or cell.x
+      local x1, y1 = place(along - 0.5, across - 0.5)
+      local x2, y2 = place(along + 0.5, across + 0.5)
+      local left, top = px(math.min(x1, x2)) - margin, py(math.min(y1, y2)) - margin
+      local right, bottom = px(math.max(x1, x2)) + margin, py(math.max(y1, y2)) + margin
+      gfx.rect_fill(left, top, right - left, bottom - top, color)
+    end
+  end
+  draw_cells(1, outline)
+  draw_cells(0, fill)
+  local x, y = place(0, 0)
+  return px(x), py(y)
+end
+
 return Canvas

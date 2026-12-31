@@ -55,6 +55,8 @@ function Player:calm_down()
   self.invulnerable = 0
   self.reload = 0
   self.capturing = false
+  self.stunned = 0 -- seconds until you can move, capture and fire again
+  self.obstacle = nil -- a body as solid as yours: see `Boss:obstacle` in boss.lua
   self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see pull.lua
 end
 
@@ -81,6 +83,15 @@ end
 function Player:covers(x, y)
   for _, cell in ipairs(self:cells()) do
     if cell.x == x and cell.y == y then return true end
+  end
+  return false
+end
+
+-- Is any of these cells taken by a body as solid as yours?
+function Player:is_blocked(cells)
+  if not self.obstacle then return false end
+  for _, cell in ipairs(cells) do
+    if self.obstacle.covers(cell.x, cell.y) then return true end
   end
   return false
 end
@@ -128,6 +139,7 @@ function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
   if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  if self:is_blocked(cells) and not self.obstacle.give_way(cells, dx, dy) then return false end
   self:take_step(dx, dy)
   self.pushed, self.dragged = false, false
   self.next_axis = dx ~= 0 and "y" or "x"
@@ -158,6 +170,17 @@ function Player:drag(board, dx, dy)
   return true
 end
 
+-- One step that another body makes you take. There has to be room for it.
+function Player:shove(dx, dy)
+  local tx, ty = self:trail()
+  self.from_x, self.from_y = self.x + tx, self.y + ty
+  self.x, self.y = self.x + dx, self.y + dy
+  self.glide = 0
+  self.pushed, self.dragged, self.resists = true, false, false
+  self.queued = nil
+  self.capturing = false
+end
+
 -- In cells per second. A pull takes its own speed off that of a step away from it.
 function Player:step_speed()
   local speed = Tuning.by_rank(Tuning.speed, self:rank("speed"))
@@ -176,7 +199,7 @@ function Player:push_out(board, is_taken)
       local distance = util.vec_dist(from, { x = x, y = y })
       if distance < nearest and board:has_floor(x, y) then
         local cells = Forms.cells(self.size, self.rotation, x, y)
-        local free = board:has_all(cells)
+        local free = board:has_all(cells) and not self:is_blocked(cells)
         for _, cell in ipairs(cells) do free = free and not is_taken(cell.x, cell.y) end
         if free then nearest, best_x, best_y = distance, x, y end
       end
@@ -230,11 +253,12 @@ function Player:move(dt, board, intent)
   if stepped then self.glide = left end
 end
 
--- A quarter turn, right (1) or left (-1), refused if it would leave the board.
+-- A quarter turn, right (1) or left (-1), refused if it would leave the board or meet another body.
 function Player:turn(board, direction)
   if not Forms.can_turn(self.size) then return false end
   local rotation = (self.rotation + direction) % 4
-  if not board:has_all(Forms.cells(self.size, rotation, self.x, self.y)) then return false end
+  local cells = Forms.cells(self.size, rotation, self.x, self.y)
+  if not board:has_all(cells) or self:is_blocked(cells) then return false end
   self.rotation = rotation
   return true
 end
@@ -245,6 +269,7 @@ function Player:resize(board, size)
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
   self:keep_on_floor(board)
+  if self:is_blocked(self:cells()) then self:push_out(board, function() return false end) end
 end
 
 -- Is there nothing left to buy in this slot of the Power Bar?

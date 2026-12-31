@@ -4,7 +4,6 @@
 -- Round asks of it.
 -- Its body never stands where the floor is missing, and never on the cell where you start again.
 
-local Board = require("src.board")
 local Boss = require("src.boss")
 local Patch = require("src.patch")
 local Pull = require("src.pull")
@@ -58,35 +57,13 @@ local function head_for(keeper, bridge)
   keeper.bridge = bridge
 end
 
--- The Monsters that walk give way to it, to the nearest free cell.
-local function shove(keeper, round)
-  for _, monster in ipairs(round.monsters) do
-    local is_in_way = false
-    for _, cell in ipairs(keeper:cells()) do is_in_way = is_in_way or monster:is_in_cell(cell.x, cell.y) end
-    if is_in_way then
-      monster:bounce(0, 0, round)
-      if keeper:covers(monster.goal_x + 0.5, monster.goal_y + 0.5) then
-        local nearest = math.huge
-        for y = 0.5, Board.ROWS do
-          for x = 0.5, Board.COLS do
-            local distance = util.vec_dist(monster, { x = x, y = y })
-            if distance < nearest and round:is_open_at(x, y) and not Walker.is_taken(monster, round, x, y) then
-              nearest, monster.goal_x, monster.goal_y = distance, x, y
-            end
-          end
-        end
-      end
-    end
-  end
-end
-
 local function step(keeper, round, dx, dy)
   keeper.dx, keeper.dy = dx, dy
   keeper.from_x, keeper.from_y = keeper.x, keeper.y
   keeper.x, keeper.y = keeper.x + dx, keeper.y + dy
   keeper.glide = 0
   keeper.step_count = keeper.step_count + 1
-  shove(keeper, round)
+  keeper:make_way(round)
   round:emit("gatekeeper_stepped", keeper:centre())
 end
 
@@ -196,19 +173,10 @@ end
 
 -- What it is up to ----------------------------------------------------------------------------
 
-local function timed(time, after)
-  return {
-    enter = function(keeper) keeper:set_wait(Tuning[time]) end,
-    update = function(keeper, dt, round)
-      if keeper:wait_over(dt) then return after(keeper, round) end
-    end,
-  }
-end
-
 moods = util.state_machine({
   -- Not there yet.
-  arriving = timed("gatekeeper_arrival", function(keeper, round)
-    shove(keeper, round)
+  arriving = Boss.timed("gatekeeper_arrival", function(keeper, round)
+    keeper:make_way(round)
     return "pacing"
   end),
   -- Around its hall. It has heard nothing, or there is no way to where it did.
@@ -254,7 +222,7 @@ moods = util.state_machine({
     end,
   },
   -- The warning.
-  trembling = timed("gatekeeper_warning", function(keeper, round)
+  trembling = Boss.timed("gatekeeper_warning", function(keeper, round)
     local x, y = keeper:centre()
     keeper.target, keeper.opened_at = nil, { x = x, y = y }
     round:emit("gate_opened", x, y)
@@ -277,8 +245,8 @@ moods = util.state_machine({
       if keeper:wait_over(dt) then return (keeper.crossing or keeper.target) and "walking" or "pacing" end
     end,
   },
-  falling = timed("gatekeeper_falling", function() return "gone" end),
-  gone = timed("gatekeeper_gone", function(keeper, round)
+  falling = Boss.timed("gatekeeper_falling", function() return "gone" end),
+  gone = Boss.timed("gatekeeper_gone", function(keeper, round)
     local spot = Way.pick_landing(keeper, round)
     if not spot then return end -- it looks again
     keeper.x, keeper.y, keeper.from_x, keeper.from_y = spot.x, spot.y, spot.x, spot.y
@@ -286,8 +254,8 @@ moods = util.state_machine({
     head_for(keeper, nil)
     return "climbing"
   end),
-  climbing = timed("gatekeeper_climb", function(keeper, round)
-    shove(keeper, round)
+  climbing = Boss.timed("gatekeeper_climb", function(keeper, round)
+    keeper:make_way(round)
     round:emit("climbed", keeper:centre())
     return "pacing"
   end),

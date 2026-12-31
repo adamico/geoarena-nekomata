@@ -13,13 +13,13 @@ local Tuning = require("src.tuning")
 local View = {}
 
 -- How each Boss is drawn. boss.lua says what these modules have.
-local BOSS_VIEWS = { stomper = require("src.stomper_view"), gatekeeper = require("src.gatekeeper_view") }
+local BOSS_VIEWS = { stomper = require("src.stomper_view"), gatekeeper = require("src.gatekeeper_view"), rival = require("src.rival_view") }
 
 local CELL = Canvas.CELL
 local BOARD_X, BOARD_Y = Canvas.BOARD_X, Canvas.BOARD_Y
 local BOARD_W, BOARD_H = Canvas.BOARD_W, Canvas.BOARD_H
 local px, py = Canvas.px, Canvas.py
-local draw_outline, draw_eye = Canvas.draw_outline, Canvas.draw_eye
+local draw_outline, draw_eye, draw_body_cell = Canvas.draw_outline, Canvas.draw_eye, Canvas.draw_body_cell
 
 local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
@@ -312,17 +312,6 @@ local function draw_warnings(warnings)
   end
 end
 
--- One drawn cell of the body, with an outline only on its open edges.
-local function draw_body_cell(cell, body, tx, ty, fill, outline, alpha)
-  local left, top = px(cell.x - 1 + tx), py(cell.y - 1 + ty)
-  local function open(dx, dy) return not body[(cell.x + dx) .. "," .. (cell.y + dy)] end
-  gfx.rect_fill(left, top, CELL, CELL, fill, alpha)
-  if open(-1, 0) then gfx.rect_fill(left, top, 1, CELL, outline) end
-  if open(1, 0) then gfx.rect_fill(left + CELL - 1, top, 1, CELL, outline) end
-  if open(0, -1) then gfx.rect_fill(left, top, CELL, 1, outline) end
-  if open(0, 1) then gfx.rect_fill(left, top + CELL - 1, CELL, 1, outline) end
-end
-
 local function draw_player(round)
   local player, board = round.player, round.board
   if player.invulnerable > 0 and util.flash(player.invulnerable, 12) then return end
@@ -330,14 +319,16 @@ local function draw_player(round)
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
   local tx, ty = player:trail()
   -- A white outline means you can be hurt. Hidden, the body is see-through too.
-  local outline = player:is_safe(board) and BODY or BODY_CORE
+  -- Red, a Boss may push you where you are.
+  local is_threatened = round.boss ~= nil and round.boss:threatens(round)
+  local outline = player:is_safe(board) and BODY or is_threatened and DANGER or BODY_CORE
   local alpha = player:is_hidden(board) and 0.3 or 1
   local shielded = {}
   for shield = 1, player.shields do
     shielded[player.size == Forms.SQUARE and SQUARE_SHIELDS[shield] or shield] = true
   end
   for i, cell in ipairs(cells) do
-    draw_body_cell(cell, body, tx, ty, BODY, outline, alpha)
+    draw_body_cell(cell, body, tx, ty, BODY, outline, alpha, is_threatened and 2 or 1)
     if shielded[i] then
       -- Inside the outline, which still has to say whether you can be hurt.
       gfx.rect_fill(px(cell.x - 1 + tx) + 1, py(cell.y - 1 + ty) + 1, CELL - 2, CELL - 2, LOOT, SHIELD_ALPHA * alpha)
@@ -516,6 +507,35 @@ local function draw_falls(falls)
   end
 end
 
+local HALF = CELL / 2
+local FALLING_CELL = { { -HALF, -HALF }, { HALF, -HALF }, { HALF, HALF }, { -HALF, HALF } }
+local FALLING_EDGE = { { -HALF - 1, -HALF - 1 }, { HALF + 1, -HALF - 1 }, { HALF + 1, HALF + 1 }, { -HALF - 1, HALF + 1 } }
+local PIVOT_MARK = { { -2, -2 }, { 2, -2 }, { 2, 2 }, { -2, 2 } }
+local FALL_TURNS = 1.25
+
+-- You, after a Shove into a Pit: around its middle and down, turning and shrinking to nothing.
+local function draw_your_fall(fall)
+  local gone = 1 - fall.left / fall.duration
+  local angle, scale = 2 * math.pi * FALL_TURNS * gone, 1 - gone * gone
+  local cos, sin = math.cos(angle), math.sin(angle)
+  local near = (1 - gone) ^ 2 -- faster than you shrink, or you would circle over the floor
+  local dx, dy = (fall.x - fall.hole.x) * near, (fall.y - fall.hole.y) * near
+  local x, y = px(fall.hole.x + dx * cos - dy * sin), py(fall.hole.y + dx * sin + dy * cos)
+  local function draw_cells(shape, color)
+    for _, cell in ipairs(fall.cells) do
+      local cx, cy = cell.x * CELL * scale, cell.y * CELL * scale
+      draw_outline(shape, x + cx * cos - cy * sin, y + cx * sin + cy * cos, angle, color, 1, scale)
+    end
+  end
+  draw_cells(FALLING_EDGE, BODY_CORE)
+  draw_cells(FALLING_CELL, BODY)
+  draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
+end
+
+local function draw_lost_body(body)
+  if body.hole then draw_your_fall(body) else Canvas.draw_crush(body, 1 - body.left / body.duration, BODY, BODY_CORE) end
+end
+
 local DRAW_MONSTER = {
   hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter,
   egg = draw_egg, larva = draw_larva,
@@ -528,6 +548,25 @@ local function draw_shots(shots)
   end
 end
 
+-- A black outline keeps it readable over anything.
+local function text_outlined(text, x, y, color)
+  for dy = -1, 1 do
+    for dx = -1, 1 do
+      if dx ~= 0 or dy ~= 0 then text_centred(text, x + dx, y + dy, gfx.COLOR_BLACK) end
+    end
+  end
+  text_centred(text, x, y, color)
+end
+
+-- The seconds the Heart has left, right above it and over every body. The last ones blink.
+local function draw_heart_time(round)
+  local left = round:heart_time_left()
+  if not left or left <= Tuning.heart_ends and not util.flash(left, 5) then return end
+  local heart = round.blight.heart
+  local y = heart.y > 1 and py(heart.y - 1) - 10 or py(heart.y) + 1
+  text_outlined(tostring(math.ceil(left)), px(heart.x - 0.5), y, HEART)
+end
+
 local function draw_floats(floats)
   for _, float in ipairs(floats) do
     local rise = (1 - float.left / float.duration) * 10
@@ -535,13 +574,7 @@ local function draw_floats(floats)
     -- Inside the board, clear of the Lives in the margin.
     local x = util.clamp(px(float.x), BOARD_X + half + 1, BOARD_X + BOARD_W - half - 1)
     local y = math.max(18, util.round(py(float.y) - 12 - rise))
-    -- A black outline keeps it readable over anything.
-    for dy = -1, 1 do
-      for dx = -1, 1 do
-        if dx ~= 0 or dy ~= 0 then text_centred(float.text, x + dx, y + dy, gfx.COLOR_BLACK) end
-      end
-    end
-    text_centred(float.text, x, y, float.color)
+    text_outlined(float.text, x, y, float.color)
   end
 end
 
@@ -590,18 +623,38 @@ local function draw_share(board)
   gfx.text(("%d/%d%%"):format(math.floor(share * 100 + 1e-6), util.round(goal * 100)), 102, 3, TEXT)
 end
 
+-- Your share against a Boss that loses a Form at each mark on it. A line is yellow while it does.
+local function draw_marks(round)
+  local boss, share = round.boss, round.board:share()
+  local full, next_mark = boss.marks[#boss.marks] / 0.8, nil
+  gfx.rect(16, 10, 82, 7, DIM)
+  gfx.rect_fill(17, 11, util.round(80 * math.min(1, share / full)), 5, BODY)
+  for i, mark in ipairs(boss.marks) do
+    gfx.rect_fill(17 + util.round(80 * mark / full), 9, 1, 9, boss.passed[i] and LOOT or TEXT)
+    if share < mark then next_mark = next_mark or mark end
+  end
+  local label = ("%d%%"):format(math.floor(share * 100 + 1e-6))
+  if next_mark then label = ("%d/%d%%"):format(math.floor(share * 100 + 1e-6), util.round(next_mark * 100)) end
+  gfx.text(label, 102, 7, next_mark and TEXT or LOOT)
+end
+
 -- One plate for each blow the Boss can still take, over your share. The line in the
 -- middle of the bar is where its armor opens.
 local function draw_boss_state(round)
   local armored = round:is_boss_armored()
+  local colors = BOSS_VIEWS[round.boss.kind].colors or { fill = BOSS, edge = BOSS_EDGE }
   for i = 1, round.boss.full_toughness do
     local left = 16 + (i - 1) * 17
     if i <= round.boss.toughness then
-      gfx.rect_fill(left, 2, 14, 6, armored and ARMOR or BOSS)
-      gfx.rect_fill(left, 7, 14, 1, armored and ARMOR_EDGE or BOSS_EDGE)
+      gfx.rect_fill(left, 2, 14, 6, armored and ARMOR or colors.fill)
+      gfx.rect_fill(left, 7, 14, 1, armored and ARMOR_EDGE or colors.edge)
     else
       gfx.rect(left, 2, 14, 6, gfx.COLOR_DARK_GRAY)
     end
+  end
+  if round.boss.marks then
+    draw_marks(round)
+    return
   end
   local share, armor = round.board:share(), round.board.armor
   gfx.rect(16, 10, 82, 7, DIM)
@@ -652,10 +705,12 @@ local function draw_announcement(run)
   local y = middle - 22
   gfx.rect_fill(BOARD_X, y - 16, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
   text_centred(where, 160, y - 14, TEXT, 1, alpha)
-  draw_band(y, 44, BOSS, alpha)
-  text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
+  local view = BOSS_VIEWS[round.boss.kind]
+  local color = view.colors and view.colors.fill or BOSS
+  draw_band(y, 44, color, alpha)
+  text_centred(round.board.boss:upper(), 160, y + 1, color, 3, alpha)
   gfx.rect_fill(BOARD_X, y + 44, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
-  text_centred("ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
+  text_centred(view.warning or "ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
 end
 
 local TYPING_SPEED = 30 -- letters per second
@@ -741,7 +796,7 @@ function View.draw(run, juice)
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
   draw_boss(round, juice, "under_player")
-  draw_player(round)
+  if juice.lost_body then draw_lost_body(juice.lost_body) else draw_player(round) end
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)
@@ -751,6 +806,7 @@ function View.draw(run, juice)
   draw_monsters(round, juice, true)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_boss(round, juice, "over_monsters")
+  draw_heart_time(round)
   draw_hurry(juice.hurry)
   draw_announcement(run)
   draw_hint(juice.hint, round)

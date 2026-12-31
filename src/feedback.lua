@@ -9,7 +9,7 @@ local Tuning = require("src.tuning")
 local Feedback = {}
 
 -- How each Boss is heard and felt. boss.lua says what these modules have.
-local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback") }
+local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback"), rival = require("src.rival_feedback") }
 
 local blip, noise, float = Juice.blip, Juice.noise, Juice.float
 
@@ -208,6 +208,7 @@ local reactions = {
       float(juice, at, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME)
     end
     synth.sfx(blip(220, 600, -24, 0.6))
+    if event.detail == "shoved" then return end -- nothing hit you, and you should see where you go
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
   end,
@@ -343,7 +344,23 @@ local function hint_at_state(juice, round)
   if loses_shards then hint(juice, "spend") end
 end
 
+-- Do you still see your body go after a Shove? Until it is gone the Run doesn't end, nor do you
+-- show where you start again.
+function Feedback.is_lost(juice) return juice.lost_body ~= nil end
+
+-- A tick for each of the last seconds in which you can still Purge.
+local function tick_heart(juice, round)
+  local left = round:heart_time_left()
+  local second = left and left <= Tuning.heart_ends and math.ceil(left) or nil
+  if second and second ~= juice.heart_second then synth.sfx(blip(880, 60, 0, 0.25)) end
+  juice.heart_second = second
+end
+
 function Feedback.update(juice, round, dt)
+  if juice.lost_body then
+    juice.lost_body.left = juice.lost_body.left - dt
+    if juice.lost_body.left <= 0 then juice.lost_body = nil end
+  end
   fade(juice.flashes, dt)
   fade(juice.floats, dt)
   if juice.hint then
@@ -365,6 +382,7 @@ function Feedback.update(juice, round, dt)
   end
   if boss then boss.update(juice, round) end
   hint_at_state(juice, round)
+  tick_heart(juice, round)
 end
 
 return Feedback

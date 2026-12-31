@@ -5640,6 +5640,686 @@ tests["blighter: a Dot without any Power can catch it on its own Ground"] = func
   equal(caught >= 9, true, caught .. " of 12 caught within 20 s")
 end
 
+-- With its Pivot on (x, y), after it has lost that many Forms to Shoves.
+local function put_rival(rival, x, y, lost)
+  rival.shoved = lost or 0
+  rival:take_form()
+  rival:put(x, y)
+end
+
+-- A quiet round against the Rival, which has just begun to walk, with its Pivot on (x, y). `lost` is how many Forms it has lost to Shoves.
+local function rival_round(x, y, lost)
+  local round = Round.new(World3[3])
+  round.spawn_wait = math.huge
+  round.board.shards = {}
+  while round.boss.mood == "arriving" do round:update(DT, intent()) end
+  put_rival(round.boss, x or 17, y or 9, lost)
+  return round, round.boss
+end
+
+local function rival_at(round) return round.boss.x .. "," .. round.boss.y end
+
+tests["3-3: four Pits of four Cells, and the Rival is a Square at the far end"] = function()
+  local round = Round.new(World3[3])
+  equal(round.board.floor_count, 164, "Cells")
+  equal(round.boss.kind, "rival", "Boss")
+  equal(round.boss.size, Forms.SQUARE, "Form")
+  equal(rival_at(round), "17,9", "its Pivot")
+  equal(round:is_boss_armored(), false, "Armor")
+end
+
+tests["rival: it waits 8 s, then walks 3 Cells a second as a Square"] = function()
+  local round = Round.new(World3[3])
+  run(round, 7.9)
+  equal(round.boss.mood, "arriving", "mood during the wait")
+  run(round, 0.2)
+  equal(round.boss.mood ~= "arriving", true, "off after it")
+  round = rival_round()
+  round.board:claim(5, 9) -- something far away to go for
+  round.boss.heard = { x = 4.5, y = 8.5 }
+  run(round, 2)
+  equal(math.abs(17 - round.boss.x) + math.abs(9 - round.boss.y), 6, "Cells in 2 s")
+end
+
+tests["rival: it takes the Cells under it in 3.2 s, with a Heart in the middle"] = function()
+  local round, rival = rival_round(9, 5)
+  own_area(round, 8, 4, 10, 6)
+  until_mood(round, "capturing")
+  equal(rival_at(round), "9,5", "it stays where there is most to take")
+  equal(saw(round, 3.1, nil, "rival_captured"), false, "too early")
+  equal(saw(round, 0.2, nil, "rival_captured"), true, "after 3.2 s")
+  equal(count_blight(round), 9, "Blight")
+  equal(round.board:owns(9, 5), false, "your Ground there")
+  equal(round.blight.heart.x .. "," .. round.blight.heart.y, "9,5", "its Heart")
+end
+
+tests["rival: smaller, it walks and captures faster"] = function()
+  for size, time in pairs({ [Forms.SQUARE] = 3.2, [3] = 2.6, [Forms.DOT] = 2 }) do
+    local round = rival_round(9, 5, (Forms.SQUARE - size) // 2)
+    equal(round.boss.size, size, "Pieces")
+    until_mood(round, "capturing")
+    equal(saw(round, time - 0.1, nil, "rival_captured"), false, size .. " Pieces, too early")
+    equal(saw(round, 0.2, nil, "rival_captured"), true, size .. " Pieces, in time")
+    equal(count_blight(round), size == Forms.SQUARE and 9 or size, size .. " Pieces, Blight")
+  end
+end
+
+tests["rival: its Heart spreads over your Ground, and the one before withers"] = function()
+  local round = rival_round(9, 5)
+  own_area(round, 8, 1, 10, 10)
+  until_mood(round, "capturing")
+  equal(saw(round, 3.3, nil, "rival_captured"), true, "a Capture")
+  equal(saw(round, 1.5, nil, "blighted"), true, "it spreads")
+  local first = round.blight.heart
+  equal(saw(round, 12, nil, "rival_captured"), true, "the next Capture")
+  equal(round.blight.heart ~= first, true, "another Heart")
+end
+
+tests["rival: no Heart comes by itself on its Board"] = function()
+  local round = rival_round(17, 9)
+  own_area(round, 1, 1, 18, 5)
+  round.boss.update = function() end
+  equal(saw(round, 40, nil, "heart_warned"), false, "a Heart")
+end
+
+tests["rival: capturing its Heart is a Purge that doesn't hurt it"] = function()
+  local round, rival = rival_round(9, 5)
+  own_area(round, 8, 4, 10, 6)
+  until_mood(round, "capturing")
+  run(round, 3.3)
+  put_rival(rival, 17, 9)
+  stand(round, 9, 5)
+  rival.update = function() end
+  equal(saw(round, 2, { capture = true }, "heart_purged"), true, "a Purge")
+  equal(count_blight(round), 0, "Blight")
+  equal(rival.toughness, 3, "its Forms")
+end
+
+tests["rival: it hears a Capture anywhere and comes for it"] = function()
+  local round = rival_round(17, 9)
+  own_area(round, 2, 1, 3, 1)
+  stand(round, 4, 1)
+  run(round, 1.5, { capture = true })
+  equal(round.boss.heard ~= nil, true, "it heard you")
+  local nearest = math.huge
+  for _ = 1, 12 / DT do
+    round:update(DT, intent())
+    nearest = math.min(nearest, math.abs(round.boss.x - 4))
+  end
+  equal(nearest <= 3, true, "it comes within 3 Cells, not " .. nearest)
+end
+
+tests["rival: only its Pivot needs floor, and it never stands on your first Cell"] = function()
+  local round, leaned = rival_round(9, 5), false
+  own_area(round, 1, 1, 4, 10) -- too little to cost it a Form
+  stand(round, 1, 1)
+  local rival = round.boss
+  rival.heard = { x = 1.5, y = 4.5 } -- on its way there it passes between two Pits
+  for _ = 1, 40 / DT do
+    round:update(DT, intent())
+    equal(round.board:has_floor(rival.x, rival.y), true, "floor under its Pivot")
+    equal(round.board:has_all(rival:cells()), true, "inside the edge")
+    equal(rival:covers(1, 1), false, "on your first Cell")
+    for _, cell in ipairs(rival:cells()) do leaned = leaned or round.board:is_pit(cell.x, cell.y) end
+  end
+  equal(leaned, true, "it leans over a Pit")
+end
+
+-- The Rival with its Pivot on (x, y), stunned for as long as a test lasts.
+local function still_rival_round(x, y, lost)
+  local round, rival = rival_round(x, y, lost)
+  round.player.ranks.laser = 1
+  rival:struck(round)
+  rival:set_wait(math.huge)
+  return round, rival
+end
+
+-- One step that way, and no other.
+local function step_once(round, dx, dy)
+  round:update(DT, intent({ move_x = dx, move_y = dy }))
+  run(round, 0.3)
+end
+
+tests["shove: on free floor both bodies block each other"] = function()
+  local round = still_rival_round(9, 5)
+  stand(round, 6, 5, Forms.SQUARE)
+  run(round, 0.5, { move_x = 1 })
+  equal(round.player.x, 6, "your column")
+  equal(rival_at(round), "9,5", "the Rival")
+end
+
+tests["shove: on your Ground each step pushes it back one Cell"] = function()
+  local round = still_rival_round(9, 5)
+  own_area(round, 5, 4, 14, 6)
+  stand(round, 6, 5, Forms.SQUARE)
+  step_once(round, 1, 0)
+  equal(round.player.x, 7, "your column")
+  equal(rival_at(round), "10,5", "the Rival")
+  step_once(round, 1, 0)
+  equal(rival_at(round), "11,5", "after another step")
+end
+
+tests["shove: every Cell where you meet has to be yours"] = function()
+  local round = still_rival_round(9, 5)
+  own_area(round, 8, 4, 8, 5)
+  stand(round, 6, 5, Forms.SQUARE)
+  step_once(round, 1, 0)
+  equal(rival_at(round), "9,5", "with two of three")
+  own_area(round, 8, 6, 8, 6)
+  step_once(round, 1, 0)
+  equal(rival_at(round), "10,5", "with all three")
+end
+
+tests["shove: you need at least its Size"] = function()
+  for lost, needed in pairs({ [0] = 5, [1] = 3, [2] = 1 }) do
+    for size = 1, 5 do
+      local round, rival = still_rival_round(9, 5, lost)
+      own_area(round, 7, 1, 11, 7) -- under the first mark
+      local top = lost == 0 and 4 or 5 -- its upper row
+      stand(round, 9, top - (size >= 3 and 2 or 1), size) -- from three Pieces on you reach a Cell down
+      step_once(round, 0, 1)
+      equal(rival.y > 5, size >= needed, size .. " Pieces against a Rival of " .. needed)
+    end
+  end
+end
+
+tests["shove: you can't turn or grow into it"] = function()
+  local round, rival = still_rival_round(9, 5)
+  stand(round, 7, 7, 2) -- a Line to the right, right below its left side
+  step_once(round, 0, 0)
+  equal(round.player:turn(round.board, -1), true, "a turn up beside it")
+  stand(round, 8, 7, 2)
+  equal(round.player:turn(round.board, -1), false, "a turn into it")
+  stand(round, 9, 7, 4)
+  round.player.bar.lit = 1
+  round:update(DT, intent({ buy = true }))
+  equal(round.player.size, Forms.SQUARE, "you grew")
+  for _, cell in ipairs(round.player:cells()) do equal(rival:covers(cell.x, cell.y), false, "a Cell of both") end
+end
+
+-- You are a Square on your Ground, next to the Rival, which is up against the right edge.
+local function edge_round(lost)
+  local round, rival = still_rival_round(17, 5, lost)
+  if lost and lost > 0 then rival:put(18, 5) end
+  if lost == 1 then rival.rotation = 1 end -- an Angle that reaches down and left
+  own_area(round, 10, 3, 18, 7)
+  stand(round, rival.x == 17 and 14 or lost == 1 and 15 or 16, 5, Forms.SQUARE)
+  return round, rival
+end
+
+tests["shove: over the edge it loses a Form, and you earn 160 Points"] = function()
+  local round, rival = edge_round()
+  equal(saw(round, 0.1, { move_x = 1 }, "rival_crushed"), true, "a Crush")
+  equal(rival.toughness, 2, "Forms left")
+  equal(round.points, 160, "Points")
+  equal(round.player.x, 15, "you take its place")
+end
+
+tests["shove: it falls into a Pit only with its Pivot"] = function()
+  local round, rival = still_rival_round(10, 3)
+  own_area(round, 6, 1, 14, 5)
+  stand(round, 7, 3, Forms.SQUARE)
+  step_once(round, 1, 0)
+  equal(rival_at(round), "11,3", "beside the Pit")
+  step_once(round, 1, 0)
+  equal(rival_at(round), "12,3", "leaning over it")
+  equal(rival.toughness, 3, "Forms while it leans")
+  equal(saw(round, 0.1, { move_x = 1 }, "rival_fell"), true, "a fall, and not a Crush")
+  equal(rival.toughness, 2, "Forms once its Pivot is over it")
+end
+
+tests["shove: it is back after 3 s as an Angle, away from you"] = function()
+  local round, rival = edge_round()
+  step_once(round, 1, 0)
+  run(round, 2.5)
+  equal(rival:is_on_floor(), false, "still gone")
+  run(round, 0.4)
+  equal(rival:is_on_floor(), true, "back")
+  equal(rival.size, 3, "Pieces")
+  local nearest = math.huge
+  for _, cell in ipairs(rival:cells()) do
+    for _, own in ipairs(round.player:cells()) do nearest = math.min(nearest, util.vec_dist(cell, own)) end
+  end
+  equal(nearest >= 4, true, "distance to you, not " .. nearest)
+end
+
+tests["shove: a shot stuns it once between two Captures and stops the one it is at"] = function()
+  for rank = 1, 3 do
+    local round, rival = rival_round(9, 5)
+    round.player.ranks.laser = rank
+    until_mood(round, "capturing")
+    run(round, 1)
+    rival:struck(round)
+    equal(rival.mood, "stunned", "mood")
+    run(round, rank - 0.1)
+    equal(rival.mood, "stunned", "mood just before its end")
+    run(round, 0.2)
+    equal(rival.mood ~= "stunned", true, "awake after " .. rank .. " s")
+    rival:struck(round)
+    equal(rival.mood ~= "stunned", true, "a second shot does nothing")
+    equal(saw(round, 3, nil, "rival_captured"), false, "it has to start its Capture again")
+    equal(saw(round, 1, nil, "rival_captured"), true, "and finishes it")
+    rival:struck(round)
+    equal(rival.mood, "stunned", "after its Capture")
+  end
+end
+
+tests["shove: your shots hit all of its body and nothing beside it"] = function()
+  local _, rival = rival_round(9, 5, 1) -- an Angle: its Pivot, the Cell to the right and the one below
+  equal(rival:is_touched_by({ x = 9.5, y = 4.5 }, 0.2), true, "the Cell to the right")
+  equal(rival:is_touched_by({ x = 9.5, y = 5.5 }, 0.2), false, "the corner it leaves free")
+end
+
+local function blight_area(round, left, top, right, bottom)
+  for y = top, bottom do
+    for x = left, right do
+      if round.board:has_floor(x, y) then round.board:blight(x, y, round.boss) end
+    end
+  end
+end
+
+local function own_share(round, share)
+  local board = round.board
+  board.owned, board.owned_count = {}, 0
+  for y = 1, Board.ROWS do
+    for x = 1, Board.COLS do
+      if board:share() < share then board:claim(x, y) end
+    end
+  end
+end
+
+tests["shove: on Blight the Rival Shoves you off the edge, which costs a Life"] = function()
+  local round, rival = rival_round(9, 9)
+  blight_area(round, 1, 8, 18, 10)
+  stand(round, 6, 9)
+  round.player.shields = 1
+  equal(saw(round, 4, nil, "shoved_you"), true, "a Shove")
+  equal(round.player.lives, Tuning.lives, "lives while there is room behind you")
+  run(round, 5)
+  equal(round.player.lives, Tuning.lives - 1, "lives")
+  equal(round.player.x .. "," .. round.player.y, "1,1", "where you start again")
+  equal(rival.toughness, 3, "its Forms")
+end
+
+tests["shove: the Rival Shoves you into a Pit too"] = function()
+  local round = rival_round(11, 6)
+  blight_area(round, 7, 5, 12, 10)
+  stand(round, 7, 7)
+  run(round, 3)
+  equal(round.player.lives, Tuning.lives - 1, "lives")
+end
+
+tests["shove: off Blight the Rival can't Shove you, and neither if you are bigger"] = function()
+  local round, rival = rival_round(9, 5)
+  stand(round, 6, 5)
+  equal(saw(round, 6, nil, "shoved_you"), false, "on free floor")
+  round, rival = rival_round(9, 5, 1)
+  blight_area(round, 1, 1, 18, 10)
+  stand(round, 6, 5, 4)
+  rival.reload = math.huge
+  equal(saw(round, 6, nil, "shoved_you"), false, "an Angle against a Zigzag")
+  round, rival = rival_round(9, 5, 1)
+  blight_area(round, 1, 1, 18, 10)
+  stand(round, 6, 5, 3)
+  rival.reload = math.huge
+  equal(saw(round, 6, nil, "shoved_you"), true, "an Angle against an Angle")
+end
+
+tests["shove: while you are Invulnerable it moves you, but not over the edge"] = function()
+  local round = rival_round(9, 9)
+  blight_area(round, 1, 8, 18, 10)
+  stand(round, 6, 9)
+  round.player.invulnerable = math.huge
+  run(round, 6)
+  equal(round.player.lives, Tuning.lives, "lives")
+  equal(round.player.y == 9 and round.player.x < 6 or round.player.y == 10, true, "you were moved")
+end
+
+tests["rival: its touch is harmless"] = function()
+  local round = still_rival_round(9, 5)
+  stand(round, 7, 5)
+  run(round, 2, { move_x = 1 })
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["mark: a Share of 45% costs it a Form where it stands, and 60% another"] = function()
+  local round, rival = still_rival_round(9, 9)
+  stand(round, 1, 1)
+  own_share(round, 0.44)
+  run(round, 0.1)
+  equal(rival.size, 5, "Pieces at 44%")
+  own_share(round, 0.45)
+  equal(saw(round, 0.1, nil, "mark_passed"), true, "told")
+  equal(rival.size .. " " .. rival_at(round), "3 9,9", "Pieces at 45%, and its place")
+  own_share(round, 0.6)
+  run(round, 0.1)
+  equal(rival.size, 1, "Pieces at 60%")
+  equal(round.points, 0, "Points")
+end
+
+tests["mark: back under it, the Form returns after a tremble of 1.5 s"] = function()
+  local round, rival = still_rival_round(9, 9)
+  own_share(round, 0.6)
+  run(round, 0.1)
+  own_share(round, 0.5)
+  equal(saw(round, 0.1, nil, "trembled"), true, "the tremble")
+  run(round, 1.2)
+  equal(rival.size, 1, "Pieces while it trembles")
+  own_share(round, 0.6)
+  run(round, 2)
+  equal(rival.size, 1, "Pieces, back over the mark in time")
+  own_share(round, 0.3)
+  run(round, 1.6)
+  equal(rival.size, 3, "Pieces after one tremble")
+  run(round, 1.6)
+  equal(rival.size, 5, "Pieces after two")
+end
+
+tests["mark: what a Shove took doesn't return with your Share, and the last Form falls only to a Shove"] = function()
+  local round, rival = still_rival_round(9, 9, 1)
+  own_share(round, 0.45)
+  run(round, 0.1)
+  equal(rival.size, 1, "Pieces after a Shove and a mark")
+  own_share(round, 0.6)
+  run(round, 0.1)
+  equal(rival.toughness, 1, "Forms after the second mark")
+  own_share(round, 0.2)
+  run(round, 5)
+  equal(rival.size, 3, "Pieces with neither mark")
+end
+
+tests["mark: a Form that returns finds room beside you"] = function()
+  local round, rival = still_rival_round(18, 5)
+  rival:put(17, 5)
+  own_share(round, 0.6)
+  run(round, 0.1)
+  rival:put(18, 5)
+  stand(round, 17, 5)
+  own_share(round, 0.1)
+  run(round, 4)
+  equal(rival.size, 5, "Pieces")
+  equal(round.board:has_all(rival:cells()), true, "inside the edge")
+  equal(rival:covers(17, 5), false, "not on you")
+end
+
+-- An Angle at (9, 5) with you in its row, on free floor.
+local function shooting_round(size)
+  local round, rival = rival_round(9, 5, 1)
+  stand(round, 14, 5, size)
+  return round, rival
+end
+
+tests["laser: it shows its line for 0.6 s, then costs a Shield or a Piece and stuns you for 0.5 s"] = function()
+  local round, rival = shooting_round(2)
+  equal(saw(round, 0.1, nil, "rival_aimed"), true, "its line")
+  equal(saw(round, 0.5, nil, "rival_fired"), false, "too early")
+  equal(saw(round, 0.2, nil, "rival_fired"), true, "it fires")
+  equal(round.player.size, 1, "your Pieces")
+  equal(round.player.lives, Tuning.lives, "lives")
+  local x = round.player.x
+  run(round, 0.4, { move_x = 1, capture = true, aim_x = 1 })
+  equal(round.player.x, x, "you can't move")
+  equal(round.player.capturing, false, "nor capture")
+  run(round, 0.3, { move_x = 1 })
+  equal(round.player.x > x, true, "then you can")
+  equal(rival.mood ~= "aiming", true, "it doesn't fire again at once")
+end
+
+tests["laser: out of its line nothing happens, and nothing at all while you are Safe"] = function()
+  local round = shooting_round(1)
+  until_mood(round, "aiming")
+  stand(round, 14, 9)
+  run(round, 1)
+  equal(round.stats.hits, 0, "Hits out of its line")
+  round = shooting_round(1)
+  until_mood(round, "aiming")
+  own_area(round, 14, 5, 14, 5)
+  run(round, 0.7)
+  equal(round.stats.hits, 0, "Hits while Safe")
+  equal(round.player.stunned, 0, "stunned while Safe")
+  round = shooting_round(1)
+  own_area(round, 14, 5, 14, 5)
+  equal(saw(round, 5, nil, "rival_aimed"), false, "it doesn't aim at you while you are Safe")
+end
+
+tests["laser: as a Square it has none"] = function()
+  local round = rival_round(9, 5)
+  stand(round, 14, 5)
+  equal(saw(round, 8, nil, "rival_aimed"), false, "its line")
+end
+
+tests["laser: a shot of yours stops it"] = function()
+  local round, rival = shooting_round(1)
+  until_mood(round, "aiming")
+  round.player.ranks.laser = 1
+  rival:struck(round)
+  equal(saw(round, 0.9, nil, "rival_fired"), false, "it fired")
+end
+
+tests["rival: after its laser no Shove costs you a Life until you aren't Invulnerable any more"] = function()
+  local round = rival_round(4, 9, 1)
+  blight_area(round, 1, 8, 18, 10)
+  stand(round, 1, 9, 2)
+  equal(saw(round, 3, nil, "rival_fired"), true, "it fires")
+  equal(round.player.size, 1, "your Pieces")
+  run(round, Tuning.invulnerable - 0.1)
+  equal(round.player.lives, Tuning.lives, "lives while Invulnerable")
+end
+
+tests["rival: a lost Life never puts you back under its body"] = function()
+  local round, rival = still_rival_round(3, 2)
+  own_area(round, 1, 1, 9, 5)
+  stand(round, 6, 2, Forms.SQUARE)
+  step_once(round, -1, 0)
+  equal(rival:covers(1, 1), true, "you have pushed it onto your first Cell")
+  round:hurt_player("shoved")
+  run(round, 0.1)
+  equal(rival:blocks(1, 1), false, "it is out of the way")
+  run(round, 6)
+  equal(rival:is_on_floor(), true, "it is back")
+  equal(rival:covers(1, 1), false, "elsewhere")
+  equal(rival.toughness, 3, "its Forms")
+end
+
+tests["rival: each lost Form brings more Monsters, and the first a Blighter"] = function()
+  local round, rival = still_rival_round(9, 9)
+  equal(round:pressure().blighter or 0, 0, "Blighters at first")
+  local dashers = round:pressure().dasher
+  own_share(round, 0.45)
+  run(round, 0.1)
+  equal(round:pressure().blighter, 1, "Blighters after one Form")
+  equal(round:pressure().dasher > dashers, true, "more Dashers")
+end
+
+-- The last Shove, over the right edge.
+local function beaten_rival_round()
+  local round, rival = edge_round(2)
+  blight_area(round, 1, 8, 12, 10)
+  round:update(DT, intent({ move_x = 1 }))
+  return round, rival
+end
+
+tests["end: the last Shove destroys it, and all Blight is yours but the Cell that hides the Door"] = function()
+  local round, rival = beaten_rival_round()
+  equal(round.calm, true, "everything is calm")
+  equal(rival.toughness, 0, "its Forms")
+  run(round, 0.7)
+  local left = count_blight(round)
+  equal(left > 1 and left < 34, true, "the wave is on its way")
+  run(round, 2)
+  equal(count_blight(round), 1, "Blight")
+  local door = round.board.door
+  equal(round.board:is_blight(door.x, door.y), true, "the Door is under it")
+  equal(math.abs(door.x - 18) + math.abs(door.y - 5) <= 4, true, "near where it fell")
+  equal(round.blight.heart, nil, "its Heart")
+end
+
+tests["end: the Door ends the Run"] = function()
+  local game = Run.new({ World3[3] })
+  game.round = beaten_rival_round()
+  local round = game.round
+  run(round, 2)
+  stand(round, round.board.door.x, round.board.door.y)
+  run(round, 2, { capture = true })
+  equal(round.board:is_door_found(), true, "the Door is found")
+  run(round, 0.1)
+  run(round, 1.2, { capture = true })
+  equal(game:outcome(), "run_cleared", "how the Run stands")
+end
+
+tests["rival: the screen explains the Shove, its marks and its laser, and what took a Life"] = function()
+  local round, juice = rival_round(9, 9), Feedback.new()
+  blight_area(round, 1, 8, 18, 10)
+  stand(round, 6, 9)
+  local said = texts_during(round, juice, 7)
+  equal(said["ON BLIGHT IT CAN SHOVE YOU OFF THE FLOOR!"], true, "on Blight")
+  equal(said["CRUSHED! -1 LIFE"], true, "what took a Life")
+
+  local rival
+  round, rival = still_rival_round(9, 5)
+  juice = Feedback.new()
+  own_area(round, 5, 4, 14, 6)
+  stand(round, 7, 5, Forms.DOT)
+  said = texts_during(round, juice, 0.2, { move_x = 1 })
+  equal(said["TOO SMALL TO SHOVE IT! GROW, OR TAKE THE FLOOR!"], true, "too small")
+  own_share(round, 0.45)
+  said = texts_during(round, juice, 0.2)
+  equal(said["45% IS YOURS: IT SHRINKS, AS LONG AS YOU HOLD IT!"], true, "the mark")
+  equal(said["IT SHRINKS!"], true, "the mark, over it")
+  own_share(round, 0.2)
+  said = texts_during(round, juice, 2)
+  equal(said["IT GREW BACK!"], true, "back under it")
+
+  round, rival = shooting_round(1)
+  juice = Feedback.new()
+  said = texts_during(round, juice, 1)
+  equal(said["OUT OF THE RED LINE, OR ONTO YOUR GROUND!"], true, "its laser")
+  equal(said["STUNNED"], true, "you are stunned")
+
+  round = edge_round()
+  said = texts_during(round, Feedback.new(), 0.2, { move_x = 1 })
+  equal(said["CRUSHED! 1 OF 3"], true, "a Shove")
+end
+
+tests["rival: you can tell who can Shove whom"] = function()
+  local round, rival = still_rival_round(9, 5, 1)
+  stand(round, 5, 5, 3)
+  equal(rival:can_be_shoved(round), false, "it, on free floor")
+  equal(rival:threatens(round), false, "you, on free floor")
+  own_area(round, 9, 5, 10, 6)
+  equal(rival:can_be_shoved(round), true, "it, on your Ground")
+  round.board:erase({ { x = 9, y = 5 } })
+  equal(rival:can_be_shoved(round), true, "it, from the right alone")
+  round.board:erase({ { x = 10, y = 5 } })
+  equal(rival:can_be_shoved(round), false, "it, with no whole side on your Ground")
+  blight_area(round, 5, 5, 6, 6)
+  equal(rival:threatens(round), true, "you, on Blight")
+  stand(round, 5, 5, 2)
+  equal(rival:can_be_shoved(round), false, "it, when you are too small")
+  stand(round, 5, 5, 4)
+  equal(rival:threatens(round), false, "you, when you are bigger")
+end
+
+tests["laser: a step you tapped before the shot waits for nothing: stunned, you stay"] = function()
+  local round = shooting_round(2)
+  until_mood(round, "aiming")
+  run(round, 0.45)
+  local x = round.player.x
+  round:update(DT, intent({ move_x = 1, tap_x = 1 }))
+  round.player.glide = 0.01
+  round.player.queued = { x = 1, y = 0 }
+  round.boss:set_wait(DT / 2)
+  round:update(DT, intent())
+  equal(round.player.stunned > 0, true, "stunned")
+  run(round, 0.4)
+  equal(round.player.x, x + 1, "only the step you were in")
+end
+
+tests["mark: a Form owed while it falls returns only after a whole tremble"] = function()
+  local round, rival = edge_round()
+  rival.passed[1] = true
+  rival:take_form()
+  rival:put(18, 5)
+  rival.rotation = 1
+  stand(round, 15, 5, Forms.SQUARE)
+  run(round, 1.4)
+  equal(rival.size, 3, "Pieces while it trembles")
+  equal(saw(round, 0.3, { move_x = 1 }, "rival_crushed"), true, "a Crush")
+  until_mood(round, "returning")
+  run(round, 1.1)
+  equal(rival:is_on_floor(), true, "it is back")
+  equal(rival.size, 1, "Pieces as it lands")
+  run(round, 1.2)
+  equal(rival.size, 1, "Pieces while it trembles again")
+  run(round, 0.5)
+  equal(rival.size, 3, "Pieces after that")
+end
+
+tests["rival: a Purge can put your Ground under it, so that you can Shove it"] = function()
+  local round, rival = still_rival_round(9, 5)
+  own_area(round, 7, 4, 10, 6)
+  round.blight:beat_at(7, 5)
+  for y = 4, 6 do
+    for x = 8, 10 do round.board:blight(x, y, round.blight.heart) end
+  end
+  equal(rival:can_be_shoved(round), false, "on its Blight")
+  stand(round, 6, 5, Forms.SQUARE)
+  equal(saw(round, 3, { capture = true }, "heart_purged"), true, "a Purge")
+  step_once(round, 1, 0)
+  equal(rival_at(round), "10,5", "the Rival")
+end
+
+tests["rival: after a Capture it only walks for a while, less long the smaller it is"] = function()
+  for size, time in pairs({ [Forms.SQUARE] = 4, [3] = 3, [Forms.DOT] = 2 }) do
+    local round = rival_round(9, 5, (Forms.SQUARE - size) // 2)
+    until_mood(round, "resting")
+    blight_area(round, 1, 1, 18, 10)
+    stand(round, 6, 5)
+    for x = 12, 18 do round.board:claim(x, 1) end -- something to go for
+    equal(round.boss:threatens(round), false, size .. " Pieces, a Shove to fear")
+    local walked_from = rival_at(round)
+    local busy = false
+    for _ = 1, (time - 0.1) / DT do
+      round:update(DT, intent())
+      local mood = round.boss.mood
+      busy = busy or mood == "capturing" or mood == "aiming" or round.player.pushed
+    end
+    equal(busy, false, size .. " Pieces, anything but a walk")
+    equal(rival_at(round) ~= walked_from, true, size .. " Pieces, it walked")
+    run(round, 0.2)
+    equal(round.boss:threatens(round), true, size .. " Pieces, a Shove to fear after that")
+  end
+end
+
+tests["rival: it leaves its Heart at once, and doesn't Capture where it would stand on it"] = function()
+  local round, rival = rival_round(9, 5)
+  own_area(round, 1, 1, 18, 5)
+  until_mood(round, "resting")
+  local heart, covered = round.blight.heart, 0
+  for _ = 1, 4 / DT do
+    round:update(DT, intent())
+    if rival:covers(heart.x, heart.y) then covered = covered + DT end
+  end
+  equal(covered < 1.5, true, "seconds on its Heart, " .. covered)
+  until_mood(round, "capturing")
+  equal(rival:covers(heart.x, heart.y), false, "its next Capture is on the Heart")
+end
+
+tests["rival: its Heart takes a Cell every 1.4 s, half as fast as those that come by themselves"] = function()
+  local function taken_in_7_s(place, leave)
+    local round = Round.new(World3[place])
+    round.spawn_wait = math.huge
+    own_area(round, 6, 5, 13, 6)
+    if round.boss then round.boss.update = function() end end
+    leave(round)
+    local before = count_blight(round)
+    run(round, 7.1)
+    return count_blight(round) - before
+  end
+  equal(taken_in_7_s(3, function(round) round:take_with_heart({ { x = 9, y = 5 } }, 9, 5) end), 5, "Cells by its Heart")
+  equal(taken_in_7_s(1, function(round) round.blight:beat_at(9, 5) end), 10, "Cells by another")
+end
+
 -- What the voice is about to say after what happened in a Round.
 local function callout_of(round, event, detail)
   local voice = Voice.new()
@@ -5717,24 +6397,112 @@ tests["the voice goes from female to male to off, and is remembered by name"] = 
   equal(Voice.new("robot").kind, "female", "one that doesn't exist")
 end
 
--- `nekomata check` stops any callback that takes 10 seconds, so the tests are
--- spread over the frames it runs.
-local FRAMES = 40
+-- The first event of that name within `time` seconds. Returns nil if there is none.
+local function first_event(round, time, name)
+  for _ = 1, time / DT do
+    round:update(DT, intent())
+    for _, event in ipairs(round.events) do
+      if event.name == name then return event end
+    end
+  end
+end
+
+tests["shove: you fall around the middle of the Pit, and start again once you are gone"] = function()
+  local round = rival_round(11, 6)
+  blight_area(round, 7, 5, 12, 10)
+  stand(round, 7, 7) -- beside the Pit of the columns 5 and 6 and the rows 7 and 8
+  local fall = first_event(round, 3, "you_fell").detail
+  equal(fall.hole.x .. "," .. fall.hole.y, "5.0,7.0", "the middle of the Pit, in Cells from the corner")
+  equal(#fall.cells, 1, "Pieces that fall")
+  run(round, Tuning.your_fall - 0.1, { move_x = 1 })
+  equal(round.player.x, 1, "your column while you fall")
+  run(round, 0.3, { move_x = 1 })
+  equal(round.player.x > 1, true, "you move again")
+  equal(round.player.invulnerable > 1, true, "you keep the usual time Invulnerable after it")
+end
+
+tests["shove: at the edge it Crushes you, and you start again after that"] = function()
+  local round = rival_round(9, 9)
+  blight_area(round, 1, 8, 18, 10)
+  stand(round, 6, 9)
+  equal(first_event(round, 9, "you_were_crushed") ~= nil, true, "a Crush")
+  equal(round.player.lives, Tuning.lives - 1, "lives")
+  run(round, Tuning.shove_crush - 0.1, { move_x = 1 })
+  equal(round.player.x, 1, "your column during the Crush")
+  run(round, 0.3, { move_x = 1 })
+  equal(round.player.x > 1, true, "you move again")
+  equal(saw(round, 0, nil, "you_fell"), false, "a fall")
+end
+
+tests["shove: your fall shows to its end, also that of your last Life"] = function()
+  local round, juice = rival_round(11, 6), Feedback.new()
+  blight_area(round, 7, 5, 12, 10)
+  stand(round, 7, 7)
+  round.player.lives = 1
+  local shown = 0
+  for _ = 1, 4 / DT do
+    round:update(DT, intent())
+    Feedback.update(juice, round, DT)
+    if round.outcome and Feedback.is_lost(juice) then shown = shown + DT end
+  end
+  equal(round.outcome, "lost", "outcome")
+  equal(math.abs(shown - Tuning.your_fall) < 0.05, true, "how long it shows, not " .. shown)
+  equal(Feedback.is_lost(juice), false, "over at the end")
+end
+
+tests["heart: you can see how long it has left, less once the Rival is about to leave another"] = function()
+  local round, rival = rival_round(9, 5)
+  equal(round:heart_time_left(), nil, "without a Heart")
+  round:take_with_heart({ { x = 3, y = 3 } }, 3, 3)
+  equal(round:heart_time_left(), 15, "at first")
+  until_mood(round, "capturing")
+  equal(math.abs(round:heart_time_left() - 3.2) < 0.05, true, "during its Capture")
+  round.player.ranks.laser = 1
+  rival:struck(round)
+  equal(round:heart_time_left() > 12, true, "once you have stopped that")
+end
+
+tests["heart: on a Board without a Boss it counts down from 15 s, after its warning"] = function()
+  local round = Round.new(World3[1])
+  round.spawn_wait = math.huge
+  round.blight:warn_at(9, 5)
+  equal(round:heart_time_left(), nil, "during the warning")
+  round.blight:beat_at(9, 5)
+  run(round, 5)
+  equal(math.abs(round:heart_time_left() - 10) < 0.05, true, "after 5 s")
+end
+
+tests["3-3: two Shards hide near you at first, and every four Cells bring one more, also Cells you take back"] = function()
+  local round = Round.new(World3[3])
+  local function hidden()
+    local count = 0
+    for _ in pairs(round.board.shards) do count = count + 1 end
+    return count
+  end
+  equal(hidden(), 2, "Shards at first")
+  local lost = {}
+  for x = 1, 4 do lost[x] = { x = x, y = 10 } end
+  round.board.shards = {}
+  round:hide_new_shards({ lost[1], lost[2], lost[3] }) -- without `pays`: they were yours before
+  equal(hidden(), 0, "Shards after three Cells")
+  round:hide_new_shards({ lost[4] })
+  equal(hidden(), 1, "Shards after four")
+end
+
+-- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
+-- So each frame starts new tests for this long, and even a slow last one stays below that.
+local FRAME_TIME = 2 -- seconds
 
 function _init()
   local names = {}
   for name in pairs(tests) do table.insert(names, name) end
   table.sort(names)
-  -- Neighbours in the alphabet are often slow together, so they go to different frames.
-  local dealt = {}
-  for first = 1, FRAMES do
-    for i = first, #names, FRAMES do table.insert(dealt, names[i]) end
-  end
-  State = { names = dealt, passed = 0 }
+  State = { names = names, passed = 0 }
 end
 
 function _update()
-  for _ = 1, math.ceil(#State.names / FRAMES) do
+  local started = os.clock()
+  while os.clock() - started < FRAME_TIME do
     local name = State.names[State.passed + 1]
     if not name then
       print(("TESTS OK: %d passed"):format(State.passed))
