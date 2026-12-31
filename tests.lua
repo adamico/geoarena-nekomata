@@ -6425,6 +6425,28 @@ tests["shove: your fall shows to its end, also that of your last Life"] = functi
   equal(Feedback.is_lost(juice), false, "over at the end")
 end
 
+tests["heart: you can see how long it has left, less once the Rival is about to leave another"] = function()
+  local round, rival = rival_round(9, 5)
+  equal(round:heart_time_left(), nil, "without a Heart")
+  round:take_with_heart({ { x = 3, y = 3 } }, 3, 3)
+  equal(round:heart_time_left(), 15, "at first")
+  until_mood(round, "capturing")
+  equal(math.abs(round:heart_time_left() - 2.4) < 0.05, true, "during its Capture")
+  round.player.ranks.laser = 1
+  rival:struck(round)
+  equal(round:heart_time_left() > 12, true, "once you have stopped that")
+end
+
+tests["heart: on a Board without a Boss it counts down from 15 s, after its warning"] = function()
+  local round = Round.new(World3[1])
+  round.spawn_wait = math.huge
+  round.blight:warn_at(9, 5)
+  equal(round:heart_time_left(), nil, "during the warning")
+  round.blight:beat_at(9, 5)
+  run(round, 5)
+  equal(math.abs(round:heart_time_left() - 10) < 0.05, true, "after 5 s")
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.
 local FRAME_TIME = 2 -- seconds

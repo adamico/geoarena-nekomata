@@ -348,6 +348,14 @@ end
 -- show where you start again.
 function Feedback.is_lost(juice) return juice.lost_body ~= nil end
 
+-- A tick for each of the last seconds in which you can still Purge.
+local function tick_heart(juice, round)
+  local left = round:heart_time_left()
+  local second = left and left <= Tuning.heart_ends and math.ceil(left) or nil
+  if second and second ~= juice.heart_second then synth.sfx(blip(880, 60, 0, 0.25)) end
+  juice.heart_second = second
+end
+
 function Feedback.update(juice, round, dt)
   if juice.lost_body then
     juice.lost_body.left = juice.lost_body.left - dt
@@ -374,6 +382,7 @@ function Feedback.update(juice, round, dt)
   end
   if boss then boss.update(juice, round) end
   hint_at_state(juice, round)
+  tick_heart(juice, round)
 end
 
 return Feedback

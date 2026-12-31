@@ -22,6 +22,7 @@
 --   blocks(x, y)       is it in the way of Monsters on that cell?
 --   is_touched_by(point, radius)   for your shots
 --   threatens(round)   are you where it may push you?
+--   time_to_heart()    seconds until it leaves a Heart, which ends the one there is
 --   holds(patch)       must that patch wait before it falls?
 --   obstacle(round)    what it puts in the way of your body: a table with `covers(x, y)`, and
 --                      `give_way(cells, dx, dy)` for a step of yours onto those cells, which
@@ -118,6 +119,10 @@ end
 
 function Boss:threatens()
   return false
+end
+
+function Boss:time_to_heart()
+  return math.huge
 end
 
 function Boss:obstacle()

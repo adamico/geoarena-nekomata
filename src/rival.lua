@@ -146,6 +146,11 @@ function Rival:threatens(round)
   return self:is_on_floor() and Way.can_shove_you(self, round)
 end
 
+-- Known only once it Captures.
+function Rival:time_to_heart()
+  return self.mood == "capturing" and self.wait or math.huge
+end
+
 function Rival:obstacle(round)
   return {
     covers = function(x, y) return self:blocks(x, y) end,

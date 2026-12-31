@@ -152,6 +152,7 @@ local Tuning = {
   },
   heart_warning = 3, -- before it comes...
   heart_time = 15, -- ...and how long until it withers
+  heart_ends = 3, -- its last seconds, which blink and tick
   blight_pace = 0.7, -- from one cell it takes to the next
   blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
 

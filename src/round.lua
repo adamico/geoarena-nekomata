@@ -712,6 +712,13 @@ function Round:may_blight(x, y)
   return self.blight:may_cover(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
 end
 
+-- How many seconds you still have to capture the Heart. Nil if none beats.
+function Round:heart_time_left()
+  local heart = self.blight and self.blight.heart
+  if not heart or heart.mood ~= "beating" then return nil end
+  return math.min(heart.left, self.boss and self.boss:time_to_heart() or math.huge)
+end
+
 -- The Rival has Captured these cells, and leaves a Heart on (x, y). The Heart before withers.
 function Round:take_with_heart(cells, x, y)
   local before = self.blight.heart

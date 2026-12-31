@@ -548,6 +548,25 @@ local function draw_shots(shots)
   end
 end
 
+-- A black outline keeps it readable over anything.
+local function text_outlined(text, x, y, color)
+  for dy = -1, 1 do
+    for dx = -1, 1 do
+      if dx ~= 0 or dy ~= 0 then text_centred(text, x + dx, y + dy, gfx.COLOR_BLACK) end
+    end
+  end
+  text_centred(text, x, y, color)
+end
+
+-- The seconds the Heart has left, right above it and over every body. The last ones blink.
+local function draw_heart_time(round)
+  local left = round:heart_time_left()
+  if not left or left <= Tuning.heart_ends and not util.flash(left, 5) then return end
+  local heart = round.blight.heart
+  local y = heart.y > 1 and py(heart.y - 1) - 10 or py(heart.y) + 1
+  text_outlined(tostring(math.ceil(left)), px(heart.x - 0.5), y, HEART)
+end
+
 local function draw_floats(floats)
   for _, float in ipairs(floats) do
     local rise = (1 - float.left / float.duration) * 10
@@ -555,13 +574,7 @@ local function draw_floats(floats)
     -- Inside the board, clear of the Lives in the margin.
     local x = util.clamp(px(float.x), BOARD_X + half + 1, BOARD_X + BOARD_W - half - 1)
     local y = math.max(18, util.round(py(float.y) - 12 - rise))
-    -- A black outline keeps it readable over anything.
-    for dy = -1, 1 do
-      for dx = -1, 1 do
-        if dx ~= 0 or dy ~= 0 then text_centred(float.text, x + dx, y + dy, gfx.COLOR_BLACK) end
-      end
-    end
-    text_centred(float.text, x, y, float.color)
+    text_outlined(float.text, x, y, float.color)
   end
 end
 
@@ -793,6 +806,7 @@ function View.draw(run, juice)
   draw_monsters(round, juice, true)
   draw_ghost(round.ghost, round.player, round.stats.time)
   draw_boss(round, juice, "over_monsters")
+  draw_heart_time(round)
   draw_hurry(juice.hurry)
   draw_announcement(run)
   draw_hint(juice.hint, round)
