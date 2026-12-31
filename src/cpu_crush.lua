@@ -1,7 +1,7 @@
 -- The CPU Partner takes a chance to Crush a Monster with you, on your Ground: it steps behind one that is
--- right next to you and holds there for a moment, as the wall you Crush it against. If you don't, or if the
--- Monster was between you already, it steps in itself. It does so only from Ground and over Ground, so it
--- never leaves a Capture for that, and it doesn't plan traps.
+-- right next to you and holds there for a moment, as the wall you Crush it against. If you don't, it gives up and goes
+-- back to its job. Only if the Monster is between you already, it steps in itself. It does so only from Ground and over
+-- Ground, so it never leaves a Capture for that, and it doesn't plan traps.
 
 local Cells = require("src.cells")
 local Escape = require("src.cpu_escape")
@@ -98,28 +98,28 @@ local function step_in(cpu)
   return found
 end
 
--- A try has a moment for you to step, then one for its own step, and then a rest. `cpu.crush_from` is when its own
--- comes: at once if the Monster was between you to begin with.
+-- A try is one of two things: it steps in at once if the Monster is between you to begin with, or else it stands as
+-- the wall. That lasts until `cpu.crush_until`, and then it gives up and rests before the next.
 function Crush.choose(cpu)
   if not cpu.me.is_safe or cpu.view.partner.is_out then return nil end
   local now = cpu.now
-  if cpu.crush_from and now >= cpu.crush_from + STEP_TIME + Tuning.cpu_crush_rest then
-    cpu.crush_from, cpu.crush_spot = nil, nil
+  if cpu.crush_until and now >= cpu.crush_until + Tuning.cpu_crush_rest then
+    cpu.crush_until, cpu.crush_spot = nil, nil
   end
-  local is_yours = cpu.crush_from and now < cpu.crush_from
-  if cpu.crush_from and now > cpu.crush_from + STEP_TIME then return nil end
-  local spot = not is_yours and step_in(cpu)
-  if spot then
-    cpu.crush_from, cpu.crush_spot = cpu.crush_from or now, spot
-    return { spot = spot }
+  local is_new = not cpu.crush_until
+  if not is_new and now > cpu.crush_until then return nil end
+  if is_new or cpu.crush_spot then
+    local spot = step_in(cpu)
+    if spot then
+      cpu.crush_until, cpu.crush_spot = cpu.crush_until or now + STEP_TIME, spot
+      return { spot = spot }
+    end
+    -- The Crush comes as the body gets there, so no Turn may take it away again before.
+    if not is_new then return cpu.me.is_moving and cpu.crush_spot:is_same(cpu.me) and {} or nil end
   end
-  -- The Crush comes as the body gets there, so no Turn may take it away again before.
-  if cpu.crush_from and not is_yours then
-    return cpu.me.is_moving and cpu.crush_spot and cpu.crush_spot:is_same(cpu.me) and {} or nil
-  end
-  spot = wall(cpu)
+  local spot = wall(cpu)
   if not spot then return nil end
-  cpu.crush_from = cpu.crush_from or now + spot.seconds + Tuning.cpu_crush_time
+  cpu.crush_until = cpu.crush_until or now + spot.seconds + Tuning.cpu_crush_time
   return { spot = spot }
 end
 

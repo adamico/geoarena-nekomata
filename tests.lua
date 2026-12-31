@@ -7854,16 +7854,17 @@ tests["the CPU steps behind a Monster next to you, so that you can Crush it"] = 
   end
 end
 
-tests["the CPU steps in itself if you don't Crush the Monster within about a second, and goes on"] = function()
+tests["the CPU gives up if you don't Crush the Monster within about a second, and goes back to its job"] = function()
   local round, cpu_body = round_with_monster_beside_you(14, 6)
   local cpu = Cpu.new()
   local time = play_with_cpu(round, 2, {}, function() return cell_of(cpu_body) == "13,5" end, cpu)
   equal(time < 2, true, "it is behind it")
-  local crusher, held = crusher_of(round, 3, {}, cpu)
-  equal(crusher, 2, "who Crushed it")
+  local held = play_with_cpu(round, 3, {}, function() return cell_of(cpu_body) ~= "13,5" end, cpu)
   equal(held > 0.8 and held < 1.5, true, ("it held for about a second, not %.2f"):format(held))
+  equal(#round.monsters, 1, "the Monster is still there")
   play_with_cpu(round, 4, {}, function() return cpu_body.captured > 0 end, cpu)
   equal(cpu_body.captured > 0, true, "then it Captures")
+  equal(#round.monsters, 1, "and the Monster is still there")
 end
 
 tests["the CPU steps into a Monster between the two of you on Ground"] = function()
@@ -7943,14 +7944,21 @@ tests["the CPU ends a Capture that is nearly done before it helps with a Crush"]
   add_dasher_at(round, 11.5, 4.5).update = function() end
   play_with_cpu(round, 0.5, {}, function() return round.board:owns(14, 6) or cell_of(cpu_body) ~= "14,6" end, cpu)
   equal(round.board:owns(14, 6), true, "the Cell is Captured")
-  equal(crusher_of(round, 3, {}, cpu), 2, "then it Crushes the Monster")
+  local time = play_with_cpu(round, 2, {}, function() return cell_of(cpu_body) == "13,5" end, cpu)
+  equal(time < 2, true, "then it steps behind the Monster")
 end
 
 tests["the CPU helps with a Crush in any Form"] = function()
   for size = 2, 5 do
-    local round, cpu_body = round_with_monster_beside_you(14, 6)
+    -- A Square at (14, 6) would be behind the Monster to begin with, and step in itself.
+    local round, cpu_body = round_with_monster_beside_you(14, size == Forms.SQUARE and 7 or 6)
+    own(round, { { x = 13, y = 8 }, { x = 14, y = 8 }, { x = 15, y = 8 } })
     cpu_body.size = size
-    equal(crusher_of(round, 4, {}), 2, "who Crushed it, as Form " .. size)
+    local cpu = Cpu.new()
+    local time = play_with_cpu(round, 3, {}, function() return cpu_body:covers(13, 5) end, cpu)
+    equal(time < 3, true, "it is behind it, as Form " .. size)
+    play_with_cpu(round, 0.3, {}, nil, cpu)
+    equal(crusher_of(round, 0.2, { move_x = 1 }, cpu), 1, "who Crushed it beside Form " .. size)
   end
 end
 
