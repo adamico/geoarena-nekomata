@@ -29,6 +29,8 @@ You need a keyboard or a gamepad. The "how to play" pages show the controls for 
 - Once you own 60% of the board, find the hidden door to leave. Don't stay too long!
 - Clear two boards, then beat the boss. After that the floor starts to fall: watch for the
   shaking. You have three lives.
+- On the title you can also start a run for two on the first board: with somebody beside you,
+  or with the CPU as your partner.
 
 You can change the keys in the pause menu. Until you do, it shows the engine's
 default keys for capture, buy and fire. The pause menu also changes the voice: female, male

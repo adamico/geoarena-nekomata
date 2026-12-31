@@ -20,7 +20,7 @@ engines are not maintained.
   Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the first two Boards of World 3, which no Run plays yet.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`, its `egg` and `larva`,
   `walker` (what those from the Dasher on share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
-  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `glints` (which hidden Shard shines), `ghost`, `forms`)
+  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `cells` (small helpers), `seats` (whose number is whose beside the CPU), `collapse`, `blight` (Hearts and what they take), `glints` (which hidden Shard shines), `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints
@@ -28,10 +28,11 @@ engines are not maintained.
   Boss is listed. Nothing else asks which Boss it is.
 - **Presentation** is `src/view.lua` (drawing) and `src/feedback.lua` (events into sound
   and effects). What they share with those of a Boss is in `src/canvas.lua` and `src/juice.lua`.
+  `src/cpu_words.lua` finds a place on the Board for what the CPU Partner says, so it reads the Round as all drawing does.
   `src/outlines.lua` holds the Monsters' shapes and how they morph,
   and `src/plates.lua` how the Stomper's plates move. Scenes are in `main.lua`,
   `src/title.lua` draws the first one, `src/victory.lua` the end of a World and of the Run, `src/join.lua` the one
-  where two people join, and `src/keep.lua` the card between two Boards.
+  where a second person or the CPU joins, and `src/keep.lua` the card between two Boards.
 - **Music** is `songs/` and `instruments/`, played by `src/music.lua`, which looks for the loops in a
   song file (its first lines say how). Andrea tunes these files by hand in the Song tab: change only what
   you are asked to, and never write one again from scratch. Keep C# out of the Boards' songs (ADR 0011).
@@ -45,12 +46,11 @@ engines are not maintained.
   Round has a list of `players`: rules go over `round:players_inside()` or ask for `round:nearest_player(x, y, test)`.
   An event says whose it is: `round:emit(name, x, y, player, detail)`, with nil for nobody's.
 - **The CPU Partner** (ADR 0019) is `src/cpu.lua` and the `src/cpu_*.lua` it lists. It gives an intent like a device's, and the
-  rules don't know it is there. Only `src/cpu_sight.lua` reads the Round, and copies what the screen shows: never hand a
-  part of the Round on from there. What it does next is chosen in one place, `CHOICES` in `src/cpu.lua`, and its job
+  rules don't know it is there. Of those, only `src/cpu_sight.lua` reads the Round, and copies what the screen shows: never
+  hand a part of the Round on from there. What it does next is chosen in one place, `CHOICES` in `src/cpu.lua`, and its job
   in `src/cpu_job.lua`. What it buys is in `src/cpu_build.lua`, whose a Shard is in `src/cpu_shards.lua`, and what it
-  shoots at in `src/cpu_laser.lua`. What it says is `cpu.says`, which `src/cpu_words.lua` turns into text beside its
-  body. Test it through a
-  Round's update, with its intent as player 2's, and never by its own functions.
+  shoots at in `src/cpu_laser.lua`. What it says is `cpu.says`. Test it through a Round's update, with its intent as
+  player 2's, and never by its own functions.
 - Rules measure in cells; only the drawing modules know about pixels, through `src/canvas.lua`.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a
   score strip. Never PICO-8's 128x128.

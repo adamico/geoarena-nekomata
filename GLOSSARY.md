@@ -122,6 +122,10 @@ _Avoid_: Bot, AI, NPC, computer. The screen says "CPU"
 The **Powers**, **Pieces** and **Shields** a player goes for, in order. The **CPU Partner** complements yours, or picks one of its own if you buy nothing: **Decoy** (speed, laser, a **Shield**) or **Builder** (capture, **Pieces**, speed).
 _Avoid_: Class, loadout, role
 
+**Lure**:
+To draw a **Monster** away from your **Partner**, by being nearer to it and **Capturing** where it hears you, so that you become its **Prey**. The **CPU Partner** does it while you **Capture**.
+_Avoid_: Bait, distract, and **Decoy**, which is a **Build**
+
 **Player 1**, **Player 2**:
 The two players of a **Run** for two, where neither is "you", such as while they join or on the result. Player 1 is blue and starts at the top left, player 2 is orange and starts at the bottom right.
 _Avoid_: First player, host, guest

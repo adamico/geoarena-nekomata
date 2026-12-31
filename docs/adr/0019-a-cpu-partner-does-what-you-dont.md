@@ -30,7 +30,7 @@ The moment decides what it does, your powers what it buys.
 
 - It leaves a shard to you if you are closer, or if one more would light a slot past the one it
   wants.
-- With two lives or fewer it only plays decoy with a clear way back to your ground.
+- With two lives or fewer it only lures with a clear way back to your ground.
 - It steps aside when you push into it, unless it is about to finish a capture.
 - It takes a chance to crush a monster with you, as the wall behind it or by stepping in. It does so
   only from your ground, for about a second, and never gives up a capture that is nearly done.
@@ -48,7 +48,7 @@ together.
 
 ## Considered Options
 
-- Always the decoy. It is simpler, but the CPU gets all the running around, and nobody covers you
+- Always the lure. It is simpler, but the CPU gets all the running around, and nobody covers you
   while you are chased.
 - A CPU that plays its own game. That is what ADR 0013 calls a failure for two people.
 - Copying what you build. You would both want the same job.
