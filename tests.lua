@@ -1297,15 +1297,15 @@ end
 tests["a Run plays every Board of the three Worlds, and ends after the last"] = function()
   local game = Run.new()
   local expected = {
-    { Boards[1], "board_cleared" }, { Boards[2], "board_cleared" }, { Boards[3], "world_cleared" },
-    { World2[1], "board_cleared" }, { World2[2], "board_cleared" }, { World2[3], "world_cleared" },
-    { World3[1], "board_cleared" }, { World3[2], "board_cleared" }, { World3[3], "run_cleared" },
+    { "1-1", "board_cleared" }, { "1-2", "board_cleared" }, { "1-3", "world_cleared" },
+    { "2-1", "board_cleared" }, { "2-2", "board_cleared" }, { "2-3", "world_cleared" },
+    { "3-1", "board_cleared" }, { "3-2", "board_cleared" }, { "3-3", "run_cleared" },
   }
-  for place, board in ipairs(expected) do
-    equal(game.round.board.pressure, board[1].pressure, "pressure of Board " .. place)
+  for i, case in ipairs(expected) do
+    equal(game.world .. "-" .. game.place, case[1], "World and Board")
     game.round.outcome = "cleared"
-    equal(game:outcome(), board[2], "outcome of Board " .. place)
-    if place < #expected then game:advance() end
+    equal(game:outcome(), case[2], "outcome of " .. case[1])
+    if i < #expected then game:advance() end
   end
 end
 
@@ -1709,9 +1709,9 @@ tests["a Hunter shot over a pit leaves its Shard on the nearest Cell"] = functio
   equal(drop.x .. "," .. drop.y, "6,5", "cell of the shard")
 end
 
--- Those of World 1, one with Pits, then those of World 2.
+-- Those of World 1, one with Pits, then those of Worlds 2 and 3.
 local every_board = {}
-for _, list in ipairs({ Boards, { PIT_BOARD }, World2 }) do
+for _, list in ipairs({ Boards, { PIT_BOARD }, World2, World3 }) do
   for _, definition in ipairs(list) do table.insert(every_board, definition) end
 end
 
@@ -1727,7 +1727,7 @@ local function reach(definition, size, gone)
     round.collapse.left = math.huge
   end
   local player, board = round.player, round.board
-  player.size = size
+  player.size, player.obstacle = size, nil -- no Boss in the way
   local start_x, start_y, rotation = Forms.fit(board, size, 0, player.x, player.y)
   local covered, seen, queue = {}, {}, { { start_x, start_y, rotation } }
   local moves = { { move_x = 1 }, { move_x = -1 }, { move_y = 1 }, { move_y = -1 }, { turn = 1 }, { turn = -1 } }
@@ -3280,8 +3280,10 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
         table.insert(queue, spot)
         for _, cell in ipairs(player:cells()) do spots[board:index(cell.x, cell.y)] = spot end
       end
-      stand(round, 1, 1, size)
-      player.x, player.y, player.rotation = Forms.fit(board, size, 0, 1, 1)
+      local start = round.start
+      stand(round, start.x, start.y, size)
+      player.obstacle = nil -- a Boss has left when there is a Door
+      player.x, player.y, player.rotation = Forms.fit(board, size, 0, start.x, start.y)
       arrive()
       for _, spot in ipairs(queue) do
         for _, step in ipairs(STEPS) do
@@ -5986,6 +5988,20 @@ tests["shove: off Blight the Rival can't Shove you, and neither if you are bigge
   stand(round, 6, 5, 3)
   rival.reload = math.huge
   equal(saw(round, 6, nil, "shoved_you"), true, "an Angle against an Angle")
+end
+
+tests["shove: on your Ground the Rival can't Shove you, and on its Blight you can't Shove it"] = function()
+  local round, rival = rival_round(9, 5)
+  own_area(round, 1, 1, 18, 3)
+  own_area(round, 1, 4, 10, 7)
+  rival.reload = math.huge
+  stand(round, 6, 5, Forms.SQUARE)
+  equal(saw(round, 6, nil, "shoved_you"), false, "on your Ground")
+  round = still_rival_round(9, 5)
+  blight_area(round, 1, 1, 18, 10)
+  stand(round, 6, 5, Forms.SQUARE)
+  step_once(round, 1, 0)
+  equal(rival_at(round), "9,5", "the Rival on its Blight")
 end
 
 tests["shove: while you are Invulnerable it moves you, but not over the edge"] = function()
