@@ -41,6 +41,17 @@ local function flash(juice, cells, color, time)
   end
 end
 
+local CRUSH_THUD = blip(110, 260, -12, 0.55) -- that of every Crush
+
+-- It has lost a Form to your Shove.
+local function tell_loss(juice, event, round, text)
+  local boss = round.boss
+  local at = { x = event.x, y = event.y < 7 and event.y + 2.6 or event.y - 2.6 } -- clear of its body and of the Points
+  float(juice, at, ("%s %d OF %d"):format(text, boss.full_toughness - boss.toughness, boss.full_toughness), gfx.COLOR_WHITE, 1.5)
+  effect.screen_shake(0.3, 4)
+  effect.hitstop(0.1)
+end
+
 -- For view.lua: how your body went.
 local function lose_body(juice, event, time)
   local how = event.detail
@@ -69,16 +80,17 @@ RivalFeedback.reactions = {
     synth.sfx(blip(880, Tuning.your_fall * 1000, -36, 0.5))
   end,
   you_were_crushed = function(juice, event)
-    lose_body(juice, event, Tuning.your_crush)
-    synth.sfx(blip(110, 260, -12, 0.55)) -- the thud of every Crush
+    lose_body(juice, event, Tuning.shove_crush)
+    synth.sfx(CRUSH_THUD)
   end,
   too_small = function(juice) hint(juice, "small", HINTS.small) end,
   rival_fell = function(juice, event, round)
-    local boss = round.boss
-    float(juice, event, ("SHOVED OFF! %d OF %d"):format(boss.full_toughness - boss.toughness, boss.full_toughness), gfx.COLOR_WHITE, 1.5)
+    tell_loss(juice, event, round, "SHOVED OFF!")
     synth.sfx(blip(880, 600, -36, 0.5))
-    effect.screen_shake(0.3, 4)
-    effect.hitstop(0.1)
+  end,
+  rival_crushed = function(juice, event, round)
+    tell_loss(juice, event, round, "CRUSHED!")
+    synth.sfx(CRUSH_THUD)
   end,
   rival_returned = function()
     synth.sfx(blip(98, 400, 12, 0.5))

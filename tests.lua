@@ -5849,7 +5849,7 @@ end
 
 tests["shove: over the edge it loses a Form, and you earn 160 Points"] = function()
   local round, rival = edge_round()
-  equal(saw(round, 0.1, { move_x = 1 }, "rival_fell"), true, "it fell")
+  equal(saw(round, 0.1, { move_x = 1 }, "rival_crushed"), true, "a Crush")
   equal(rival.toughness, 2, "Forms left")
   equal(round.points, 160, "Points")
   equal(round.player.x, 15, "you take its place")
@@ -5864,7 +5864,7 @@ tests["shove: it falls into a Pit only with its Pivot"] = function()
   step_once(round, 1, 0)
   equal(rival_at(round), "12,3", "leaning over it")
   equal(rival.toughness, 3, "Forms while it leans")
-  step_once(round, 1, 0)
+  equal(saw(round, 0.1, { move_x = 1 }, "rival_fell"), true, "a fall, and not a Crush")
   equal(rival.toughness, 2, "Forms once its Pivot is over it")
 end
 
@@ -6198,7 +6198,7 @@ tests["rival: the screen explains the Shove, its marks and its laser, and what t
 
   round = edge_round()
   said = texts_during(round, Feedback.new(), 0.2, { move_x = 1 })
-  equal(said["SHOVED OFF! 1 OF 3"], true, "a Shove")
+  equal(said["CRUSHED! 1 OF 3"], true, "a Shove")
 end
 
 tests["rival: you can tell who can Shove whom"] = function()
@@ -6244,7 +6244,7 @@ tests["mark: a Form owed while it falls returns only after a whole tremble"] = f
   stand(round, 15, 5, Forms.SQUARE)
   run(round, 1.4)
   equal(rival.size, 3, "Pieces while it trembles")
-  equal(saw(round, 0.3, { move_x = 1 }, "rival_fell"), true, "it falls")
+  equal(saw(round, 0.3, { move_x = 1 }, "rival_crushed"), true, "a Crush")
   until_mood(round, "returning")
   run(round, 1.1)
   equal(rival:is_on_floor(), true, "it is back")
@@ -6402,7 +6402,7 @@ tests["shove: at the edge it Crushes you, and you start again after that"] = fun
   stand(round, 6, 9)
   equal(first_event(round, 9, "you_were_crushed") ~= nil, true, "a Crush")
   equal(round.player.lives, Tuning.lives - 1, "lives")
-  run(round, Tuning.your_crush - 0.1, { move_x = 1 })
+  run(round, Tuning.shove_crush - 0.1, { move_x = 1 })
   equal(round.player.x, 1, "your column during the Crush")
   run(round, 0.3, { move_x = 1 })
   equal(round.player.x > 1, true, "you move again")

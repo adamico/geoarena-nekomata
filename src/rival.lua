@@ -100,10 +100,11 @@ local function fall(rival, round, dx, dy)
   local x, y = rival:centre()
   rival.shoved = rival.shoved + 1
   rival:update_toughness()
-  rival.thrown = { x = dx, y = dy }
+  local hole = round.board:pit_middle(rival.x + dx, rival.y + dy)
+  rival.thrown = { x = dx, y = dy, is_crush = not hole }
   rival.tremble = nil -- what it is owed takes a whole tremble once it is back
   round:earn(Tuning.shove_points, x, y, { boss = true })
-  round:emit("rival_fell", x, y)
+  round:emit(hole and "rival_fell" or "rival_crushed", x, y)
   if rival.toughness <= 0 then
     moods:change(rival, "destroyed")
     round:destroy_boss()
@@ -180,7 +181,7 @@ local function take_life(round, dx, dy)
     cells = Forms.cells(player.size, player.rotation, 0, 0), -- around your Pivot
   })
   round:hurt_player(hole and "shoved" or "crushed")
-  local time = hole and Tuning.your_fall or Tuning.your_crush
+  local time = hole and Tuning.your_fall or Tuning.shove_crush
   player.stunned = time
   player.invulnerable = player.invulnerable + time
 end
@@ -426,7 +427,7 @@ function Rival.new(board)
     rotation = 0,
     dx = -1, dy = 0, -- the way it walks or walked last
     rate = 0, -- how fast it glides, in cells per second
-    thrown = nil, -- { x, y }, the way of the Shove it fell from
+    thrown = nil, -- { x, y, is_crush }, the way of the Shove that cost it a Form, and if that was at the edge
     passed = {}, -- mark -> true, for each that has cost it a Form
     tremble = nil, -- seconds until it has one of those again
     aim = nil, -- { dx, dy }, the way its laser points

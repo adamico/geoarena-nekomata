@@ -532,35 +532,8 @@ local function draw_your_fall(fall)
   draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
 end
 
--- You, after a Shove against the edge: flat against it, and wider.
-local CRUSH_SPREAD = 0.3
-
-local function draw_your_crush(crush)
-  local flat = crush.left / crush.duration
-  local wide = 1 + CRUSH_SPREAD * (1 - flat)
-  local far = 0 -- from your Pivot to the side that is against the edge
-  for _, cell in ipairs(crush.cells) do far = math.max(far, cell.x * crush.dx + cell.y * crush.dy + 0.5) end
-  local function place(along, across)
-    along, across = far - (far - along) * flat, across * wide
-    return crush.x + (crush.dx ~= 0 and along * crush.dx or across), crush.y + (crush.dy ~= 0 and along * crush.dy or across)
-  end
-  local function draw_cells(margin, color)
-    for _, cell in ipairs(crush.cells) do
-      local along = cell.x * crush.dx + cell.y * crush.dy
-      local across = crush.dx ~= 0 and cell.y or cell.x
-      local x1, y1 = place(along - 0.5, across - 0.5)
-      local x2, y2 = place(along + 0.5, across + 0.5)
-      local left, top = px(math.min(x1, x2)) - margin, py(math.min(y1, y2)) - margin
-      local right, bottom = px(math.max(x1, x2)) + margin, py(math.max(y1, y2)) + margin
-      gfx.rect_fill(left, top, right - left, bottom - top, color)
-    end
-  end
-  draw_cells(1, BODY_CORE)
-  draw_cells(0, BODY)
-end
-
 local function draw_lost_body(body)
-  if body.hole then draw_your_fall(body) else draw_your_crush(body) end
+  if body.hole then draw_your_fall(body) else Canvas.draw_crush(body, 1 - body.left / body.duration, BODY, BODY_CORE) end
 end
 
 local DRAW_MONSTER = {

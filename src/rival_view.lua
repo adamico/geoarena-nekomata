@@ -76,6 +76,25 @@ local function draw_falling(rival, gone)
   if scale > 0.4 then draw_crossed_eye(x, y) end
 end
 
+local function draw_crushed(rival, gone)
+  if gone >= 1 then return end
+  local crush = {
+    x = rival.x - 0.5, y = rival.y - 0.5, dx = rival.thrown.x, dy = rival.thrown.y,
+    cells = Forms.cells(rival.size, rival.rotation, 0, 0),
+  }
+  local x, y = Canvas.draw_crush(crush, gone, FILL, TEXT)
+  if gone < 0.4 then draw_crossed_eye(x, y) end
+end
+
+-- How it goes after a Shove that cost it a Form, `time` seconds ago.
+local function draw_thrown(rival, time)
+  if rival.thrown.is_crush then
+    draw_crushed(rival, time / Tuning.shove_crush)
+  else
+    draw_falling(rival, time / Tuning.rival_falling)
+  end
+end
+
 -- The Form it is about to have again, around the one it has.
 local function draw_growth(rival)
   local lit = util.flash(rival.tremble, 8)
@@ -87,9 +106,9 @@ end
 function RivalView.body(round)
   local rival = round.boss
   if rival.mood == "falling" then
-    draw_falling(rival, 1 - rival.wait / Tuning.rival_falling)
+    draw_thrown(rival, Tuning.rival_falling - rival.wait)
   elseif rival.mood == "destroyed" then
-    draw_falling(rival, (rival.wave or 0) / Tuning.rival_wave / Tuning.rival_falling)
+    draw_thrown(rival, (rival.wave or 0) / Tuning.rival_wave)
   end
   if not rival:is_on_floor() then return end
   local tx, ty = rival:trail()
