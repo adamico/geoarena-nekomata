@@ -55,7 +55,7 @@ local function is_at(spot, body)
   return spot.x == body.x and spot.y == body.y and spot.rotation == body.rotation
 end
 
--- Is it the same place as that `other` spot, if there is one?
+-- Is `other`, which may be nil or older, the same place for the body?
 function Spot:is_same(other) return other ~= nil and is_at(self, other) end
 
 -- What to do next to get there: { dx, dy, turn }. Nil once that `body` is there, or if it isn't on the way.

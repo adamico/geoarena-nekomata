@@ -1,11 +1,13 @@
 -- The CPU Partner Captures free Cells: first in its own part of the Board, next to Ground, and where it
--- will be left alone for long enough.
+-- will be left alone for long enough. After the Goal it looks for the Door instead.
 
 local Escape = require("src.cpu_escape")
+local Search = require("src.cpu_search")
 
 local Capture = {}
 
 local MINE, YOURS = 1, 0.35 -- what a Cell is worth in its part of the Board, and in its Partner's
+local NO_DOOR = 0.03 -- while it looks for the Door: a Cell that can't hide it. One that may is worth MINE anywhere
 local BESIDE_YOU, YOUR_REACH = 0.4, 3 -- times this within so many cells of its Partner
 local PER_SIDE, MOST_SIDES = 0.15, 3 -- how much more a spot is worth for each side that touches Ground
 local HEARD = 0.6 -- times this where a Dasher would come before it is done: it can step aside and come back
@@ -22,8 +24,13 @@ end
 -- What the cell (x, y) is worth, from 0 to 1.
 local function worth(cpu, x, y)
   local me, partner = cpu.me, cpu.view.partner
-  local is_mine = distance(x, y, me.start_x, me.start_y) <= distance(x, y, partner.start_x, partner.start_y)
-  local value = is_mine and MINE or YOURS
+  local value
+  if Search.is_on(cpu.view) then
+    value = cpu.search:may_hide(cpu.view, x, y) and MINE or NO_DOOR
+  else
+    local is_mine = distance(x, y, me.start_x, me.start_y) <= distance(x, y, partner.start_x, partner.start_y)
+    value = is_mine and MINE or YOURS
+  end
   local is_near = distance(x - 0.5, y - 0.5, partner.centre_x, partner.centre_y) <= YOUR_REACH
   return not partner.is_out and is_near and value * BESIDE_YOU or value
 end
@@ -57,9 +64,10 @@ local function rate(cpu, prices, spot, highest)
   value = value * (1 + PER_SIDE * math.min(sides, MOST_SIDES)) / (spot.effort + time + SETTLE)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
-  local quiet, cause = cpu.dangers:seconds(spot:cells(), cpu.me.noise)
+  local quiet, cause = cpu.dangers:seconds_to(spot, cpu.me.noise)
   local idle = cpu.now - (cpu.captured_at or 0)
   local patience = math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
+  if cause == "ghost" then patience = 1 end -- there it knows better what comes
   if quiet >= (spot.seconds + time + SPARE) * patience then return value end
   return cause == "dasher" and value * HEARD or 0
 end

@@ -2,6 +2,7 @@
 -- Everything here is measured from now: what it sees is a little old, so it thinks ahead that far, as
 -- a person does.
 
+local Foresight = require("src.cpu_ghost")
 local Tuning = require("src.tuning")
 
 local Dangers = {}
@@ -64,6 +65,7 @@ function Dangers.new(view, me)
     known = {}, -- by the Noise and the cell index: { seconds, by }, as cell_seconds says
     line = {}, -- cell index -> seconds until a Dasher that aims or dashes is there
     costs = {}, -- cell index -> how bad it is to walk there, unless the whole body is on Ground
+    ghost = Foresight.new(view),
     ghost_costs = {}, -- the same for the Ghost, also on Ground
   }, Dangers)
   for _, seen in ipairs(view.monsters) do
@@ -82,9 +84,9 @@ function Dangers.new(view, me)
   for _, warning in ipairs(view.warnings) do
     add_costs(dangers, dangers.costs, warning.x, warning.y, NEAR, function() return NEAR_COST end)
   end
-  if view.ghost then
-    add_costs(dangers, dangers.ghost_costs, view.ghost.x, view.ghost.y, 2 * NEAR, function(distance)
-      return distance <= NEAR and TOUCH_COST or NEAR_COST
+  for _, spot in ipairs(dangers.ghost:trail()) do
+    add_costs(dangers, dangers.ghost_costs, spot.x, spot.y, NEAR, function(distance)
+      return distance <= TOUCH + 0.2 and TOUCH_COST or NEAR_COST
     end)
   end
   return dangers
@@ -143,15 +145,6 @@ local function dasher_seconds(dangers, dasher, cell, noise)
   return math.max(0, wait - dangers.view.age)
 end
 
--- The Ghost goes along a row and then a column, with a pause before each.
-local function ghost_seconds(dangers, cell)
-  local ghost = dangers.view.ghost
-  if not ghost then return NEVER end
-  local dx, dy = math.abs(cell.x - 0.5 - ghost.x), math.abs(cell.y - 0.5 - ghost.y)
-  local pauses = dx > TOUCH and dy > TOUCH and Tuning.ghost_shortest_pause or 0
-  return math.max(0, math.max(0, dx + dy - TOUCH) / ghost.speed + pauses - dangers.view.age)
-end
-
 -- The same as Dangers:seconds for a single cell that isn't Ground, without the Ghost.
 local function cell_seconds(dangers, cell, noise)
   local view, i = dangers.view, dangers.view:index(cell.x, cell.y)
@@ -170,29 +163,39 @@ local function cell_seconds(dangers, cell, noise)
   return soonest, cause
 end
 
--- The seconds until something could hurt a body that stays on these `cells`, math.huge if nothing will.
--- With `noise`, it is a Capture that can be heard that far. The second value is what comes first: "ghost",
--- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil.
-function Dangers:seconds(cells, noise)
-  noise = noise or 0
-  local soonest, cause = NEVER, nil
-  for _, cell in ipairs(cells) do
-    local seconds = ghost_seconds(self, cell)
-    if seconds < soonest then soonest, cause = seconds, "ghost" end
-  end
-  if self.view:is_all_ground(cells) then return soonest, cause end
+-- What comes first to a body on these `cells`: the Ghost, `soonest` from now, or a Monster.
+local function with_monsters(dangers, cells, noise, soonest)
+  local cause = soonest < NEVER and "ghost" or nil
+  if dangers.view:is_all_ground(cells) then return soonest, cause end
   -- Many bodies are tried on the same cells, so what comes to each is kept.
-  self.known[noise] = self.known[noise] or {}
-  local known = self.known[noise]
+  dangers.known[noise] = dangers.known[noise] or {}
+  local known = dangers.known[noise]
   for _, cell in ipairs(cells) do
-    local i = self.view:index(cell.x, cell.y)
+    local i = dangers.view:index(cell.x, cell.y)
     if not known[i] then
-      local seconds, by = cell_seconds(self, cell, noise)
+      local seconds, by = cell_seconds(dangers, cell, noise)
       known[i] = { seconds = seconds, by = by }
     end
     if known[i].seconds < soonest then soonest, cause = known[i].seconds, known[i].by end
   end
   return soonest, cause
+end
+
+-- The seconds until something could hurt a body that stays on these `cells`, math.huge if nothing will.
+-- With `noise`, it is a Capture that can be heard that far. The second value is what comes first: "ghost",
+-- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil.
+function Dangers:seconds(cells, noise)
+  return with_monsters(self, cells, noise or 0, self.ghost:seconds(cells))
+end
+
+-- The same without the Ghost.
+function Dangers:seconds_beside_ghost(cells)
+  return with_monsters(self, cells, 0, NEVER)
+end
+
+-- The same for a body that goes to that `spot` now, which the Ghost follows on its way.
+function Dangers:seconds_to(spot, noise)
+  return with_monsters(self, spot:cells(), noise or 0, self.ghost:seconds_to(spot))
 end
 
 return Dangers

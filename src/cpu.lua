@@ -4,25 +4,32 @@
 --
 --   cpu_sight.lua    what it knows: the screen as it was a moment ago, and its own body as it is now
 --   cpu_dangers.lua  how soon something could hurt a body in some place
+--   cpu_ghost.lua    where the Ghost will slide
+--   cpu_search.lua   where the Door may still be
 --   cpu_way.lua      the ways over the Board for its whole Form
 --   cpu_job.lua      whether it lures or Captures
---   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_lure.lua, cpu_capture.lua   what it can do: see CHOICES
+--   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua   what it can
+--                    do: see CHOICES
 --
 -- Only cpu_sight.lua touches the Round. All others get what they know from the `cpu`:
 --
 --   view     what the screen showed, from cpu_sight.lua
 --   me       its own body, as it is now
 --   dangers  those in the view
+--   search   where the Door may still be, once it hides
 --   news     the events of the Round it has noticed since its last decision
 --   now      seconds since the Run began
 --   job      "lure" or "capture", from cpu_job.lua
 --   lane     the cells to keep clear of for a while, by index, or nil: see cpu_room.lua
 --   says     what it says to you in this update, by its name in cpu_words.lua, or nil
+--   leaves_since     when it began to go for the Door, or nil. See cpu_leave.lua
+--   dashes_to        its spot on the Door while it goes there without waiting, or nil
 --   target   the spot it is going to, or is at, or nil
 
 local Controls = require("src.controls")
 local Dangers = require("src.cpu_dangers")
 local Job = require("src.cpu_job")
+local Search = require("src.cpu_search")
 local Sight = require("src.cpu_sight")
 local Tuning = require("src.tuning")
 local Way = require("src.cpu_way")
@@ -45,11 +52,12 @@ local CHOICES = {
   require("src.cpu_leave"),
   require("src.cpu_lure"),
   require("src.cpu_capture"),
+  require("src.cpu_evade"),
 }
 
 function Cpu.new()
   return setmetatable({
-    sight = Sight.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge,
+    sight = Sight.new(), search = Search.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge,
     job = "capture", job_since = -math.huge, told = "capture", said_at = -math.huge,
   }, Cpu)
 end
@@ -136,6 +144,7 @@ function Cpu:intent(dt, round)
   if is_time_to_think(self) then
     self.spots = nil
     self.dangers = Dangers.new(self.view, self.me)
+    self.search:hear(self.view, self.news)
     Job.update(self)
     self.plan = choose(self)
     tell_job(self)

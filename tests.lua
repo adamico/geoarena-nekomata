@@ -7125,6 +7125,64 @@ tests["the CPU doesn't leave before you, and soon after you"] = function()
   equal(time < 5, true, "it took less than 5 seconds")
 end
 
+tests["the CPU stays while you Capture, also with the Door found and the Ghost there"] = function()
+  local round, cpu_body = round_with_door()
+  local you, cpu, left_at = round.players[1], Cpu.new(), nil
+  round.overtime = Tuning.ghost_time
+  you:place(4, 5)
+  play_with_cpu(round, 12, { capture = true }, function(time)
+    you.invulnerable = 1
+    if not round.board:can_capture(you:cells()) then you:place(you.x, you.y % Board.ROWS + 1) end
+    if cpu_body.is_out then left_at = left_at or time end
+  end, cpu)
+  equal(left_at, nil, "when it left")
+  equal(round.lives, 5, "Lives")
+end
+
+tests["the CPU gets out of the Ghost's way while it looks for the Door"] = function()
+  for y = 2, Board.ROWS, 4 do
+    local round, cpu_body = round_with_door()
+    round.players[1].is_out = true
+    round.board:erase({ { x = 12, y = 5 } })
+    round.board.door = { x = 1, y = 9 }
+    round.overtime = Tuning.ghost_time
+    cpu_body:place(16, y)
+    local time = play_with_cpu(round, 18, {}, function()
+      return round.lives < 5 or round.board:is_door_found()
+    end)
+    equal(round.lives, 5, ("Lives after %.1f seconds from row %d"):format(time, y))
+    equal(cpu_body.captured >= 3, true, "it goes on searching from row " .. y)
+  end
+end
+
+tests["the CPU leaves past the Ghost once you are Out"] = function()
+  for x = 9, Board.COLS, 3 do
+    local round = round_with_door()
+    round.players[1].is_out = true
+    round.players[2]:place(x, 9)
+    round.overtime, round.ghost = Tuning.ghost_time, Ghost.new(13.5, 2.5)
+    local time = play_with_cpu(round, 20, {}, function() return round.outcome end)
+    equal(round.outcome, "cleared", "from column " .. x)
+    equal(round.lives, 5, ("Lives after %.1f seconds from column %d"):format(time, x))
+  end
+end
+
+tests["the CPU waits for Hunters on its way to the Door, and still gets there"] = function()
+  for seed = 1, 6 do
+    math.randomseed(seed)
+    local round, cpu_body = round_with_door()
+    round.board.pressure = { { below = 1, hunter_speed = 1, interval = math.huge } }
+    round.players[1].is_out = true
+    own(round, { { x = 2, y = 5 }, { x = 2, y = 6 }, { x = 3, y = 5 } })
+    cpu_body:place(2, 5)
+    add_hunter(round, 5.5, 4.5)
+    add_hunter(round, 6.5, 6.5)
+    play_with_cpu(round, 40, {}, function() return round.outcome end)
+    equal(round.outcome, "cleared", "the Board with seed " .. seed)
+    equal(round.stats.hits, 0, "Hits with seed " .. seed)
+  end
+end
+
 tests["the CPU leaves in any Form"] = function()
   for size = 1, Forms.SQUARE do
     local round, cpu_body = round_with_door()
@@ -7145,6 +7203,52 @@ tests["the CPU Captures in any Form"] = function()
   end
 end
 
+-- A round for two at the Goal, with the CPU at (15, 5) and all Ground but for two free patches: around it, and at the
+-- left edge. You are at (`x`, 5), and the Door hides at (door_x, 5).
+local function search_round(x, door_x)
+  local round, cpu_body = round_with_cpu_at(15, 5)
+  for cx = 1, Board.COLS do
+    for cy = 1, Board.ROWS do
+      local is_free = cy >= 4 and cy <= 6 and (cx <= 3 or cx >= 13)
+      if not is_free then own(round, { { x = cx, y = cy } }) end
+    end
+  end
+  round:update(DT, intent(), intent())
+  round.board.door = { x = door_x, y = 5 }
+  round.players[1]:place(x, 5)
+  return round, cpu_body
+end
+
+-- The free Cells left there.
+local function count_free(round, left, right)
+  local count = 0
+  for x = left, right do
+    for y = 1, Board.ROWS do count = count + (round.board:owns(x, y) and 0 or 1) end
+  end
+  return count
+end
+
+tests["the CPU looks for the Door where a Capture by either of you was hot, and not where it was cold"] = function()
+  -- By your Capture, before it has ended one of its own.
+  for door_x, is_far in pairs({ [1] = true, [17] = false }) do
+    local round, cpu_body = search_round(13, door_x)
+    cpu_body:place(10, 5)
+    round.board.progress[round.board:index(13, 5)] = 0.9
+    local cpu, near = Cpu.new(), nil
+    round:update(DT, intent({ capture = true }), cpu:intent(DT, round))
+    play_with_cpu(round, 0.5, { capture = true }, nil, cpu)
+    near = count_free(round, 13, 18)
+    play_with_cpu(round, 6, {}, function() return cpu_body.captured > 0 end, cpu)
+    equal(count_free(round, 13, 18) == near, is_far, "does it leave your patch alone with the Door at " .. door_x)
+  end
+  -- By its own.
+  local round, cpu_body = search_round(9, 1)
+  local time = play_with_cpu(round, 30, {}, function() return round.board:is_door_found() end)
+  equal(round.board:is_door_found(), true, "it found the Door")
+  equal(count_free(round, 13, 18) >= 16, true, "it gave up the cold patch")
+  equal(time < 20, true, ("within 20 seconds, not %.1f"):format(time))
+end
+
 tests["what is hidden changes nothing the CPU does"] = function()
   local function way(shard, door)
     math.randomseed(7)
@@ -7160,6 +7264,73 @@ tests["what is hidden changes nothing the CPU does"] = function()
   end
   local expected = way({ x = 1, y = 9 }, { x = 2, y = 9 })
   equal(way({ x = 17, y = 5 }, { x = 14, y = 10 }), expected, "its way with the Shard and the Door near it")
+end
+
+tests["the CPU finds the Door, waits for you, and leaves after you, also with the Ghost there"] = function()
+  for _, overtime in ipairs({ 0, Tuning.ghost_time }) do
+    local round, cpu_body = search_round(9, 3)
+    local you, cpu = round.players[1], Cpu.new()
+    round.overtime = overtime
+    play_with_cpu(round, 30, {}, function()
+      you.invulnerable = 1
+      return round.board:is_door_found()
+    end, cpu)
+    equal(round.board:is_door_found(), true, "it found the Door")
+    play_with_cpu(round, 5, {}, function() you.invulnerable = 1 end, cpu)
+    equal(cpu_body.is_out, false, "is it Out before you")
+    if cpu_body:covers(3, 5) then cpu_body:place(6, 5) end
+    you:place(3, 5)
+    local time = play_with_cpu(round, 25, { capture = true }, function() return round.outcome end, cpu)
+    equal(you.is_out, true, "are you Out")
+    equal(round.outcome, "cleared", "the Board")
+    equal(round.lives, 5, ("Lives after %.1f seconds"):format(time))
+  end
+end
+
+-- What the CPU does for 8 seconds after the Goal, with the Door at that cell, while you Capture one Cell: one entry
+-- for each update. The second value has what the Captures of either of you told in each.
+local function search_steps(door)
+  math.randomseed(7)
+  local round, cpu_body = round_with_cpu_at(14, 5)
+  own_first(round, 60)
+  round.board.goal = 0.3
+  round:update(DT, intent(), intent())
+  round.board.door = door
+  round.players[1]:place(6, 5)
+  local cpu, steps, told = Cpu.new(), {}, {}
+  for i = 1, 8 * 60 do
+    local wish = cpu:intent(DT, round)
+    steps[i] = ("%s %s %s %s"):format(wish.move_x, wish.move_y, wish.turn, wish.capture)
+    round:update(DT, intent({ capture = true }), wish)
+    told[i] = ""
+    for _, event in ipairs(round.events) do
+      if event.name == "searched" then told[i] = told[i] .. event.player .. event.detail.warmth end
+      if event.name == "door_found" then told[i] = told[i] .. event.player .. "found" end
+    end
+  end
+  equal(cpu_body.captured > 0, true, "it Captures")
+  return steps, told
+end
+
+local function first_difference(list, other)
+  for i, value in ipairs(list) do
+    if value ~= other[i] then return i end
+  end
+  return math.huge
+end
+
+tests["where the Door hides changes no step of the CPU until a Capture tells it"] = function()
+  local steps, told = search_steps({ x = 1, y = 10 })
+  local changed = 0
+  local doors = { { x = 1, y = 9 }, { x = 7, y = 6 }, { x = 10, y = 9 }, { x = 18, y = 5 }, { x = 18, y = 10 } }
+  for _, door in ipairs(doors) do
+    local other_steps, other_told = search_steps(door)
+    local at, told_at = first_difference(steps, other_steps), first_difference(told, other_told)
+    local where = (" with the Door at %d,%d"):format(door.x, door.y)
+    equal(at == math.huge or at >= told_at + 0.25 / DT, true, "it does the same before it can know" .. where)
+    if at < math.huge then changed = changed + 1 end
+  end
+  equal(changed >= 3, true, "and then what it was told changes its way, for so many Doors: " .. changed)
 end
 
 tests["with the CPU, the same seed gives the same Run"] = function()

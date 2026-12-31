@@ -33,9 +33,13 @@ end
 
 -- Decide on the job, and find out where to go for a lure, if there is a way to help you with one: `cpu.lure`.
 function Job.update(cpu)
-  local now, me = cpu.now, cpu.me
-  if cpu.view.partner.capturing then cpu.heard_you_at = now end
-  local is_capturing = not cpu.view.partner.is_out and now - (cpu.heard_you_at or -math.huge) <= STILL
+  local now, me, partner = cpu.now, cpu.me, cpu.view.partner
+  if partner.is_out or partner.leaving > 0 then -- it leaves too, and has nobody to lure for
+    cpu.job, cpu.lure, cpu.wished_at, cpu.heard_you_at = "capture", nil, nil, nil
+    return
+  end
+  if partner.capturing then cpu.heard_you_at = now end
+  local is_capturing = now - (cpu.heard_you_at or -math.huge) <= STILL
   cpu.why = "not capturing"
   cpu.lure = is_capturing and Lure.find(cpu) or nil
   local job = wanted(cpu)

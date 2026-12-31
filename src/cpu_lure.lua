@@ -16,6 +16,7 @@ local CLOSEST = { hunter = 1.9, dasher = 1.2 } -- how far to keep from it
 local FARTHEST = 3.5 -- ...from a Hunter that follows
 local BEST = 2.8 -- and where it keeps if it can
 local GAP = 0.35 -- seconds it wants to have left wherever it goes
+local FROM_GHOST = 1.5 -- ...and before the Ghost is there
 local HEAD_START = 0.2 -- how much sooner than the Monster it wants to be on Ground, when it is careful
 local TOUCH = 0.7 -- cells between it and the middle of a body, when they touch
 local FAR = 10 -- cells. Farther from you isn't any better
@@ -118,7 +119,9 @@ local function safety_test(cpu)
     end
     return noticed[spot]
   end
-  return function(spot) return time_noticed(spot) ~= false end
+  return function(spot)
+    return time_noticed(spot) ~= false and cpu.dangers.ghost:seconds_to(spot) > spot.seconds + FROM_GHOST
+  end
 end
 
 -- Where to go to draw a Monster away from you, as a plan, or nil if there is nothing to do or no way to do it.
