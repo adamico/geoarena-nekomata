@@ -59,7 +59,7 @@ function Sight.new()
     now = 0,
     views = {}, -- those taken since the one it knows, the oldest first
     felt = {}, -- cell index -> when it last had that cell of Ground under its body
-    moods = setmetatable({}, { __mode = "k" }), -- Monster -> { id, mood, since, x, y }, as last seen
+    moods = setmetatable({}, { __mode = "k" }), -- Monster or the Ghost -> { id, mood, since, x, y }, as last seen
     monsters = 0, -- how many it has met
   }, Sight)
 end
@@ -102,9 +102,16 @@ local function monster_of(sight, monster, dt)
   }
 end
 
-local function ghost_of(ghost)
+-- `slides` is how many slides it has begun, and it looks where the one it is in ends.
+local function ghost_of(sight, ghost)
   if not ghost then return nil end
-  return { x = ghost.x, y = ghost.y, mood = ghost.mood, to_x = ghost.to_x, to_y = ghost.to_y, speed = ghost:speed() }
+  local known = sight.moods[ghost] or {}
+  sight.moods[ghost] = known
+  if known.mood ~= ghost.mood then known.mood, known.since = ghost.mood, sight.now end
+  return {
+    x = ghost.x, y = ghost.y, mood = ghost.mood, mood_age = sight.now - known.since,
+    to_x = ghost.to_x, to_y = ghost.to_y, slides = ghost.slides,
+  }
 end
 
 -- The indices of the cells whose Shard has glinted, since it was hidden.
@@ -128,7 +135,7 @@ local function take_view(sight, round, dt)
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
     lives = round.lives, overtime = round.overtime,
     partner = body_of(partner, board),
-    monsters = {}, warnings = {}, ghost = ghost_of(round.ghost),
+    monsters = {}, warnings = {}, ghost = ghost_of(sight, round.ghost),
     hunter_speed = Tuning.hunter_chase_speed * round:hunter_speed(),
     events = round.events, -- all of them can be seen or heard
   }
