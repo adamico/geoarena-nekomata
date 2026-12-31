@@ -28,6 +28,11 @@ function Join.has_cpu(join) return join.cpu end
 function Join.update(join)
   local joined, had_cpu = join.joined, join.cpu
   join.joined = { Controls.has_joined(1), Controls.has_joined(2) }
+  if join.joined[2] and not join.joined[1] then -- player 1's device is lost: the next to press is player 1
+    Controls.free_players()
+    join.joined = {}
+    return nil
+  end
   if join.joined[Seats.CPU] then join.cpu = false end
   local is_full = joined[1] and (joined[2] or join.cpu)
   for player = 1, 2 do

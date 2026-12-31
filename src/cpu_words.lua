@@ -1,5 +1,5 @@
--- What the CPU Partner says, in a few words beside its body. It looks for a place where it hides neither
--- body, no warning and not the Ghost, and says nothing while there is none. view.lua draws it, from `juice.words`.
+-- What the CPU Partner says, in a few words beside its body. It looks for a place where it hides
+-- no body, no warning and not the Ghost, and says nothing while there is none. view.lua draws it, from `juice.words`.
 
 local Canvas = require("src.canvas")
 local Seats = require("src.seats")

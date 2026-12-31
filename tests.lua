@@ -267,6 +267,7 @@ local function with_devices(devices, remaps, play)
   end
   local fakes = {
     held = action_down, pressed = action_down, key_held = key_down, key_pressed = key_down,
+    clear_players = function() devices = {} end, -- until they press again
     joined = function(player) return devices[player] ~= nil and devices[player].source ~= nil end,
     last_source = function(player)
       local device = devices[player or #devices]
@@ -488,6 +489,26 @@ tests["a device that joins takes the CPU's seat, and its press does nothing else
     { devices = { keyboard("I"), gamepad(input.BTN3) }, cpu = false }, -- no seat is empty
     { devices = { keyboard(), gamepad(input.BTN1) }, cpu = false, gives = "start" },
   })
+end
+
+tests["if player 1's device is lost, whoever is left can join again as player 1 and give the seat to the CPU"] = function()
+  local join = Join.new()
+  local function step(...)
+    local gives, missing
+    with_devices({ ... }, {}, function()
+      gives = Join.update(join)
+      missing = table.concat(Controls.missing(2), " ")
+    end)
+    equal(gives, nil, "the next scene")
+    return missing
+  end
+  equal(step(gamepad(), keyboard()), "", "missing with both")
+  equal(step(nobody(), keyboard("I")), "1 2", "missing once player 1's device is lost")
+  equal(step(keyboard("I")), "2", "missing once the other has pressed again")
+  equal(Join.has_cpu(join), false, "a CPU by the press that joins")
+  step(keyboard())
+  step(keyboard("I"))
+  equal(Join.has_cpu(join), true, "a CPU by the next one")
 end
 
 tests["with the CPU, only player 1's device can be missing"] = function()
