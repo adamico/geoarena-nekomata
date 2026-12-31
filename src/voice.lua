@@ -22,6 +22,7 @@ Voice.CALLOUTS = {
   speed_up = {}, capture_up = {}, laser_up = {},
   speed_max = {}, capture_max = {}, laser_max = {},
   shield_up = {}, shield_down = {}, power_down = {},
+  crushed = {},
   dot = {}, line = {}, angle = {}, zigzag = {}, square = {},
 }
 
@@ -50,6 +51,7 @@ local EVENTS = {
   grew = form,
   lost_piece = form,
   lost_ranks = function() return "power_down" end,
+  crushed = function() return "crushed" end,
   hurry = function() return "hurry" end,
 }
 

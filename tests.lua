@@ -5648,7 +5648,7 @@ local function callout_of(round, event, detail)
   return voice.waiting
 end
 
-tests["the voice says what you buy and what you lose"] = function()
+tests["the voice says what you buy, lose and crush"] = function()
   local round = Round.new(Boards[1])
   local player = round.player
   player.ranks.speed = 2
@@ -5661,7 +5661,8 @@ tests["the voice says what you buy and what you lose"] = function()
   player.size = 3
   equal(callout_of(round, "grew", "Angle"), "angle", "a Form gained")
   equal(callout_of(round, "lost_piece"), "angle", "a Form lost")
-  equal(callout_of(round, "killed"), nil, "a Monster destroyed")
+  equal(callout_of(round, "crushed"), "crushed", "a Crush")
+  equal(callout_of(round, "killed"), nil, "a Monster shot")
 end
 
 tests["every callout the game can ask for exists"] = function()

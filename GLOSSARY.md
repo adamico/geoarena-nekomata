@@ -285,5 +285,5 @@ A short tune that takes the place of the music when a **Run** starts or ends, a 
 _Avoid_: Sting, fanfare, and Jingle for a sound that plays over the music
 
 **Callout**:
-A word or two that the voice says about you or the **Run**, such as "speed up" or "game over". It is never about a **Monster**. Only one is heard at a time, and danger and endings cut the others off.
+A word or two that the voice says about you or the **Run**, such as "speed up" or "game over". A **Crush** is the only thing it says about a **Monster**. Only one is heard at a time, and danger and endings cut the others off.
 _Avoid_: Phrase, line, announcement
