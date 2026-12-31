@@ -47,6 +47,7 @@ end
 -- along from the one before; your Form, your shields and the shards you haven't spent don't.
 function Player:enter(x, y)
   self.start_x, self.start_y = x, y
+  self.captured = 0 -- how many Cells, on this board
   self.is_out = false -- have you left through the Door, before your Partner?
   self.bar:clear()
   self:calm_down()
@@ -73,6 +74,7 @@ function Player:stand_at(x, y)
   self.resists = false -- is it making one away from where a pull comes from?
   self.next_axis = "x"
   self.queued = nil
+  self.blocked = nil -- { dx, dy }, the step just refused because of your Partner
 end
 
 function Player:rank(power)
@@ -154,22 +156,30 @@ function Player:is_given_away(board)
   return false
 end
 
+function Player:meets_partner(cells)
+  for _, cell in ipairs(cells) do
+    if self:is_partner_on(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
 -- Is there room for your body on those cells? Your Partner's is as solid as the edge of
 -- the board, and a step frees the cells it leaves as soon as it starts.
 function Player:has_room(board, cells)
-  if not board:has_all(cells) then return false end
-  for _, cell in ipairs(cells) do
-    if self:is_partner_on(cell.x, cell.y) then return false end
-  end
-  return true
+  return board:has_all(cells) and not self:meets_partner(cells)
 end
 
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.
 function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
-  if not self:has_room(board, cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  if self:meets_partner(cells) then
+    self.blocked = self.blocked or { dx = dx, dy = dy }
+    return false
+  end
   self:take_step(dx, dy)
+  self.blocked = nil
   self.pushed, self.dragged = false, false
   self.next_axis = dx ~= 0 and "y" or "x"
   return true
@@ -248,6 +258,7 @@ function Player:choose_step(board, dx, dy)
 end
 
 function Player:move(dt, board, intent)
+  self.blocked = nil
   if self:is_moving() and (intent.tap_x ~= 0 or intent.tap_y ~= 0) then
     self.queued = { x = intent.tap_x, y = intent.tap_y } -- a tap mid-step isn't lost
   end

@@ -20,7 +20,7 @@ engines are not maintained.
   Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the first two Boards of World 3, which no Run plays yet.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`, its `egg` and `larva`,
   `walker` (what those from the Dasher on share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
-  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `ghost`, `forms`)
+  `gatekeeper_way` (where it goes), `pull` (of its gate), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `glints` (which hidden Shard shines), `ghost`, `forms`)
   draw nothing, play nothing and never read `input`. They take an intent from `src/controls.lua` and
   leave what happened in `round.events`.
 - **A Boss** brings its own rules (`src/stomper.lua`, `src/gatekeeper.lua`), drawing (`src/stomper_view.lua`), sounds and hints

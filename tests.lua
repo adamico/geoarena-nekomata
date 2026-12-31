@@ -1045,26 +1045,72 @@ end
 
 tests["cells that hide a shard glint one at a time, and only those"] = function()
   local round = quiet_round()
-  local board, juice = round.board, Feedback.new()
+  local board = round.board
   local hiding = { board:index(3, 1), board:index(9, 9), board:index(18, 10) }
   for _, i in ipairs(hiding) do board.shards[i] = true end
   local glints, last, seen = 0, nil, {}
   local showing = false
   for _ = 1, util.round(60 / DT) do
-    Feedback.update(juice, round, DT)
-    if juice.glint and not showing then
-      local i = board:index(juice.glint.x, juice.glint.y)
+    round:update(DT, intent())
+    if round.glints.cell and not showing then
+      local i = board:index(round.glints.cell.x, round.glints.cell.y)
       equal(contains(hiding, i), true, "hides a shard")
       equal(i ~= last, true, "another cell than last time")
       glints, last, seen[i] = glints + 1, i, true
     end
-    showing = juice.glint ~= nil
+    showing = round.glints.cell ~= nil
   end
   equal(glints == 19 or glints == 20, true, "a glint every 3 seconds or so, got " .. glints)
   for _, i in ipairs(hiding) do equal(seen[i], true, "every cell had its turn") end
   board.shards = {}
-  for _ = 1, 600 do Feedback.update(juice, round, DT) end
-  equal(juice.glint, nil, "glint with no shard left")
+  for _ = 1, 600 do round:update(DT, intent()) end
+  equal(round.glints.cell, nil, "glint with no shard left")
+end
+
+-- Lets time pass until a Cell glints, which has to come soon.
+local function wait_for_glint(round)
+  for _ = 1, util.round(4 / DT) do
+    round:update(DT, intent())
+    if round.glints.cell then return end
+  end
+  error("no glint in 4 s", 2)
+end
+
+tests["each player's own captured Cells are counted, Board by Board"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  equal(first.captured .. "," .. second.captured, "0,0", "at the start, with a Cell of Ground each")
+  stand(round, 5, 5, Forms.SQUARE)
+  own(round, { { x = 5, y = 5 } })
+  second:place(12, 5)
+  run(round, 5, { capture = true }, { capture = true })
+  equal(first.captured .. "," .. second.captured, "8,1", "a Square with a Cell that was yours, and a Dot")
+  first:place(6, 9)
+  run(round, 5, { capture = true }, { capture = true })
+  equal(first.captured .. "," .. second.captured, "9,1", "one more for the first")
+  round = Round.after(Boards[1], round)
+  equal(round.players[1].captured, 0, "on the next Board")
+end
+
+tests["a shard is known once it has glinted, until another hides there"] = function()
+  local round = quiet_round()
+  local board = round.board
+  board.shards[board:index(3, 1)] = true
+  equal(board:has_glinted(3, 1), false, "before its glint")
+  wait_for_glint(round)
+  equal(board:has_glinted(3, 1), true, "at its glint")
+  equal(board:has_glinted(4, 1), false, "a Cell without a shard")
+  run(round, 1)
+  equal(board:has_glinted(3, 1), true, "after its glint")
+  own(round, { { x = 3, y = 1 } })
+  equal(board:has_glinted(3, 1), false, "once you have it")
+  for i = 0, 179 do board:claim(i % 18 + 1, i // 18 + 1) end
+  board:erase({ { x = 3, y = 1 } })
+  board:hide_shard({})
+  equal(board:shows_shard(3, 1), true, "another one hides there")
+  equal(board:has_glinted(3, 1), false, "the new one, before its glint")
+  wait_for_glint(round)
+  equal(board:has_glinted(3, 1), true, "the new one, at its glint")
 end
 
 tests["every capture announces itself once, with your size"] = function()
@@ -2171,7 +2217,8 @@ tests["collapse: the screen says what is coming, and that you fell"] = function(
     Feedback.update(juice, round, DT)
     if juice.hint then said[juice.hint.text] = true end
     for _, float in ipairs(juice.floats) do said[float.text] = true end
-    if juice.glint then equal(round.board:has_floor(juice.glint.x, juice.glint.y), true, "floor under a glint") end
+    local glint = round.glints.cell
+    if glint then equal(round.board:has_floor(glint.x, glint.y), true, "floor under a glint") end
   end
   equal(said["THE FLOOR WILL FALL, LEAVE THE RED FRAME!"], true, "the warning")
   equal(said["YOU FELL!"], true, "the fall")
@@ -4102,6 +4149,43 @@ tests["a step into your Partner is refused, and nobody is shoved"] = function()
   equal(cell_of(first), "5,6", "the first, beside the other Piece")
   run(round, 0.1, { move_x = 1, move_y = 1 })
   equal(cell_of(first), "5,7", "the first, sliding past on a diagonal")
+end
+
+-- Whose steps their Partner refused in this update: "1 goes 1,0" for each, in order.
+local function blocked_steps(round)
+  local steps = {}
+  for _, event in ipairs(round.events) do
+    if event.name == "blocked" then
+      table.insert(steps, ("%d goes %d,%d"):format(event.player, event.detail.dx, event.detail.dy))
+    end
+  end
+  return table.concat(steps, " and ")
+end
+
+tests["a step refused because of your Partner says whose it was, and which way"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  local function after(changes, partner_changes)
+    round:update(DT, intent(changes), intent(partner_changes))
+    return blocked_steps(round)
+  end
+  first:place(1, 5)
+  second:place(2, 5)
+  equal(after(), "", "standing still")
+  equal(after({ move_x = 1 }), "1 goes 1,0", "the first")
+  equal(after({ move_x = 1 }), "1 goes 1,0", "again, while they push")
+  equal(after(nil, { move_x = -1 }), "2 goes -1,0", "the second")
+  equal(after({ move_x = 1 }, { move_x = -1 }), "1 goes 1,0 and 2 goes -1,0", "both")
+  equal(after({ move_x = -1 }), "", "the edge of the Board")
+  equal(after({ move_x = 1, move_y = 1 }), "", "sliding past on a diagonal")
+  first:place(1, 10)
+  second:place(2, 10)
+  equal(after({ move_x = 1, move_y = 1 }), "1 goes 1,0", "a diagonal with the edge on the other side")
+  first:place(1, 5)
+  second:place(3, 5)
+  local seen = ""
+  for _ = 1, 30 do seen = seen == "" and after({ move_x = 1 }) or seen end
+  equal(seen, "1 goes 1,0", "a second step, right after the first")
 end
 
 tests["a Turn into your Partner is refused"] = function()
@@ -6801,6 +6885,21 @@ tests["the voice says what you buy, lose and crush"] = function()
   equal(callout_of(round, "dropped", { dx = 0, dy = -1 }), "goodbye", "a Monster you push into a Pit")
   equal(callout_of(round, "dropped", { dx = 0, dy = 0 }), nil, "one that a Collapse or a Pull drops")
   equal(callout_of(round, "killed"), nil, "a Monster shot")
+end
+
+tests["the voice speaks for both of two players"] = function()
+  local round = quiet_round(2)
+  local first, second = round.players[1], round.players[2]
+  first.size, first.ranks.speed = Forms.SQUARE, 1
+  second.size, second.ranks.speed = 2, Tuning.max_rank
+  equal(callout_of(round, "grew", "Line", 2), "line", "the Form of the second")
+  equal(callout_of(round, "rank_up", "speed", 2), "speed_max", "the Rank of the second")
+  equal(callout_of(round, "rank_up", "speed", 1), "speed_up", "the Rank of the first")
+  second:place(9, 9)
+  round:hurt_player(second, "ghost")
+  local voice = Voice.new()
+  Voice.hear(voice, round)
+  equal(voice.waiting, "power_down", "a Life of the second, with its Ranks")
 end
 
 tests["every callout the game can ask for exists"] = function()

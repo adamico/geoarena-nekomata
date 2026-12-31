@@ -149,6 +149,9 @@ _Avoid_: Hearing range, earshot
 What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Monster**.
 _Avoid_: Powerup, capsule, star, point
 
+**Glint**:
+The shine that now and then gives away one **Cell** where a **Shard** hides.
+
 **Power Bar**:
 The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**. Buying clears the bar, and so does leaving the **Board**.
 _Avoid_: Power meter, menu, wallet

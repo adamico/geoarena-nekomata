@@ -41,6 +41,7 @@ function Board.new(starts, definition)
     linger = {}, -- cell index -> seconds until that progress is lost
     cracks = {}, -- cell index -> seconds until that cell can be captured again
     shards = {}, -- cell index -> true, where one is hidden
+    glinted = {}, -- cell index -> true, where that one has glinted since it was hidden
     door = nil, -- { x, y }, once it can be found
     paid = {}, -- cell index -> true, once it was yours: it gives no more Points
   }, Board)
@@ -180,6 +181,16 @@ function Board:shows_shard(x, y)
   return self.shards[self:index(x, y)] == true and self:has_floor(x, y)
 end
 
+-- The shard hidden there glints: from now on you can know of it.
+function Board:mark_glinted(x, y)
+  self.glinted[self:index(x, y)] = true
+end
+
+-- Has the shard hidden there glinted since it was hidden? False if there is none.
+function Board:has_glinted(x, y)
+  return self.glinted[self:index(x, y)] == true
+end
+
 -- Hide the Door under a cell that isn't yours and that `test(x, y)` accepts. There may
 -- be a shard under it too.
 function Board:hide_door(test)
@@ -225,7 +236,7 @@ function Board:claim(x, y)
   self.owned_count = self.owned_count + 1
   self.progress[i], self.linger[i], self.cracks[i], self.blighted[i] = nil, nil, nil, nil
   local shard = self.shards[i] == true
-  self.shards[i] = nil
+  self.shards[i], self.glinted[i] = nil, nil
   return shard
 end
 

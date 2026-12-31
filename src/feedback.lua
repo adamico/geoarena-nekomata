@@ -29,7 +29,7 @@ local ARMOR_TIME = 0.5 -- how long the Boss's armor takes to open or close
 local FALL_TIME = 0.4 -- how long a dropped Monster takes to vanish
 
 function Feedback.new()
-  return { flashes = {}, floats = {}, falls = {}, debris = {}, opened = 0, hinted = {}, outlines = {}, glint_wait = Tuning.glint_interval }
+  return { flashes = {}, floats = {}, falls = {}, debris = {}, opened = 0, hinted = {}, outlines = {} }
 end
 
 -- A spot for the text of a Capture or a kill, clear of what else shows there: above
@@ -311,33 +311,6 @@ local function fade(list, dt)
   end
 end
 
--- Now and then one cell that hides a shard glints, never the same one twice in a
--- row while there are others. `juice.glint` is that cell, or nil.
-local function update_glint(juice, board, dt)
-  local glint = juice.glint
-  if glint then
-    glint.left = glint.left - dt
-    if glint.left <= 0 or not board:shows_shard(glint.x, glint.y) then juice.glint = nil end
-    return
-  end
-  juice.glint_wait = juice.glint_wait - dt
-  if juice.glint_wait > 0 then return end
-  juice.glint_wait = Tuning.glint_interval
-  local cells, last = {}, nil
-  for y = 1, board.rows do
-    for x = 1, board.cols do
-      local i = board:index(x, y)
-      if board:shows_shard(x, y) then
-        if i == juice.last_glint then last = { x = x, y = y } else table.insert(cells, { x = x, y = y }) end
-      end
-    end
-  end
-  local cell = #cells > 0 and cells[math.random(#cells)] or last
-  if not cell then return end
-  juice.glint = { x = cell.x, y = cell.y, left = Tuning.glint_time }
-  juice.last_glint = board:index(cell.x, cell.y)
-end
-
 -- Lines of the tutorial that come with how things stand, and not with an event.
 local function hint_at_state(juice, round)
   local goes_on = #round.players == 1 and not round.boss -- to another Board
@@ -354,7 +327,6 @@ function Feedback.update(juice, round, dt)
   juice.hurry = juice.hurry and juice.hurry > dt and juice.hurry - dt or nil
   fade(juice.falls, dt)
   fade(juice.debris, dt)
-  update_glint(juice, round.board, dt)
   juice.opened = util.approach(juice.opened, round.was_armored and 0 or 1, dt / ARMOR_TIME)
   juice.outlines = Outlines.update(juice.outlines, round.monsters, dt)
   juice.landed = 0

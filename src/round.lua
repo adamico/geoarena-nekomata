@@ -11,6 +11,7 @@ local Exploder = require("src.exploder")
 local Forms = require("src.forms")
 local Gatekeeper = require("src.gatekeeper")
 local Ghost = require("src.ghost")
+local Glints = require("src.glints")
 local Hunter = require("src.hunter")
 local Patch = require("src.patch")
 local Player = require("src.player")
@@ -99,6 +100,7 @@ local function begin(definition, starts, players, lives)
     ghost = nil,
     warnings = {}, -- where a Monster is about to appear
     shots = {},
+    glints = Glints.new(),
     drops = {}, -- shards lying on the floor: { x, y }
     uncounted = 0, -- captured cells that haven't brought a new shard yet
     events = {},
@@ -128,7 +130,8 @@ function Round.after(definition, before)
   return begin(definition, starts, before.players, before.lives)
 end
 
--- An event that concerns a player has their number in `player`.
+-- An event that concerns a player has their number in `player`. "blocked" comes in every update
+-- in which their Partner's body refuses their step, with its direction { dx, dy } in `detail`.
 function Round:emit(name, x, y, player, detail)
   table.insert(self.events, { name = name, x = x, y = y, detail = detail, player = player and player.number })
 end
@@ -333,6 +336,7 @@ function Round:update_capture(dt, player, intent)
   local fresh = board:capture(cells, dt / time)
   if not fresh then return nil end
   player.capturing = false
+  player.captured = player.captured + #fresh
   for _, cell in ipairs(fresh) do
     self:emit("captured", cell.x - 0.5, cell.y - 0.5, player, #fresh)
     if cell.shard then self:collect_shard(player, cell.x - 0.5, cell.y - 0.5) end
@@ -431,6 +435,7 @@ function Round:update_player(dt, player, intent)
   player.reload = math.max(0, player.reload - dt)
   if intent.turn ~= 0 and player:turn(self.board, intent.turn) then self:emit_at(player, "turned") end
   player:move(dt, self.board, intent)
+  if player.blocked then self:emit_at(player, "blocked", player.blocked) end
   if intent.buy then self:buy(player) end
   local fresh = self:update_capture(dt, player, intent)
   local firing = not player.capturing and self:fire(player, intent) -- a Capture keeps your own laser silent
@@ -936,11 +941,15 @@ end
 function Round:update(dt, ...)
   self.events = {}
   if self.outcome then return end
+  self:play(dt, { ... })
+  self.glints:update(dt, self.board) -- last: they show how the board is now
+end
+
+function Round:play(dt, intents)
   self.stats.time = self.stats.time + dt
   if self.spree:update(dt) then
     self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over")
   end
-  local intents = { ... }
   for i, player in ipairs(self.players) do
     if not player.is_out then self:update_player(dt, player, intents[i]) end
   end

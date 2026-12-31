@@ -792,7 +792,7 @@ function View.draw(run, juice)
   draw_floor(round)
   draw_heart(round.blight)
   draw_boss(round, juice, "on_floor")
-  draw_glint(juice.glint)
+  draw_glint(round.glints.cell)
   for _, player in ipairs(round:players_inside()) do draw_noise(player, round.stats.time) end
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)
