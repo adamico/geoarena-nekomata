@@ -1,6 +1,7 @@
 -- The CPU Partner leaves through the Door once you hold on it or are Out. If something would get it on its way,
 -- or before it is Out, it waits for a better moment, but it gets less careful the longer that takes.
 
+local Cells = require("src.cells")
 local Escape = require("src.cpu_escape")
 local Evade = require("src.cpu_evade")
 local Tuning = require("src.tuning")
@@ -8,14 +9,6 @@ local Tuning = require("src.tuning")
 local Leave = {}
 
 local SPARE = 0.2 -- seconds it wants to be ahead of what comes
-local PATIENCE = 12 -- after so many seconds it goes anyway
-
-local function covers(cells, door)
-  for _, cell in ipairs(cells) do
-    if cell.x == door.x and cell.y == door.y then return true end
-  end
-  return false
-end
 
 -- The spot on the Door, or as near to it as it can get while you stand there.
 local function way_to(cpu, door)
@@ -23,7 +16,7 @@ local function way_to(cpu, door)
   return cpu:find(function(spot, cells)
     local distance = math.abs(spot.x - door.x) + math.abs(spot.y - door.y)
     if distance < nearest then best, nearest = spot, distance end
-    return covers(cells, door)
+    return Cells.has(cells, door.x, door.y)
   end) or best
 end
 
@@ -59,9 +52,9 @@ function Leave.choose(cpu)
   end
   cpu.leaves_since = cpu.leaves_since or cpu.now
   -- What is left to Capture under it goes first, and then it takes a new press.
-  if covers(me.cells, door) then return { hold = me.touches_free or me.has_let_go } end
+  if Cells.has(me.cells, door.x, door.y) then return { hold = me.touches_free or me.has_let_go } end
   local spot = way_to(cpu, door)
-  local care = math.max(0, 1 - (cpu.now - cpu.leaves_since) / PATIENCE)
+  local care = math.max(0, 1 - (cpu.now - cpu.leaves_since) / Tuning.cpu_leave_patience)
   local is_on_ground = cpu.view:is_all_ground(me.cells)
   if not is_on_ground or not spot or is_clear(cpu, spot, care) then
     cpu.dashes_to = spot

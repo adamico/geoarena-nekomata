@@ -19,23 +19,35 @@ function Ghost.new(x, y)
   }, Ghost)
 end
 
-function Ghost:speed()
-  return Tuning.ghost_speed + Tuning.ghost_speed_up * math.max(0, self.slides - 1)
+-- These three are its rules, for the CPU Partner too: see cpu_ghost.lua.
+
+-- How fast it is on a slide, the first or a later one.
+function Ghost.speed(slides)
+  return Tuning.ghost_speed + Tuning.ghost_speed_up * math.max(0, slides - 1)
 end
 
-function Ghost:pause()
+-- How long it pauses after so many slides.
+function Ghost.pause(slides)
+  return math.max(Tuning.ghost_shortest_pause, Tuning.ghost_pause - Tuning.ghost_pause_cut * slides)
+end
+
+-- Where a slide from (from_x, from_y) ends if it aims at (x, y): it goes along the axis on which that is farther away.
+function Ghost.slide_end(from_x, from_y, x, y)
+  if math.abs(x - from_x) >= math.abs(y - from_y) then return x, from_y end
+  return from_x, y
+end
+
+function Ghost:start_pause()
   self.mood = "pausing"
-  self.wait = math.max(Tuning.ghost_shortest_pause, Tuning.ghost_pause - Tuning.ghost_pause_cut * self.slides)
+  self.wait = Ghost.pause(self.slides)
 end
 
--- Aim at (x, y) along the axis on which it is farther away.
 function Ghost:slide_towards(x, y)
-  if x == self.x and y == self.y then return self:pause() end
+  if x == self.x and y == self.y then return self:start_pause() end
   self.mood = "sliding"
   self.slides = self.slides + 1
   self.from_x, self.from_y = self.x, self.y
-  self.to_x, self.to_y = self.x, self.y
-  if math.abs(x - self.x) >= math.abs(y - self.y) then self.to_x = x else self.to_y = y end
+  self.to_x, self.to_y = Ghost.slide_end(self.x, self.y, x, y)
 end
 
 -- (x, y) is where you are now, which it only looks at when a pause ends.
@@ -45,9 +57,9 @@ function Ghost:update(dt, x, y)
     if self.wait <= 0 then self:slide_towards(x, y) end
     return
   end
-  local step = self:speed() * dt
+  local step = Ghost.speed(self.slides) * dt
   self.x, self.y = util.approach(self.x, self.to_x, step), util.approach(self.y, self.to_y, step)
-  if self.x == self.to_x and self.y == self.to_y then self:pause() end
+  if self.x == self.to_x and self.y == self.to_y then self:start_pause() end
 end
 
 return Ghost

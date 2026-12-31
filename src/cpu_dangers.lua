@@ -2,18 +2,24 @@
 -- Everything here is measured from now: what it sees is a little old, so it thinks ahead that far, as
 -- a person does.
 
+local Cells = require("src.cells")
 local Foresight = require("src.cpu_ghost")
 local Tuning = require("src.tuning")
 
 local Dangers = {}
 Dangers.__index = Dangers
 
-local TOUCH = 0.7 -- cells between a Monster and the middle of a cell of a body, when they touch
+-- Cells between a Monster and the middle of a cell of a body, when they touch: a little more, to be sure.
+Dangers.TOUCH = 0.5 - Tuning.body_inset + Tuning.monster_radius + 0.05
+-- Moods of a Monster that is after somebody, up to the end of its dash.
+Dangers.CHASING = { angry = true, lining_up = true, aiming = true, dashing = true }
+
+local TOUCH = Dangers.TOUCH
 local NEAR = 1.5 -- cells. This close to a Monster it is best not to be, whatever it is doing
 local LINE_COST, TOUCH_COST, NEAR_COST, SIGHT_COST = 60, 60, 12, 2 -- on the way: a step costs 6
-local AHEAD = math.cos(math.rad(50))
+local AHEAD = math.cos(math.rad(Tuning.dasher_view / 2 + 5)) -- what a Monster faces, a little wider than it sees
 local ALERT = { angry = true, curious = true } -- moods of a Hunter that comes closer
-local CHASING = { angry = true, lining_up = true } -- moods of one that has its Prey
+local APPROACHING = { angry = true, lining_up = true } -- moods of one that has its Prey and still turns with it
 local NEVER = math.huge
 
 -- The cells a Dasher will rush over, with the seconds until it is there. Those it has passed are left out.
@@ -39,7 +45,7 @@ local function add_costs(dangers, costs, x, y, reach, cost)
   local view = dangers.view
   for cy = math.max(1, math.floor(y - reach)), math.min(view.rows, math.ceil(y + reach) + 1) do
     for cx = math.max(1, math.floor(x - reach)), math.min(view.cols, math.ceil(x + reach) + 1) do
-      local distance = math.sqrt((cx - 0.5 - x) ^ 2 + (cy - 0.5 - y) ^ 2)
+      local distance = Cells.distance(cx - 0.5, cy - 0.5, x, y)
       if distance <= reach then
         local i = view:index(cx, cy)
         costs[i] = math.max(costs[i] or 0, cost(distance))
@@ -73,7 +79,7 @@ function Dangers.new(view, me)
       local monster = by_now(view, seen)
       table.insert(dangers.monsters, monster)
       local reach = monster.kind == "hunter" and Tuning.hunter_sight or NEAR
-      monster.is_after_partner = CHASING[monster.mood] and dangers:is_after_partner(monster)
+      monster.is_after_partner = APPROACHING[monster.mood] and dangers:is_after_partner(monster)
       local is_coming = ALERT[monster.mood] and not monster.is_after_partner
       add_costs(dangers, dangers.costs, monster.x, monster.y, reach, function(distance)
         return distance < TOUCH + 0.3 and TOUCH_COST or (distance <= NEAR or is_coming) and NEAR_COST or SIGHT_COST
@@ -93,7 +99,7 @@ function Dangers.new(view, me)
 end
 
 local function distance_to(cell, x, y)
-  return math.sqrt((cell.x - 0.5 - x) ^ 2 + (cell.y - 0.5 - y) ^ 2)
+  return Cells.distance(cell.x - 0.5, cell.y - 0.5, x, y)
 end
 
 local function nearest_distance(cells, x, y)

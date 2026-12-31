@@ -2,12 +2,13 @@
 -- glinted and those on the floor. It takes one only if it is closer to it than you, and as long as the Slot
 -- that lights isn't past the one it wants.
 
+local Cells = require("src.cells")
 local PowerBar = require("src.power_bar")
+local Tuning = require("src.tuning")
 
 local Shards = {}
 
 local FIRST_WISH = "speed" -- until it has a Build it takes Shards up to here: every Build starts there or later
-local NEAR_YOU = 4 -- steps. So close to you, a Shard left to you stays yours
 
 local function place_of(slot)
   for i, name in ipairs(PowerBar.SLOTS) do
@@ -34,7 +35,7 @@ end
 -- comes past.
 local function is_closer(cpu, x, y, was_yours)
   local yours = steps_to(cpu.view.partner.cells, x, y)
-  if was_yours and yours <= NEAR_YOU then return false end
+  if was_yours and yours <= Tuning.cpu_near_you then return false end
   return steps_to(cpu.me.cells, x, y) < yours
 end
 
@@ -54,7 +55,7 @@ function Shards.update(cpu)
   end
   cpu.finds_drop = false
   for i in pairs(view.shards) do
-    local x, y = (i - 1) % view.cols + 1, (i - 1) // view.cols + 1
+    local x, y = Cells.at(i, view.cols)
     if view:is_free(x, y) then sort(x, y) end
   end
   for _, drop in ipairs(view.drops) do

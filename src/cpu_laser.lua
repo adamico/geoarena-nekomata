@@ -1,12 +1,13 @@
 -- With a Laser, the CPU Partner shoots at what comes for you or for it, whatever else it is doing. A Capture keeps
 -- the Laser silent, so it lets go of one for a Monster that is after somebody, unless it is nearly done.
 
+local Dangers = require("src.cpu_dangers")
 local Tuning = require("src.tuning")
 
 local Laser = {}
 
-local WIDTH = 0.4 -- cells. A shot that passes a Monster this close hits it
-local CHASING = { angry = true, lining_up = true, aiming = true, dashing = true }
+-- Cells. A shot that passes a Monster this close hits it: a little less, to be sure.
+local WIDTH = Tuning.monster_radius + Tuning.shot_radius - 0.1
 
 -- Does a shot from that `muzzle` hit the Monster, if it goes on as it does? Returns how far it flies, or nil.
 local function flight(muzzle, monster, range)
@@ -28,7 +29,7 @@ function Laser.aim(cpu)
   if me.capture_left and me.capture_left < Tuning.cpu_nearly_done then return nil end
   local aim, nearest = nil, math.huge
   for _, monster in ipairs(cpu.dangers.monsters) do
-    if CHASING[monster.mood] or monster.mood == "curious" and not plan.hold then
+    if Dangers.CHASING[monster.mood] or monster.mood == "curious" and not plan.hold then
       for _, muzzle in ipairs(me.muzzles) do
         local distance = flight(muzzle, monster, me.shot_range)
         if distance and distance < nearest then aim, nearest = { x = muzzle.dx, y = muzzle.dy }, distance end

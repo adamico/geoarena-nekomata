@@ -2,6 +2,8 @@
 -- body and no warning, and says nothing while there is none. view.lua draws it, from `juice.words`.
 
 local Canvas = require("src.canvas")
+local Seats = require("src.seats")
+local Tuning = require("src.tuning")
 
 local CpuWords = {}
 
@@ -13,7 +15,6 @@ local TEXTS = {
   big = "I'LL GO BIG", -- it builds capture and Pieces
 }
 
-local TIME = 1.8 -- seconds
 local HEIGHT = 11 -- pixels, as all that follow
 local GAP = 2
 local CELL = Canvas.CELL
@@ -93,7 +94,7 @@ end
 
 -- They stay on the same side of the body for as long as they can.
 local function find_place(words, round, floats)
-  local body, width = box_around(round.players[2]), neko.measure_text(words.text)
+  local body, width = box_around(round.players[Seats.CPU]), neko.measure_text(words.text)
   local never, rather_not = kept_clear(round), better_clear(round, floats)
   local second
   for i = 0, #PLACES do
@@ -110,11 +111,11 @@ end
 
 -- `says` is what the CPU says just now, or nil.
 function CpuWords.update(juice, round, says, dt)
-  if says then juice.words = { text = TEXTS[says], left = TIME } end
+  if says then juice.words = { text = TEXTS[says], left = Tuning.cpu_words_time } end
   local words = juice.words
   if not words then return end
   words.left = words.left - dt
-  if words.left <= 0 or round.players[2].is_out then
+  if words.left <= 0 or round.players[Seats.CPU].is_out then
     juice.words = nil
     return
   end

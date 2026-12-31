@@ -1,8 +1,9 @@
 -- Where the CPU Partner expects the Ghost to slide next, from what the screen shows of it: it goes along a row or a
 -- column, pauses, and then makes for whoever is nearest. Times are in seconds from now.
 
+local Cells = require("src.cells")
 local Forms = require("src.forms")
-local Tuning = require("src.tuning")
+local Ghost = require("src.ghost")
 
 local Foresight = {}
 Foresight.__index = Foresight
@@ -20,21 +21,13 @@ for size = Forms.DOT, Forms.SQUARE do
   end
 end
 
-local function pause_after(slides)
-  return math.max(Tuning.ghost_shortest_pause, Tuning.ghost_pause - Tuning.ghost_pause_cut * slides)
-end
-
-local function speed_of(slides) return Tuning.ghost_speed + Tuning.ghost_speed_up * math.max(0, slides - 1) end
-
-local function distance(x1, y1, x2, y2) return math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2) end
-
 -- A slide from (x, y), begun at `start`, with the pause after it until `finish`.
 local function slide(x, y, to_x, to_y, start, slides)
-  local length = math.abs(to_x - x) + math.abs(to_y - y)
-  local stop = start + length / speed_of(slides)
+  local length, speed = math.abs(to_x - x) + math.abs(to_y - y), Ghost.speed(slides)
+  local stop = start + length / speed
   return {
     x = x, y = y, to_x = to_x, to_y = to_y, dx = util.sign(to_x - x), dy = util.sign(to_y - y), length = length,
-    start = start, speed = speed_of(slides), slides = slides, finish = math.max(0, stop + pause_after(slides)),
+    start = start, speed = speed, slides = slides, finish = math.max(0, stop + Ghost.pause(slides)),
   }
 end
 
@@ -56,7 +49,7 @@ local function meets(leg, cells, from, to)
   for _, cell in ipairs(cells) do
     local cx, cy = cell.x - 0.5 - leg.x, cell.y - 0.5 - leg.y
     local along = cx * leg.dx + cy * leg.dy -- how far along the slide the cell is...
-    local beside = leg.length == 0 and distance(0, 0, cx, cy) or leg.dx ~= 0 and math.abs(cy) or math.abs(cx)
+    local beside = leg.length == 0 and Cells.distance(0, 0, cx, cy) or leg.dx ~= 0 and math.abs(cy) or math.abs(cx)
     if beside < TOUCH and along > -TOUCH and along < leg.length + TOUCH then
       local first, last = leg.start + (along - TOUCH) / leg.speed, leg.start + (along + TOUCH) / leg.speed
       if along + TOUCH >= leg.length then last = leg.finish end -- ...and it stays near its end for the pause
@@ -71,8 +64,8 @@ end
 local function aim(foresight, x, y, cells)
   local partner, sx, sy = foresight.partner, 0, 0
   for _, cell in ipairs(cells) do sx, sy = sx + cell.x - 0.5, sy + cell.y - 0.5 end
-  local mine = distance(x, y, sx / #cells, sy / #cells)
-  if not partner.is_out and distance(x, y, partner.centre_x, partner.centre_y) < mine then
+  local mine = Cells.distance(x, y, sx / #cells, sy / #cells)
+  if not partner.is_out and Cells.distance(x, y, partner.centre_x, partner.centre_y) < mine then
     return partner.x - 0.5, partner.y - 0.5
   end
   local pivot = cells[PIVOTS[#cells]]
@@ -88,7 +81,7 @@ local function follow(foresight, leg, cells, from, to)
     if seconds < NEVER then return nil, seconds end
     if leg.finish > to then return leg, NEVER end
     local x, y = aim(foresight, leg.to_x, leg.to_y, cells)
-    if math.abs(x - leg.to_x) >= math.abs(y - leg.to_y) then y = leg.to_y else x = leg.to_x end
+    x, y = Ghost.slide_end(leg.to_x, leg.to_y, x, y)
     leg = leg.finish < FAR_AHEAD and slide(leg.to_x, leg.to_y, x, y, leg.finish, leg.slides + 1) or nil
   end
   return nil, NEVER

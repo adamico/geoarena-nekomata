@@ -151,11 +151,18 @@ local Tuning = {
   cpu_reaction = 0.25, -- how old what it sees is
   cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
   cpu_headroom = 0.15, -- how much earlier than it must it leaves for Ground. More makes it safer, but of less use
+  cpu_still_capturing = 2, -- for so long after a Capture you count as Capturing: you are on your way to the next
+  cpu_lure_end = 2, -- how long something has to speak for the end of a lure
   cpu_job_time = 3, -- how long it keeps a job at least: to lure, or to Capture
   cpu_own_build = 0.15, -- once you have Captured this part of the Board without buying, it picks a Build of its own
-  cpu_words_pause = 10, -- it says something at most this often
+  cpu_near_you = 4, -- steps. So close to you, a Shard left to you stays yours
+  cpu_lane_time = 0.7, -- how long it keeps your lane clear after your last push
+  cpu_leave_patience = 12, -- after so long it goes for the Door, whatever comes
+  cpu_words_pause = 10, -- it says something at most this often...
+  cpu_words_time = 1.8, -- ...and for so long
   cpu_careful_lives = 2, -- with so many Lives or fewer it only lures with a way back to Ground
-  cpu_crush_time = 1, -- how long it stands behind a Monster for you to Crush it
+  cpu_crush_time = 1, -- how long it stands behind a Monster for you to Crush it...
+  cpu_crush_rest = 3, -- ...and how long until it tries again
 
   -- The voice
   voice_delay = 0.1, -- after the sound of what it speaks about
@@ -172,6 +179,11 @@ local Tuning = {
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
   fall_points = 160, -- of each fall of the Gatekeeper
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
+
+  -- What touches what. The CPU Partner reckons with these too
+  monster_radius = 0.3,
+  body_inset = 0.15, -- a body's hit area is a little smaller than its cells
+  shot_radius = 0.2, -- wide enough that nothing fits between two shots side by side
 
   -- All Monsters
   bounce_distance = 1, -- how far touching your body throws one back

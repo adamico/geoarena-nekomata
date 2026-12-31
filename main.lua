@@ -11,6 +11,7 @@ local Join = require("src.join")
 local Keep = require("src.keep")
 local Music = require("src.music")
 local Run = require("src.run")
+local Seats = require("src.seats")
 local Title = require("src.title")
 local Victory = require("src.victory")
 local View = require("src.view")
@@ -23,9 +24,16 @@ end
 
 local MIDDLE = 160
 
+-- The kinds of Run, by `game.kind`: how many `players` it has, whether the CPU is one of them, and
+-- the name of its `best` Score in what is saved.
+local KINDS = {
+  alone = { players = 1, best = "best_score" },
+  two = { players = 2, best = "best_score_for_two" }, -- two people
+  cpu = { players = 2, has_cpu = true, best = "best_score_with_cpu" },
+}
+
 -- What outlives the game: the best Score of each kind of Run, once there is one, and `voice`,
 -- once you change it.
-local BEST = { alone = "best_score", two = "best_score_for_two", cpu = "best_score_with_cpu" }
 
 local function saved(game)
   game.saved = game.saved or neko.load() or {}
@@ -33,18 +41,18 @@ local function saved(game)
 end
 
 local function best_score(game, kind)
-  return saved(game)[BEST[kind]] or 0
+  return saved(game)[KINDS[kind].best] or 0
 end
 
 local function player_count(game)
-  return #game.run.round.players
+  return KINDS[game.kind].players
 end
 
 -- The Score so far is safe each time a card shows, also if you close the game then.
 local function save_best(game)
   local score = game.run:score()
   if score <= best_score(game, game.kind) then return end
-  saved(game)[BEST[game.kind]] = score
+  saved(game)[KINDS[game.kind].best] = score
   neko.save(saved(game))
 end
 
@@ -150,11 +158,11 @@ end
 
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
--- `kind` is "alone", "two" for two people, or "cpu" for one beside a CPU Partner.
+-- `kind` is one of KINDS.
 local function start_run(game, kind)
   game.kind = kind
-  game.run = Run.new(kind == "alone" and 1 or 2)
-  game.cpu = kind == "cpu" and Cpu.new() or nil
+  game.run = Run.new(KINDS[kind].players)
+  game.cpu = KINDS[kind].has_cpu and Cpu.new() or nil
   game.title = nil -- it begins again when you come back to it
   game.best_before = best_score(game, kind) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
@@ -219,13 +227,13 @@ end
 -- An intent for each player. Someone alone can use any device.
 local function read_intents(game, dt)
   local controls = game.controls
-  if game.kind == "alone" then return Controls.read(controls) end
+  if player_count(game) == 1 then return Controls.read(controls) end
   return Controls.read(controls, 1), game.cpu and game.cpu:intent(dt, game.run.round) or Controls.read(controls, 2)
 end
 
 -- The numbers of the players whose device is lost.
 local function missing_players(game)
-  local missing = Controls.missing(player_count(game), game.cpu ~= nil)
+  local missing = Controls.missing(player_count(game), KINDS[game.kind].has_cpu)
   -- Beside the CPU, any device can take the place of a lost one, also one with another number.
   if game.cpu and #missing > 0 and #game.missing == 0 then Controls.free_players() end
   return missing
@@ -277,7 +285,7 @@ local scenes = util.state_machine({
       game.run.round:update(dt, read_intents(game, dt))
       Feedback.update(game.juice, game.run.round, dt)
       if game.cpu then CpuWords.update(game.juice, game.run.round, game.cpu.says, dt) end
-      Voice.hear(game.voice, game.run.round, game.cpu and 2)
+      Voice.hear(game.voice, game.run.round, game.cpu and Seats.CPU)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,

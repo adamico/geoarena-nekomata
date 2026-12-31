@@ -4,6 +4,7 @@
 -- says how to come back.
 
 local Controls = require("src.controls")
+local Seats = require("src.seats")
 local View = require("src.view")
 
 local Join = {}
@@ -12,7 +13,6 @@ local MIDDLE = 160 -- pixels, as all that follow
 local TOP, WIDTH, HEIGHT = 40, 128, 94
 local LEFTS = { 24, 168 }
 local DOT = 32
-local CPU_SEAT = 2 -- a person always comes first
 
 function Join.new()
   Controls.free_players()
@@ -28,13 +28,13 @@ function Join.has_cpu(join) return join.cpu end
 function Join.update(join)
   local joined, had_cpu = join.joined, join.cpu
   join.joined = { Controls.has_joined(1), Controls.has_joined(2) }
-  if join.joined[CPU_SEAT] then join.cpu = false end
+  if join.joined[Seats.CPU] then join.cpu = false end
   local is_full = joined[1] and (joined[2] or join.cpu)
   for player = 1, 2 do
     if joined[player] and Controls.pressed(input.BTN2, player) then return "title" end
     if joined[player] and is_full and Controls.pressed(input.BTN1, player) then return "start" end
   end
-  local can_choose = joined[1] and not join.joined[CPU_SEAT]
+  local can_choose = joined[1] and not join.joined[Seats.CPU]
   if can_choose and Controls.pressed(input.BTN3, 1) then join.cpu = not had_cpu end
 end
 
@@ -82,7 +82,7 @@ end
 function Join.draw(join)
   gfx.clear(gfx.COLOR_BLACK)
   View.text_centred("2 PLAYERS", MIDDLE, 6, gfx.COLOR_WHITE, 2)
-  for number = 1, 2 do draw_player(number, number == CPU_SEAT and join.cpu) end
+  for number = 1, 2 do draw_player(number, number == Seats.CPU and join.cpu) end
   View.text_centred(prompt_of(join), MIDDLE, 144, gfx.COLOR_YELLOW)
   View.text_centred(way_back_of(join), MIDDLE, 160, gfx.COLOR_INDIGO)
 end

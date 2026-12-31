@@ -24,9 +24,7 @@ Round.__index = Round
 
 -- The corner of each player, where they start. The `start` of a board takes the place of the first.
 local CORNERS = { { x = 1, y = 1 }, { x = Board.COLS, y = Board.ROWS } }
-local MONSTER_RADIUS = 0.3
-local BODY_INSET = 0.15 -- the body's hit area is a little smaller than its cells
-local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side by side
+local MONSTER_RADIUS, BODY_INSET, SHOT_RADIUS = Tuning.monster_radius, Tuning.body_inset, Tuning.shot_radius
 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
@@ -941,11 +939,11 @@ end
 function Round:update(dt, ...)
   self.events = {}
   if self.outcome then return end
-  self:play(dt, { ... })
+  self:update_rules(dt, { ... })
   self.glints:update(dt, self.board) -- last: they show how the board is now
 end
 
-function Round:play(dt, intents)
+function Round:update_rules(dt, intents)
   self.stats.time = self.stats.time + dt
   if self.spree:update(dt) then
     self:emit(self.spree.multiplier > 1 and "spree_down" or "spree_over")

@@ -9,9 +9,6 @@ local Tuning = require("src.tuning")
 
 local Job = {}
 
-local STILL = 2 -- for so many seconds after a Capture you count as Capturing: you are on your way to the next
-local SURE = 2 -- for how long something has to speak for the end of a lure
-
 -- Is something after you that keeps to you, whatever the CPU does?
 local function is_chased(cpu)
   local view, dangers = cpu.view, cpu.dangers
@@ -34,7 +31,7 @@ function Job.update(cpu)
     return
   end
   if partner.capturing then cpu.heard_you_at = now end
-  local is_capturing = now - (cpu.heard_you_at or -math.huge) <= STILL
+  local is_capturing = now - (cpu.heard_you_at or -math.huge) <= Tuning.cpu_still_capturing
   local lures = is_capturing or cpu.build ~= nil and cpu.build.lures
   cpu.lure = lures and Lure.find(cpu) or nil
   local job = cpu.lure and not is_chased(cpu) and "lure" or "capture"
@@ -43,7 +40,7 @@ function Job.update(cpu)
     return
   end
   cpu.wished_at = cpu.wished_at or now
-  if job == "capture" and now - cpu.wished_at < SURE then return end
+  if job == "capture" and now - cpu.wished_at < Tuning.cpu_lure_end then return end
   if now - cpu.job_since < Tuning.cpu_job_time then return end
   if me.capture_left and me.capture_left < Tuning.cpu_nearly_done then return end
   cpu.job, cpu.job_since, cpu.wished_at = job, now, nil

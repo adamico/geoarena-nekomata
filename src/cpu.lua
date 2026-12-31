@@ -14,7 +14,8 @@
 --   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_crush.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua
 --                    what it can do: see CHOICES
 --
--- Only cpu_sight.lua touches the Round. All others get what they know from the `cpu`:
+-- Of these, only cpu_sight.lua touches the Round. (cpu_words.lua does too, but that is drawing, for view.lua.)
+-- All others get what they know from the `cpu`:
 --
 --   view     what the screen showed, from cpu_sight.lua
 --   me       its own body, as it is now
@@ -23,10 +24,14 @@
 --   news     the events of the Round it has noticed since its last decision
 --   now      seconds since the Run began
 --   job      "lure" or "capture", from cpu_job.lua
+--   lure     the plan to lure a Monster now, or nil if there is none: see cpu_job.lua
+--   leads    the Monster it lures, by its `id` in the view, or nil. See cpu_lure.lua
 --   build, wants     what it buys, and the Slot to buy next: see cpu_build.lua
 --   shards, shard_room, shuns    whose the Shards are: see cpu_shards.lua
+--   finds, finds_drop            how many of them are its own, and is one of those on the floor?
 --   lane     the cells to keep clear of for a while, by index, or nil: see cpu_room.lua
 --   says     what it says to you in this update, by its name in cpu_words.lua, or nil
+--   plan     what it does now: see CHOICES
 --   aim      where it shoots, { x, y }, or nil
 --   leaves_since     when it began to go for the Door, or nil. See cpu_leave.lua
 --   dashes_to        its spot on the Door while it goes there without waiting, or nil
@@ -56,7 +61,7 @@ local WAYS_FIRST = 300 -- how many spots it finds in the first update of a decis
 --   spot     where to go, a spot of cpu_way.lua. Without one it stays where it is
 --   hold     should it hold the capture button once it is there?
 --   says     the job this plan does: it tells you when that is another than it told you last
---   changes  what else to put into the intent of this one update, such as { buy = true }
+--   leads    the Monster it lures with that, by its `id` in the view
 local CHOICES = {
   require("src.cpu_escape"),
   require("src.cpu_room"),
@@ -111,10 +116,7 @@ end
 local function choose(cpu)
   for _, choice in ipairs(CHOICES) do
     local plan = choice.choose(cpu)
-    if plan then
-      plan.by = choice -- for whoever looks into why it does something
-      return plan
-    end
+    if plan then return plan end
   end
   -- With nothing to do it waits on Ground.
   if cpu.me.is_safe then return {} end
@@ -165,7 +167,6 @@ local function decide(cpu, intent)
   Job.update(cpu)
   cpu.plan = choose(cpu)
   cpu.target = cpu.plan.spot
-  for name, value in pairs(cpu.plan.changes or {}) do intent[name] = value end
   if Build.is_time_to_buy(cpu) then intent.buy = true end
   Build.tell(cpu)
   tell_job(cpu)

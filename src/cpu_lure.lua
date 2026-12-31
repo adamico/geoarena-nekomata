@@ -2,6 +2,8 @@
 -- keeps to them, so the CPU gets closer to it than you are, where it is seen, and Captures there to be
 -- heard as well. From a Hunter that has taken the bait it keeps just far enough away, and leads it off.
 
+local Cells = require("src.cells")
+local Dangers = require("src.cpu_dangers")
 local Shards = require("src.cpu_shards")
 local Tuning = require("src.tuning")
 
@@ -19,15 +21,13 @@ local BEST = 2.8 -- and where it keeps if it can
 local GAP = 0.35 -- seconds it wants to have left wherever it goes
 local FROM_GHOST = 1.5 -- ...and before the Ghost is there
 local HEAD_START = 0.2 -- how much sooner than the Monster it wants to be on Ground, when it is careful
-local TOUCH = 0.7 -- cells between it and the middle of a body, when they touch
 local FAR = 10 -- cells. Farther from you isn't any better
 local HURRY, STROLL = 6, 1.5 -- what a second of the way costs, in cells: before it has the bait, and after
 local AWAY = 0.3 -- what a cell farther from you is worth before that
 local ALIGNED = 3 -- what it costs to be in line with you when a Dasher comes
 local LOYALTY = 1 -- for the spot and the Monster it has chosen already
-local CHASING = { angry = true, lining_up = true, aiming = true, dashing = true }
 
-local function distance(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+local function distance(a, b) return Cells.distance(a.x, a.y, b.x, b.y) end
 
 -- The Monsters to draw away from you: { monster, follows = is it a Hunter that has taken the bait? }
 local function targets_of(cpu)
@@ -35,7 +35,7 @@ local function targets_of(cpu)
   local you = { x = partner.centre_x, y = partner.centre_y }
   for _, monster in ipairs(dangers.monsters) do
     local away = distance(monster, you)
-    local follows = CHASING[monster.mood] and not monster.is_after_partner
+    local follows = Dangers.CHASING[monster.mood] and not monster.is_after_partner
     local is_hunter = monster.kind == "hunter"
     local reach = partner.noise + EARSHOT
     if is_hunter and follows then reach = partner.noise + LEAD end
@@ -56,7 +56,7 @@ end
 -- How soon that Monster could be on the spot (x, y).
 local function arrival(cpu, monster, x, y)
   local dx, dy = math.abs(x - monster.x), math.abs(y - monster.y)
-  local way = math.max(0, math.sqrt(dx * dx + dy * dy) - TOUCH)
+  local way = math.max(0, math.sqrt(dx * dx + dy * dy) - Dangers.TOUCH)
   if monster.kind == "hunter" then return way / cpu.view.hunter_speed end
   return math.min(dx, dy) / Tuning.dasher_speed + Tuning.dasher_warning + way / Tuning.dasher_dash_speed
 end

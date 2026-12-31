@@ -4,6 +4,8 @@
 -- This is the only place where the CPU meets the Round, and it copies what it takes. So whatever is
 -- in a view is public: a Shard only once it has glinted, and the Door only once it is found.
 
+local Cells = require("src.cells")
+local Seats = require("src.seats")
 local Tuning = require("src.tuning")
 local Walker = require("src.walker")
 
@@ -44,11 +46,7 @@ function View:has_all(cells)
 end
 
 function View:is_partner_on(x, y)
-  if self.partner.is_out then return false end
-  for _, cell in ipairs(self.partner.cells) do
-    if cell.x == x and cell.y == y then return true end
-  end
-  return false
+  return not self.partner.is_out and Cells.has(self.partner.cells, x, y)
 end
 
 -- Those of `cells` that can be Captured.
@@ -86,6 +84,14 @@ local function copy(list)
   return result
 end
 
+-- The same, with all the lists in it.
+local function deep_copy(value)
+  if type(value) ~= "table" then return value end
+  local result = {}
+  for key, part in pairs(value) do result[key] = deep_copy(part) end
+  return result
+end
+
 -- What anyone can see of a player.
 local function body_of(player, board)
   local x, y = player:centre()
@@ -96,7 +102,7 @@ local function body_of(player, board)
     ranks = copy(player.ranks), shields = player.shields, slot = player.bar:slot(),
     noise = Tuning.noise[player.size], -- of a Capture, also if they aren't Capturing now
     capturing = player.capturing, captured = player.captured, leaving = player.leaving,
-    invulnerable = player.invulnerable, is_safe = player:is_safe(board), is_hidden = player:is_hidden(board),
+    invulnerable = player.invulnerable, is_safe = player:is_safe(board),
   }
 end
 
@@ -135,18 +141,18 @@ end
 local function known_shards(board)
   local known = {}
   for i in pairs(board.shards) do
-    local x, y = (i - 1) % board.cols + 1, (i - 1) // board.cols + 1
+    local x, y = Cells.at(i, board.cols)
     if board:has_glinted(x, y) then known[i] = true end
   end
   return known
 end
 
 local function take_view(sight, round, dt)
-  local board, partner = round.board, round.players[1]
+  local board, partner = round.board, round.players[Seats.YOU]
   local view = {
     time = sight.now, cols = board.cols, rows = board.rows,
-    pits = board.pits, fallen = copy(board.fallen), owned = copy(board.owned), cracks = copy(board.cracks),
-    progress = copy(board.progress), share = board:share(), goal = board.goal,
+    pits = copy(board.pits), fallen = copy(board.fallen), owned = copy(board.owned), cracks = copy(board.cracks),
+    progress = copy(board.progress),
     shards = known_shards(board), -- cell index -> true
     drops = {}, -- the Shards on the floor, as { x, y }
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
@@ -154,11 +160,11 @@ local function take_view(sight, round, dt)
     partner = body_of(partner, board),
     monsters = {}, warnings = {}, ghost = ghost_of(sight, round.ghost),
     hunter_speed = Tuning.hunter_chase_speed * round:hunter_speed(),
-    events = round.events, -- all of them can be seen or heard
+    events = deep_copy(round.events), -- all of them can be seen or heard
   }
   for i, monster in ipairs(round.monsters) do view.monsters[i] = monster_of(sight, monster, dt) end
   for i, warning in ipairs(round.warnings) do
-    view.warnings[i] = { x = warning.x, y = warning.y, left = warning.left, kind = warning.kind.kind }
+    view.warnings[i] = { x = warning.x, y = warning.y, left = warning.left }
   end
   for i, drop in ipairs(round.drops) do view.drops[i] = { x = drop.x, y = drop.y } end
   return setmetatable(view, View)
@@ -208,7 +214,7 @@ end
 function Sight:look(dt, round)
   self.now = self.now + dt
   table.insert(self.views, take_view(self, round, dt))
-  local me = feel(self, round, round.players[2])
+  local me = feel(self, round, round.players[Seats.CPU])
   local news = {}
   while self.views[1] and self.now - self.views[1].time >= Tuning.cpu_reaction - 1e-6 do
     self.view = table.remove(self.views, 1)

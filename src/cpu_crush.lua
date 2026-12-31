@@ -3,28 +3,21 @@
 -- Monster was between you already, it steps in itself. It does so only from Ground and over Ground, so it
 -- never leaves a Capture for that, and it doesn't plan traps.
 
+local Cells = require("src.cells")
 local Escape = require("src.cpu_escape")
 local Tuning = require("src.tuning")
+local Walker = require("src.walker")
 
 local Crush = {}
 
 local NEAR = 2 -- steps to where it stands as the wall, at most
 local STEP_TIME = 0.3 -- seconds for its own step into the Monster
-local REST = 3 -- seconds until the next try
-local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-
-local function has_cell(cells, x, y)
-  for _, cell in ipairs(cells) do
-    if cell.x == x and cell.y == y then return true end
-  end
-  return false
-end
 
 -- Do the `cells`, moved by (dx, dy), stay clear of the `others` and on the Board?
 local function can_step(view, cells, dx, dy, others)
   for _, cell in ipairs(cells) do
     local x, y = cell.x + dx, cell.y + dy
-    if not view:has(x, y) or has_cell(others, x, y) then return false end
+    if not view:has(x, y) or Cells.has(others, x, y) then return false end
   end
   return true
 end
@@ -50,10 +43,10 @@ end
 local function is_wall(cpu, cells, seconds)
   local yours = cpu.view.partner.cells
   for _, cell in ipairs(monster_cells(cpu, seconds)) do
-    for _, side in ipairs(SIDES) do
+    for _, side in ipairs(Walker.SIDES) do
       local dx, dy = side[1], side[2]
-      if has_cell(yours, cell.x - dx, cell.y - dy) and has_cell(cells, cell.x + dx, cell.y + dy)
-        and not has_cell(cells, cell.x, cell.y) and can_step(cpu.view, yours, dx, dy, cells) then
+      if Cells.has(yours, cell.x - dx, cell.y - dy) and Cells.has(cells, cell.x + dx, cell.y + dy)
+        and not Cells.has(cells, cell.x, cell.y) and can_step(cpu.view, yours, dx, dy, cells) then
         return true
       end
     end
@@ -98,7 +91,7 @@ local function step_in(cpu)
     if not Escape.is_quiet(cpu, spot) then return false end
     local dx, dy = spot.move.dx, spot.move.dy
     for _, cell in ipairs(monster_cells(cpu, 0)) do
-      if has_cell(spot:cells(), cell.x, cell.y) and has_cell(yours, cell.x + dx, cell.y + dy) then found = spot end
+      if Cells.has(spot:cells(), cell.x, cell.y) and Cells.has(yours, cell.x + dx, cell.y + dy) then found = spot end
     end
     return found ~= nil
   end)
@@ -110,7 +103,7 @@ end
 function Crush.choose(cpu)
   if not cpu.me.is_safe or cpu.view.partner.is_out then return nil end
   local now = cpu.now
-  if cpu.crush_from and now >= cpu.crush_from + STEP_TIME + REST then
+  if cpu.crush_from and now >= cpu.crush_from + STEP_TIME + Tuning.cpu_crush_rest then
     cpu.crush_from, cpu.crush_spot = nil, nil
   end
   local is_yours = cpu.crush_from and now < cpu.crush_from

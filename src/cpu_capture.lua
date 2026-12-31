@@ -1,9 +1,11 @@
 -- The CPU Partner Captures free Cells: first in its own part of the Board, next to Ground, and where it
 -- will be left alone for long enough. After the Goal it looks for the Door instead.
 
+local Cells = require("src.cells")
 local Escape = require("src.cpu_escape")
 local Search = require("src.cpu_search")
 local Shards = require("src.cpu_shards")
+local Walker = require("src.walker")
 
 local Capture = {}
 
@@ -17,11 +19,7 @@ local LOYALTY = 1.3 -- times this for the spot it is going to already
 local SETTLE = 0.3 -- seconds that each Capture costs besides
 local SPARE = 0.25 -- seconds it wants to have left once it is done
 local PATIENCE, HASTE = 8, 0.3 -- after so many seconds without a Capture it is content with this part of that time
-local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-
-local function distance(x1, y1, x2, y2)
-  return math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
-end
+local SIDES = Walker.SIDES
 
 -- What the cell (x, y) is worth, from 0 to 1.
 local function worth(cpu, x, y)
@@ -30,10 +28,11 @@ local function worth(cpu, x, y)
   if Search.is_on(cpu.view) then
     value = cpu.search:may_hide(cpu.view, x, y) and MINE or NO_DOOR
   else
-    local is_mine = distance(x, y, me.start_x, me.start_y) <= distance(x, y, partner.start_x, partner.start_y)
+    local from_me = Cells.distance(x, y, me.start_x, me.start_y)
+    local is_mine = from_me <= Cells.distance(x, y, partner.start_x, partner.start_y)
     value = is_mine and MINE or YOURS
   end
-  local is_near = distance(x - 0.5, y - 0.5, partner.centre_x, partner.centre_y) <= YOUR_REACH
+  local is_near = Cells.distance(x - 0.5, y - 0.5, partner.centre_x, partner.centre_y) <= YOUR_REACH
   return not partner.is_out and is_near and value * BESIDE_YOU or value
 end
 
@@ -42,7 +41,7 @@ end
 local function price_list(cpu)
   local view = cpu.view
   return setmetatable({}, { __index = function(prices, i)
-    local x, y = (i - 1) % view.cols + 1, (i - 1) // view.cols + 1
+    local x, y = Cells.at(i, view.cols)
     local price = { worth = view:is_free(x, y) and worth(cpu, x, y) or 0, sides = 0 }
     for _, side in ipairs(SIDES) do
       if view:is_ground(x + side[1], y + side[2]) then price.sides = price.sides + 1 end

@@ -5,7 +5,6 @@ local Tuning = require("src.tuning")
 local Room = {}
 
 local AHEAD = 3 -- how many steps of yours it leaves free
-local LANE_TIME = 0.7 -- for how long, after your last push
 
 -- The cells you want to go over, by index.
 local function lane_of(view, push)
@@ -23,7 +22,7 @@ function Room.choose(cpu)
   local view, me = cpu.view, cpu.me
   for _, event in ipairs(cpu.news) do
     if event.name == "blocked" and event.player == view.partner.number then
-      cpu.lane, cpu.lane_until = lane_of(view, event.detail), cpu.now + LANE_TIME
+      cpu.lane, cpu.lane_until = lane_of(view, event.detail), cpu.now + Tuning.cpu_lane_time
     end
   end
   if cpu.lane and cpu.now > cpu.lane_until then cpu.lane = nil end
