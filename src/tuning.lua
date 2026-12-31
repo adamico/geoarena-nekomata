@@ -154,6 +154,7 @@ local Tuning = {
   cpu_own_build = 0.15, -- once you have Captured this part of the Board without buying, it picks a Build of its own
   cpu_words_pause = 10, -- it says something at most this often
   cpu_careful_lives = 2, -- with so many Lives or fewer it only lures with a way back to Ground
+  cpu_crush_time = 1, -- how long it stands behind a Monster for you to Crush it
 
   -- The voice
   voice_delay = 0.1, -- after the sound of what it speaks about

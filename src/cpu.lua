@@ -11,8 +11,8 @@
 --   cpu_shards.lua   which Shards it goes for, and which it leaves to you
 --   cpu_laser.lua    what it shoots at
 --   cpu_job.lua      whether it lures or Captures
---   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua   what it can
---                    do: see CHOICES
+--   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_crush.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua
+--                    what it can do: see CHOICES
 --
 -- Only cpu_sight.lua touches the Round. All others get what they know from the `cpu`:
 --
@@ -30,6 +30,7 @@
 --   aim      where it shoots, { x, y }, or nil
 --   leaves_since     when it began to go for the Door, or nil. See cpu_leave.lua
 --   dashes_to        its spot on the Door while it goes there without waiting, or nil
+--   crush_from       in a try to Crush a Monster with you: when it steps itself, or nil. See cpu_crush.lua
 --   target   the spot it is going to, or is at, or nil
 
 local Build = require("src.cpu_build")
@@ -59,6 +60,7 @@ local CHOICES = {
   require("src.cpu_escape"),
   require("src.cpu_room"),
   require("src.cpu_leave"),
+  require("src.cpu_crush"),
   require("src.cpu_lure"),
   require("src.cpu_capture"),
   require("src.cpu_evade"),

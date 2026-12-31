@@ -7768,6 +7768,130 @@ tests["with the CPU, the voice speaks only for you and the Run"] = function()
   end
 end
 
+-- A round on Ground from (10, 3) to (15, 7), with you at (11, 5), the CPU's body at (x, y) and a Monster at (12, 5),
+-- right next to you, that stays where it is.
+local function round_with_monster_beside_you(x, y, add)
+  local round, cpu_body = round_with_cpu_at(x, y)
+  round.players[1]:place(11, 5)
+  for ground_x = 10, 15 do
+    for ground_y = 3, 7 do own(round, { { x = ground_x, y = ground_y } }) end
+  end
+  local monster = (add or add_hunter)(round, 11.5, 4.5)
+  monster.update = function() end
+  return round, cpu_body, monster
+end
+
+-- Who Crushes a Monster within some seconds, by number, and when.
+local function crusher_of(round, seconds, changes, cpu)
+  local crusher
+  local time = play_with_cpu(round, seconds, changes, function()
+    for _, event in ipairs(round.events) do
+      if event.name == "crushed" then crusher = event.player end
+    end
+    return crusher ~= nil
+  end, cpu)
+  return crusher, time
+end
+
+tests["the CPU steps behind a Monster next to you, so that you can Crush it"] = function()
+  for _, add in ipairs({ add_hunter, add_dasher_at }) do
+    local round, cpu_body = round_with_monster_beside_you(14, 6, add)
+    local cpu = Cpu.new()
+    local time = play_with_cpu(round, 2, {}, function() return cell_of(cpu_body) == "13,5" end, cpu)
+    equal(time <= 0.8, true, ("it is behind it soon, not after %.2f seconds"):format(time))
+    play_with_cpu(round, 0.7, {}, function()
+      equal(cell_of(cpu_body), "13,5", "it holds")
+      equal(#round.monsters, 1, "it leaves the Crush to you")
+    end, cpu)
+    equal(crusher_of(round, 0.2, { move_x = 1 }, cpu), 1, "who Crushed it")
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["the CPU steps in itself if you don't Crush the Monster within about a second, and goes on"] = function()
+  local round, cpu_body = round_with_monster_beside_you(14, 6)
+  local cpu = Cpu.new()
+  local time = play_with_cpu(round, 2, {}, function() return cell_of(cpu_body) == "13,5" end, cpu)
+  equal(time < 2, true, "it is behind it")
+  local crusher, held = crusher_of(round, 3, {}, cpu)
+  equal(crusher, 2, "who Crushed it")
+  equal(held > 0.8 and held < 1.5, true, ("it held for about a second, not %.2f"):format(held))
+  play_with_cpu(round, 4, {}, function() return cpu_body.captured > 0 end, cpu)
+  equal(cpu_body.captured > 0, true, "then it Captures")
+end
+
+tests["the CPU steps into a Monster between the two of you on Ground"] = function()
+  for _, add in ipairs({ add_hunter, add_dasher_at }) do
+    local round = round_with_monster_beside_you(13, 5, add)
+    local crusher, time = crusher_of(round, 2, {})
+    equal(crusher, 2, "who Crushed it")
+    equal(time >= 0.25 and time < 0.7, true, ("soon, but not before it saw it: after %.2f seconds"):format(time))
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["the CPU gives up on a Monster next to you that moves off, and goes back to its job"] = function()
+  local round, cpu_body, monster = round_with_monster_beside_you(14, 6)
+  local cpu = Cpu.new()
+  play_with_cpu(round, 0.8, {}, nil, cpu)
+  equal(cell_of(cpu_body), "13,5", "behind it")
+  monster.x, monster.y = 0.5, 9.5
+  local time = play_with_cpu(round, 4, {}, function() return cpu_body.capturing end, cpu)
+  equal(time < 1.5, true, ("it Captures again soon, not after %.2f seconds"):format(time))
+end
+
+tests["the CPU doesn't stand around while Monsters keep coming next to you"] = function()
+  local round, cpu_body, monster = round_with_monster_beside_you(14, 6)
+  local tried, trying = 0, false
+  play_with_cpu(round, 20, {}, function()
+    monster.x, monster.y = 11.5, 4.5
+    if monster.dead then monster = add_hunter(round, 11.5, 4.5) monster.update = function() end end
+    local is_behind = cell_of(cpu_body) == "13,5"
+    if is_behind and not trying then tried = tried + 1 end
+    trying = is_behind
+  end)
+  equal(tried > 0, true, "it tries")
+  equal(cpu_body.captured >= 5, true, "and still Captures 5 Cells, not " .. cpu_body.captured)
+end
+
+tests["the CPU leaves neither a free Cell nor its way over Ground for a Crush"] = function()
+  -- Does it hold behind the Monster next to you, without this Ground?
+  local function goes_behind(x, y, missing)
+    local round, cpu_body = round_with_monster_beside_you(x, y)
+    for _, cell in ipairs(missing) do round.board.owned[round.board:index(cell.x, cell.y)] = nil end
+    local held = 0
+    play_with_cpu(round, 1.2, {}, function()
+      if cell_of(cpu_body) == "13,5" and not cpu_body.capturing and not cpu_body:is_moving() then held = held + DT end
+    end)
+    return held > 0.3
+  end
+  equal(goes_behind(14, 6, {}), true, "all of it is Ground")
+  equal(goes_behind(14, 6, { { x = 14, y = 6 } }), false, "it is off Ground")
+  equal(goes_behind(14, 6, { { x = 13, y = 5 } }), false, "the Cell behind the Monster is free")
+  equal(goes_behind(14, 6, { { x = 12, y = 5 } }), false, "the Monster isn't on Ground")
+  equal(goes_behind(15, 6, {}), false, "it is three steps away")
+end
+
+tests["the CPU ends a Capture that is nearly done before it helps with a Crush"] = function()
+  local round, cpu_body = round_with_monster_beside_you(14, 6)
+  round.monsters = {}
+  round.board.owned[round.board:index(14, 6)] = nil
+  local cpu = Cpu.new()
+  play_with_cpu(round, 5, {}, function() return round.board:capture_progress(14, 6) > 0.8 end, cpu)
+  add_dasher_at(round, 11.5, 4.5).update = function() end
+  play_with_cpu(round, 0.5, {}, function() return round.board:owns(14, 6) or cell_of(cpu_body) ~= "14,6" end, cpu)
+  equal(round.board:owns(14, 6), true, "the Cell is Captured")
+  equal(crusher_of(round, 3, {}, cpu), 2, "then it Crushes the Monster")
+end
+
+tests["the CPU helps with a Crush in any Form"] = function()
+  for size = 2, 5 do
+    local round, cpu_body = round_with_monster_beside_you(14, 6)
+    cpu_body.size = size
+    equal(crusher_of(round, 4, {}), 2, "who Crushed it, as Form " .. size)
+  end
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
 local FRAMES = 40
