@@ -22,7 +22,7 @@ Voice.CALLOUTS = {
   speed_up = {}, capture_up = {}, laser_up = {},
   speed_max = {}, capture_max = {}, laser_max = {},
   shield_up = {}, shield_down = {}, power_down = {},
-  crushed = {},
+  crushed = {}, goodbye = {},
   dot = {}, line = {}, angle = {}, zigzag = {}, square = {},
 }
 
@@ -40,7 +40,7 @@ end
 
 local function form(round) return Forms.name(round.player.size):lower() end
 
--- The Callout for each event that has one.
+-- The Callout for each event that has one, or nil if this time it has none.
 local EVENTS = {
   rank_up = function(round, event)
     local power = event.detail
@@ -52,6 +52,11 @@ local EVENTS = {
   lost_piece = form,
   lost_ranks = function() return "power_down" end,
   crushed = function() return "crushed" end,
+  dropped = function(_, event)
+    local push = event.detail
+    local is_yours = push.dx ~= 0 or push.dy ~= 0 -- and not a Collapse or a Pull
+    return is_yours and "goodbye" or nil
+  end,
   hurry = function() return "hurry" end,
 }
 
@@ -75,7 +80,8 @@ end
 function Voice.hear(voice, round)
   for _, event in ipairs(round.events) do
     local callout = EVENTS[event.name]
-    if callout then Voice.say(voice, callout(round, event)) end
+    local name = callout and callout(round, event)
+    if name then Voice.say(voice, name) end
   end
 end
 

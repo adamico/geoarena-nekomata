@@ -5662,6 +5662,8 @@ tests["the voice says what you buy, lose and crush"] = function()
   equal(callout_of(round, "grew", "Angle"), "angle", "a Form gained")
   equal(callout_of(round, "lost_piece"), "angle", "a Form lost")
   equal(callout_of(round, "crushed"), "crushed", "a Crush")
+  equal(callout_of(round, "dropped", { dx = 0, dy = -1 }), "goodbye", "a Monster you push into a Pit")
+  equal(callout_of(round, "dropped", { dx = 0, dy = 0 }), nil, "one that a Collapse or a Pull drops")
   equal(callout_of(round, "killed"), nil, "a Monster shot")
 end
 
