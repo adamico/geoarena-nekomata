@@ -7,10 +7,10 @@ local Escape = {}
 
 local ON_THE_MOVE = 0.4 -- how many seconds ahead it looks while it doesn't hold still...
 local FROM_GHOST = 0.8 -- ...and for the Ghost, which follows it
-local HEADROOM = 0.35 -- how much earlier than it must it leaves
-local SPARE = 0.2 -- how sure it wants to be to finish a Capture first
+local SPARE = 0.05 -- how sure it wants to be to finish a Capture first
+local QUIET = 0.45 -- how long it wants to be left alone where it goes
 local AHEAD = 0.35 -- how much sooner than a Monster it wants to be where it only passes
-local RESPITE = 1 -- how long it wants to be left alone where it goes
+local RESPITE = 1 -- the same where it flees to
 
 -- How long it wants to stay where it is, if that is what comes. A lure has to stay close to danger, and a Capture
 -- is only its bait.
@@ -34,7 +34,7 @@ end
 
 -- Can it go to that `spot` without having to turn back at once?
 function Escape.is_quiet(cpu, spot)
-  local needed = spot.seconds + ON_THE_MOVE + SPARE
+  local needed = spot.seconds + QUIET
   return cpu.dangers:seconds_to(spot, 0, needed) > needed
 end
 
@@ -64,7 +64,7 @@ function Escape.choose(cpu)
   if cause ~= "ghost" and is_past(cpu) then return nil end
   local spot = cause == "ghost" and Evade.way(cpu) or refuge(cpu)
   if not spot or not spot.before then return nil end -- nowhere is better
-  if cause ~= "line" and cause ~= "ghost" and seconds > spot.seconds + HEADROOM then return nil end
+  if cause ~= "line" and cause ~= "ghost" and seconds > spot.seconds + Tuning.cpu_headroom then return nil end
   return { spot = spot }
 end
 
