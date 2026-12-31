@@ -9,6 +9,7 @@ local Board = require("src.board")
 local Blighter = require("src.blighter")
 local Boards = require("src.boards")
 local Controls = require("src.controls")
+local Cpu = require("src.cpu")
 local Dasher = require("src.dasher")
 local Egg = require("src.egg")
 local Exploder = require("src.exploder")
@@ -16,6 +17,7 @@ local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Ghost = require("src.ghost")
 local Hunter = require("src.hunter")
+local Join = require("src.join")
 local Keep = require("src.keep")
 local Larva = require("src.larva")
 local Music = require("src.music")
@@ -439,6 +441,61 @@ tests["the join screen names a key that joins, whatever you chose in the pause m
   }) do
     with_devices({ keyboard() }, case[1], function() equal(Controls.join_key(), case[2], "the key") end)
   end
+end
+
+-- The join screen, frame after frame: `steps` are the `devices` in each, and what it `gives` and who
+-- `sits` where at its end.
+local function join_step_by_step(steps)
+  local join = Join.new()
+  for i, step in ipairs(steps) do
+    local gives
+    with_devices(step.devices, {}, function() gives = Join.update(join) end)
+    equal(gives, step.gives, "the next scene after step " .. i)
+    if step.cpu ~= nil then equal(Join.has_cpu(join), step.cpu, "a CPU in step " .. i) end
+  end
+end
+
+tests["one person gives the empty seat to the CPU, takes it back, and starts with it"] = function()
+  join_step_by_step({
+    { devices = { keyboard("K") }, cpu = false },
+    { devices = { keyboard("K") }, cpu = false }, -- there is nobody to start with
+    { devices = { keyboard("I") }, cpu = true },
+    { devices = { keyboard() }, cpu = true },
+    { devices = { keyboard("I") }, cpu = false },
+    { devices = { keyboard("I") }, cpu = true },
+    { devices = { keyboard("K") }, cpu = true, gives = "start" },
+  })
+end
+
+tests["the press that joins doesn't give the seat to the CPU"] = function()
+  join_step_by_step({
+    { devices = {}, cpu = false },
+    { devices = { gamepad(input.BTN3) }, cpu = false },
+    { devices = { gamepad() }, cpu = false },
+    { devices = { gamepad(input.BTN3) }, cpu = true },
+    { devices = { gamepad(input.BTN2) }, gives = "title" },
+  })
+end
+
+tests["a device that joins takes the CPU's seat, and its press does nothing else"] = function()
+  join_step_by_step({
+    { devices = { keyboard() } },
+    { devices = { keyboard("I") }, cpu = true },
+    { devices = { keyboard(), gamepad(input.BTN1) }, cpu = false },
+    { devices = { keyboard(), gamepad() }, cpu = false },
+    { devices = { keyboard("I"), gamepad(input.BTN3) }, cpu = false }, -- no seat is empty
+    { devices = { keyboard(), gamepad(input.BTN1) }, cpu = false, gives = "start" },
+  })
+end
+
+tests["with the CPU, only player 1's device can be missing"] = function()
+  local function missing(...)
+    local numbers
+    with_devices({ ... }, {}, function() numbers = table.concat(Controls.missing(2, true), " ") end)
+    return numbers
+  end
+  equal(missing(keyboard()), "", "a keyboard, and nobody else")
+  equal(missing(nobody()), "1", "the only device lost")
 end
 
 tests["moving stops at the edge and runs at the set speed"] = function()
@@ -6950,6 +7007,173 @@ tests["the voice goes from female to male to off, and is remembered by name"] = 
   end
   for _, kind in ipairs(Voice.KINDS) do equal(Voice.new(kind).kind, kind, "remembered") end
   equal(Voice.new("robot").kind, "female", "one that doesn't exist")
+end
+
+-- The CPU plays the second of two players in this `round` for some seconds, while the first does what
+-- `changes` say. `watch(time)`, if given, is asked after each update, and ends it by returning true.
+-- Returns the time it took.
+local function play_with_cpu(round, seconds, changes, watch, cpu)
+  cpu = cpu or Cpu.new()
+  for i = 1, util.round(seconds / DT) do
+    round:update(DT, intent(changes), cpu:intent(DT, round))
+    if watch and watch(i * DT) then return i * DT end
+  end
+  return seconds
+end
+
+tests["the CPU Captures free Cells in its own part of the Board"] = function()
+  local round = quiet_round(2)
+  play_with_cpu(round, 20)
+  equal(round.players[2].captured >= 9, true, "at least 9 Cells in 20 seconds, not " .. round.players[2].captured)
+  for x = 1, Board.COLS // 2 - 2 do
+    for y = 1, Board.ROWS do
+      equal(round.board:owns(x, y), x == 1 and y == 1, ("Ground at %d,%d, on your side"):format(x, y))
+    end
+  end
+end
+
+-- A round in which the CPU has its body at (x, y), with some Ground of its own there if `ground` lists it.
+local function round_with_cpu_at(x, y, ground)
+  local round = quiet_round(2)
+  round.players[2]:place(x, y)
+  own(round, ground or {})
+  return round, round.players[2]
+end
+
+tests["the CPU leaves the line of an aiming Dasher, but not before it can have seen it"] = function()
+  local round, cpu_body = round_with_cpu_at(13, 5)
+  local cpu, aimed_at = Cpu.new(), nil
+  play_with_cpu(round, 0.6, {}, nil, cpu)
+  equal(cpu_body.capturing, true, "it Captures")
+  local dasher = add_dasher(round, 9, 5)
+  local time = play_with_cpu(round, 5, {}, function(time)
+    if dasher.mood == "aiming" then aimed_at = aimed_at or time end
+    return aimed_at ~= nil and cpu_body.y ~= 5
+  end, cpu)
+  equal(time < 5, true, "it left")
+  local reaction = time - aimed_at
+  equal(reaction >= 0.25 and reaction <= 0.4, true, ("after 0.25 to 0.4 seconds, not %.2f"):format(reaction))
+  play_with_cpu(round, 1.5, {}, nil, cpu)
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["the CPU goes back to Ground from a Hunter that it can't finish a Capture before"] = function()
+  local round, cpu_body = round_with_cpu_at(13, 5, { { x = 14, y = 5 }, { x = 15, y = 5 } })
+  round.board.pressure = { { below = 1, hunter_speed = 1, interval = math.huge } }
+  local cpu = Cpu.new()
+  play_with_cpu(round, 0.5, {}, nil, cpu)
+  equal(cpu_body.capturing, true, "it Captures")
+  add_hunter(round, 9.5, 4.5)
+  local time = play_with_cpu(round, 3, {}, function() return cpu_body:is_safe(round.board) end, cpu)
+  equal(time < 1, true, "it is Safe in time")
+  equal(cell_of(cpu_body), "14,5", "cell")
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["the CPU makes room when you push into it, also from a Capture"] = function()
+  local function push_into_cpu_at(x, y, dx, dy)
+    local round, cpu_body = round_with_cpu_at(x, y)
+    local cpu, you = Cpu.new(), round.players[1]
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    equal(cpu_body.capturing, true, "it Captures")
+    you:place(x - dx, y - dy)
+    play_with_cpu(round, 0.7, { move_x = dx, move_y = dy }, nil, cpu)
+    equal((you.x - x) * dx + (you.y - y) * dy > 0, true, ("you got past %d,%d, going %d,%d"):format(x, y, dx, dy))
+  end
+  push_into_cpu_at(14, 5, 1, 0)
+  push_into_cpu_at(14, 5, 0, 1)
+  push_into_cpu_at(14, 5, 0, -1)
+  push_into_cpu_at(18, 6, 0, 1) -- along the edge, there is only one side to go to
+end
+
+tests["the CPU stays if its Capture is about to finish while you push"] = function()
+  local round, cpu_body = round_with_cpu_at(14, 5)
+  local cpu = Cpu.new()
+  play_with_cpu(round, 5, {}, function() return round.board:capture_progress(14, 5) > 0.7 end, cpu)
+  round.players[1]:place(13, 5)
+  play_with_cpu(round, 0.6, { move_x = 1 }, function() return round.board:owns(14, 5) or cpu_body.x ~= 14 end, cpu)
+  equal(round.board:owns(14, 5), true, "it finished its Capture first")
+  play_with_cpu(round, 1, { move_x = 1 }, nil, cpu)
+  equal(round.players[1].x > 14, true, "then it made room")
+end
+
+-- A round at the Goal, with the Door found at (12, 5) and all of the right half Ground.
+local function round_with_door()
+  local round, cpu_body = round_with_cpu_at(16, 8)
+  for x = 9, Board.COLS do
+    for y = 1, Board.ROWS do own(round, { { x = x, y = y } }) end
+  end
+  round.board.door = { x = 12, y = 5 }
+  round.board.goal = 0.4
+  round:update(DT, intent(), intent())
+  round.players[1]:place(12, 5)
+  return round, cpu_body
+end
+
+tests["the CPU doesn't leave before you, and soon after you"] = function()
+  local round, cpu_body = round_with_door()
+  local cpu = Cpu.new()
+  round.players[1]:place(10, 5)
+  play_with_cpu(round, 10, {}, nil, cpu)
+  equal(cpu_body.is_out, false, "is it Out while you wait")
+  equal(cpu_body.captured > 0, true, "it goes on Capturing")
+  round.players[1]:place(12, 5)
+  round:update(DT, intent(), cpu:intent(DT, round)) -- a new press leaves
+  local time = play_with_cpu(round, 6, { capture = true }, function() return round.outcome end, cpu)
+  equal(round.players[1].is_out, true, "you are Out")
+  equal(round.outcome, "cleared", "the Board")
+  equal(time < 5, true, "it took less than 5 seconds")
+end
+
+tests["the CPU leaves in any Form"] = function()
+  for size = 1, Forms.SQUARE do
+    local round, cpu_body = round_with_door()
+    cpu_body:place(15, 7)
+    cpu_body.size = size
+    round.players[1].is_out = true
+    play_with_cpu(round, 12, {}, function() return round.outcome end)
+    equal(round.outcome, "cleared", Forms.name(size))
+  end
+end
+
+tests["the CPU Captures in any Form"] = function()
+  for size = 1, Forms.SQUARE do
+    local round, cpu_body = round_with_cpu_at(16, 8)
+    cpu_body.size = size
+    play_with_cpu(round, 10)
+    equal(cpu_body.captured >= 3 * #cpu_body:cells(), true, ("%s took %d Cells"):format(Forms.name(size), cpu_body.captured))
+  end
+end
+
+tests["what is hidden changes nothing the CPU does"] = function()
+  local function way(shard, door)
+    math.randomseed(7)
+    local round, cpu_body = round_with_cpu_at(16, 8)
+    round.glints.wait = math.huge
+    round.board.shards = { [round.board:index(shard.x, shard.y)] = true }
+    round.board.door = door
+    local cells = {}
+    play_with_cpu(round, 6, {}, function()
+      if cells[#cells] ~= cell_of(cpu_body) then table.insert(cells, cell_of(cpu_body)) end
+    end)
+    return table.concat(cells, " ")
+  end
+  local expected = way({ x = 1, y = 9 }, { x = 2, y = 9 })
+  equal(way({ x = 17, y = 5 }, { x = 14, y = 10 }), expected, "its way with the Shard and the Door near it")
+end
+
+tests["with the CPU, the same seed gives the same Run"] = function()
+  local function play(seed)
+    math.randomseed(seed)
+    local round, cpu, trace = Round.new(Boards[1], 2), Cpu.new(), {}
+    play_with_cpu(round, 25, {}, function()
+      if #round.events > 0 then table.insert(trace, ("%s %.4f"):format(round.events[1].name, round.events[1].x or 0)) end
+    end, cpu)
+    return table.concat(trace, " ")
+  end
+  local first = play(3)
+  equal(play(3), first, "the same seed")
+  equal(play(4) == first, false, "another seed gives the same")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are

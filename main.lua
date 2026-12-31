@@ -3,6 +3,7 @@
 -- in World 2, the floor itself falls.
 
 local Controls = require("src.controls")
+local Cpu = require("src.cpu")
 local Feedback = require("src.feedback")
 local Forms = require("src.forms")
 local Join = require("src.join")
@@ -23,15 +24,15 @@ local MIDDLE = 160
 
 -- What outlives the game: the best Score of each kind of Run, once there is one, and `voice`,
 -- once you change it.
-local BEST = { "best_score", "best_score_for_two" } -- by the number of players
+local BEST = { alone = "best_score", two = "best_score_for_two", cpu = "best_score_with_cpu" }
 
 local function saved(game)
   game.saved = game.saved or neko.load() or {}
   return game.saved
 end
 
-local function best_score(game, count)
-  return saved(game)[BEST[count]] or 0
+local function best_score(game, kind)
+  return saved(game)[BEST[kind]] or 0
 end
 
 local function player_count(game)
@@ -40,9 +41,9 @@ end
 
 -- The Score so far is safe each time a card shows, also if you close the game then.
 local function save_best(game)
-  local score, count = game.run:score(), player_count(game)
-  if score <= best_score(game, count) then return end
-  saved(game)[BEST[count]] = score
+  local score = game.run:score()
+  if score <= best_score(game, game.kind) then return end
+  saved(game)[BEST[game.kind]] = score
   neko.save(saved(game))
 end
 
@@ -103,7 +104,7 @@ end
 local function draw_victory(game, cleared, prompt)
   local score, totals = game.run:score(), game.run:totals()
   Victory.draw(game.shown, game.run.round.players[1], {
-    score = score, best = best_score(game, 1), is_best = score > game.best_before,
+    score = score, best = best_score(game, game.kind), is_best = score > game.best_before,
     time = totals.time, hits = totals.hits,
   }, cleared, ("Press %s to %s"):format(key(input.BTN1), prompt))
 end
@@ -127,7 +128,7 @@ local function draw_result(game, title, color, prompt)
   local lines = {
     ("Points %d"):format(round.points),
     ("Score %d"):format(score),
-    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game, count)),
+    is_best and { "New record!", gfx.COLOR_GREEN } or ("Best %d"):format(best_score(game, game.kind)),
     ("Best multiplier x%d"):format(round.spree.highest),
     ("Time %d:%02d"):format(stats.time // 60, stats.time % 60 // 1),
     ("Hits taken %d"):format(stats.hits),
@@ -148,17 +149,20 @@ end
 
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
 
-local function start_run(game, count)
-  game.run = Run.new(count)
+-- `kind` is "alone", "two" for two people, or "cpu" for one beside a CPU Partner.
+local function start_run(game, kind)
+  game.kind = kind
+  game.run = Run.new(kind == "alone" and 1 or 2)
+  game.cpu = kind == "cpu" and Cpu.new() or nil
   game.title = nil -- it begins again when you come back to it
-  game.best_before = best_score(game, count) -- the one to beat, all through this Run
+  game.best_before = best_score(game, kind) -- the one to beat, all through this Run
   Music.play(game.music, { "jingle_start", Music.ROUND })
   Voice.say(game.voice, "ready")
   return "playing"
 end
 
 -- With the same players.
-local function play_again(game) return start_run(game, player_count(game)) end
+local function play_again(game) return start_run(game, game.kind) end
 
 -- `kept` is the Power whose Ranks you chose to keep, if there was a choice.
 local function continue_run(game, kept)
@@ -212,9 +216,18 @@ local function leave_board(game)
 end
 
 -- An intent for each player. Someone alone can use any device.
-local function read_intents(controls, count)
-  if count == 1 then return Controls.read(controls) end
-  return Controls.read(controls, 1), Controls.read(controls, 2)
+local function read_intents(game, dt)
+  local controls = game.controls
+  if game.kind == "alone" then return Controls.read(controls) end
+  return Controls.read(controls, 1), game.cpu and game.cpu:intent(dt, game.run.round) or Controls.read(controls, 2)
+end
+
+-- The numbers of the players whose device is lost.
+local function missing_players(game)
+  local missing = Controls.missing(player_count(game), game.cpu ~= nil)
+  -- Beside the CPU, any device can take the place of a lost one, also one with another number.
+  if game.cpu and #missing > 0 and #game.missing == 0 then Controls.free_players() end
+  return missing
 end
 
 local scenes = util.state_machine({
@@ -226,28 +239,22 @@ local scenes = util.state_machine({
     end,
     update = function(game, dt)
       Title.update(game.title, dt)
-      if Controls.pressed(input.BTN1) then return start_run(game, 1) end
+      if Controls.pressed(input.BTN1) then return start_run(game, "alone") end
       if Controls.pressed(input.BTN2) then return "help" end
       if Controls.pressed(input.BTN3) then return "join" end
     end,
     draw = function(game)
-      Title.draw(game.title, key(input.BTN1), key(input.BTN3), key(input.BTN2), best_score(game, 1))
+      Title.draw(game.title, key(input.BTN1), key(input.BTN3), key(input.BTN2), best_score(game, "alone"))
     end,
   },
   join = {
-    enter = function(game)
-      Controls.free_players()
-      game.joined = {} -- who had a device a frame ago: the press that joins mustn't do anything else
-    end,
+    enter = function(game) game.join = Join.new() end,
     update = function(game)
-      local was_full = game.joined[1] and game.joined[2]
-      for player = 1, 2 do
-        if game.joined[player] and Controls.pressed(input.BTN2, player) then return "title" end
-        if was_full and Controls.pressed(input.BTN1, player) then return start_run(game, 2) end
-        game.joined[player] = Controls.has_joined(player)
-      end
+      local choice = Join.update(game.join)
+      if choice == "start" then return start_run(game, Join.has_cpu(game.join) and "cpu" or "two") end
+      return choice
     end,
-    draw = Join.draw,
+    draw = function(game) Join.draw(game.join) end,
   },
   help = {
     update = function() if Controls.pressed(input.BTN1) or Controls.pressed(input.BTN2) then return "controls" end end,
@@ -264,9 +271,9 @@ local scenes = util.state_machine({
     end,
     update = function(game, dt)
       local was_waiting = #game.missing > 0
-      game.missing = Controls.missing(player_count(game))
+      game.missing = missing_players(game)
       if #game.missing > 0 or was_waiting then return end -- the press that joins mustn't do anything else
-      game.run.round:update(dt, read_intents(game.controls, player_count(game)))
+      game.run.round:update(dt, read_intents(game, dt))
       Feedback.update(game.juice, game.run.round, dt)
       Voice.hear(game.voice, game.run.round)
       local outcome = game.run:outcome()

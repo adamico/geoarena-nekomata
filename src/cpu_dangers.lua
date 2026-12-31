@@ -1,0 +1,198 @@
+-- How soon something could hurt a body, as far as the CPU Partner can tell from its view.
+-- Everything here is measured from now: what it sees is a little old, so it thinks ahead that far, as
+-- a person does.
+
+local Tuning = require("src.tuning")
+
+local Dangers = {}
+Dangers.__index = Dangers
+
+local TOUCH = 0.7 -- cells between a Monster and the middle of a cell of a body, when they touch
+local NEAR = 1.5 -- cells. This close to a Monster it is best not to be, whatever it is doing
+local LINE_COST, TOUCH_COST, NEAR_COST, SIGHT_COST = 60, 60, 12, 2 -- on the way: a step costs 6
+local AHEAD = math.cos(math.rad(50))
+local ALERT = { angry = true, curious = true } -- moods of a Hunter that comes closer
+local CHASING = { angry = true, lining_up = true } -- moods of one that has its Prey
+local NEVER = math.huge
+
+-- The cells a Dasher will rush over, with the seconds until it is there. Those it has passed are left out.
+local function add_line(dangers, monster)
+  local view = dangers.view
+  local dx, dy = util.round(math.cos(monster.angle)), util.round(math.sin(monster.angle))
+  local x, y = math.floor(monster.x) + 1, math.floor(monster.y) + 1
+  local start = -view.age
+  if monster.mood == "aiming" then start = start + math.max(0, Tuning.dasher_warning - monster.mood_age) end
+  local steps = 0
+  while view:has_floor(x, y) do
+    local seconds, i = start + steps / Tuning.dasher_dash_speed, view:index(x, y)
+    if seconds > -0.1 then
+      dangers.line[i] = math.min(dangers.line[i] or NEVER, math.max(0, seconds))
+      dangers.costs[i] = LINE_COST
+    end
+    x, y, steps = x + dx, y + dy, steps + 1
+  end
+end
+
+-- Around the spot (x, y): `cost(distance)` for each cell.
+local function add_costs(dangers, costs, x, y, reach, cost)
+  local view = dangers.view
+  for cy = math.max(1, math.floor(y - reach)), math.min(view.rows, math.ceil(y + reach) + 1) do
+    for cx = math.max(1, math.floor(x - reach)), math.min(view.cols, math.ceil(x + reach) + 1) do
+      local distance = math.sqrt((cx - 0.5 - x) ^ 2 + (cy - 0.5 - y) ^ 2)
+      if distance <= reach then
+        local i = view:index(cx, cy)
+        costs[i] = math.max(costs[i] or 0, cost(distance))
+      end
+    end
+  end
+end
+
+-- Where that Monster is by now, if it goes on as it did.
+local function by_now(view, monster)
+  local ahead = {}
+  for key, value in pairs(monster) do ahead[key] = value end
+  ahead.x = util.clamp(monster.x + monster.vx * view.age, 0, view.cols)
+  ahead.y = util.clamp(monster.y + monster.vy * view.age, 0, view.rows)
+  return ahead
+end
+
+function Dangers.new(view, me)
+  local dangers = setmetatable({
+    view = view,
+    me = me,
+    monsters = {}, -- those of the view that can hurt somebody, where they should be by now
+    known = {}, -- by the Noise and the cell index: { seconds, by }, as cell_seconds says
+    line = {}, -- cell index -> seconds until a Dasher that aims or dashes is there
+    costs = {}, -- cell index -> how bad it is to walk there, unless the whole body is on Ground
+    ghost_costs = {}, -- the same for the Ghost, also on Ground
+  }, Dangers)
+  for _, seen in ipairs(view.monsters) do
+    if not seen.is_harmless then
+      local monster = by_now(view, seen)
+      table.insert(dangers.monsters, monster)
+      local reach = monster.kind == "hunter" and Tuning.hunter_sight or NEAR
+      monster.is_after_partner = CHASING[monster.mood] and dangers:is_after_partner(monster)
+      local is_coming = ALERT[monster.mood] and not monster.is_after_partner
+      add_costs(dangers, dangers.costs, monster.x, monster.y, reach, function(distance)
+        return distance < TOUCH + 0.3 and TOUCH_COST or (distance <= NEAR or is_coming) and NEAR_COST or SIGHT_COST
+      end)
+      if monster.mood == "aiming" or monster.mood == "dashing" then add_line(dangers, seen) end
+    end
+  end
+  for _, warning in ipairs(view.warnings) do
+    add_costs(dangers, dangers.costs, warning.x, warning.y, NEAR, function() return NEAR_COST end)
+  end
+  if view.ghost then
+    add_costs(dangers, dangers.ghost_costs, view.ghost.x, view.ghost.y, 2 * NEAR, function(distance)
+      return distance <= NEAR and TOUCH_COST or NEAR_COST
+    end)
+  end
+  return dangers
+end
+
+local function distance_to(cell, x, y)
+  return math.sqrt((cell.x - 0.5 - x) ^ 2 + (cell.y - 0.5 - y) ^ 2)
+end
+
+local function nearest_distance(cells, x, y)
+  local nearest = NEVER
+  for _, cell in ipairs(cells) do nearest = math.min(nearest, distance_to(cell, x, y)) end
+  return nearest
+end
+
+-- Does that Monster face this cell?
+local function faces(monster, cell)
+  local dx, dy = cell.x - 0.5 - monster.x, cell.y - 0.5 - monster.y
+  return dx * math.cos(monster.angle) + dy * math.sin(monster.angle) >= math.sqrt(dx * dx + dy * dy) * AHEAD
+end
+
+local function faces_any(monster, cells)
+  for _, cell in ipairs(cells) do
+    if faces(monster, cell) then return true end
+  end
+  return false
+end
+
+-- Is that `monster` of the view after the Partner, and not after the CPU, as far as one can tell? It is if
+-- it faces them and they are the nearer, or the only one it faces.
+function Dangers:is_after_partner(monster)
+  local partner, me = self.view.partner, self.me
+  if partner.is_out or not faces_any(monster, partner.cells) then return false end
+  return not faces_any(monster, me.cells)
+    or nearest_distance(partner.cells, monster.x, monster.y) < nearest_distance(me.cells, monster.x, monster.y)
+end
+
+-- When a Hunter could be on that cell: only once it sees somebody there, hears them or comes already.
+local function hunter_seconds(dangers, hunter, cell, noise)
+  local distance = distance_to(cell, hunter.x, hunter.y)
+  local reach = math.max(Tuning.hunter_sight + 0.5, noise)
+  if hunter.is_after_partner then reach = NEAR end
+  if distance > reach then return NEVER end
+  return math.max(0, (distance - TOUCH) / dangers.view.hunter_speed)
+end
+
+-- When a Dasher that doesn't aim yet could be there: it has to notice somebody there, line up and aim first.
+local function dasher_seconds(dangers, dasher, cell, noise)
+  if dasher.mood == "resting" or dasher.mood == "aiming" or dasher.mood == "dashing" then return NEVER end
+  if dasher.is_after_partner then return NEVER end
+  local distance = distance_to(cell, dasher.x, dasher.y)
+  local seen = distance <= Tuning.dasher_sight and faces(dasher, cell)
+  if not seen and distance > noise and dasher.mood ~= "lining_up" then return NEVER end
+  local steps = math.min(math.abs(cell.x - 0.5 - dasher.x), math.abs(cell.y - 0.5 - dasher.y))
+  local wait = steps / Tuning.dasher_speed + Tuning.dasher_warning + distance / Tuning.dasher_dash_speed
+  return math.max(0, wait - dangers.view.age)
+end
+
+-- The Ghost goes along a row and then a column, with a pause before each.
+local function ghost_seconds(dangers, cell)
+  local ghost = dangers.view.ghost
+  if not ghost then return NEVER end
+  local dx, dy = math.abs(cell.x - 0.5 - ghost.x), math.abs(cell.y - 0.5 - ghost.y)
+  local pauses = dx > TOUCH and dy > TOUCH and Tuning.ghost_shortest_pause or 0
+  return math.max(0, math.max(0, dx + dy - TOUCH) / ghost.speed + pauses - dangers.view.age)
+end
+
+-- The same as Dangers:seconds for a single cell that isn't Ground, without the Ghost.
+local function cell_seconds(dangers, cell, noise)
+  local view, i = dangers.view, dangers.view:index(cell.x, cell.y)
+  local soonest, cause = NEVER, nil
+  local function add(seconds, by)
+    if seconds < soonest then soonest, cause = seconds, by end
+  end
+  add(dangers.line[i] or NEVER, "line")
+  for _, monster in ipairs(dangers.monsters) do
+    if monster.kind == "hunter" then add(hunter_seconds(dangers, monster, cell, noise), "hunter") end
+    if monster.kind == "dasher" then add(dasher_seconds(dangers, monster, cell, noise), "dasher") end
+  end
+  for _, warning in ipairs(view.warnings) do
+    if distance_to(cell, warning.x, warning.y) < NEAR then add(warning.left, "warning") end
+  end
+  return soonest, cause
+end
+
+-- The seconds until something could hurt a body that stays on these `cells`, math.huge if nothing will.
+-- With `noise`, it is a Capture that can be heard that far. The second value is what comes first: "ghost",
+-- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil.
+function Dangers:seconds(cells, noise)
+  noise = noise or 0
+  local soonest, cause = NEVER, nil
+  for _, cell in ipairs(cells) do
+    local seconds = ghost_seconds(self, cell)
+    if seconds < soonest then soonest, cause = seconds, "ghost" end
+  end
+  if self.view:is_all_ground(cells) then return soonest, cause end
+  -- Many bodies are tried on the same cells, so what comes to each is kept.
+  self.known[noise] = self.known[noise] or {}
+  local known = self.known[noise]
+  for _, cell in ipairs(cells) do
+    local i = self.view:index(cell.x, cell.y)
+    if not known[i] then
+      local seconds, by = cell_seconds(self, cell, noise)
+      known[i] = { seconds = seconds, by = by }
+    end
+    if known[i].seconds < soonest then soonest, cause = known[i].seconds, known[i].by end
+  end
+  return soonest, cause
+end
+
+return Dangers

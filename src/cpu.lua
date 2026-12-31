@@ -1,0 +1,118 @@
+-- The CPU Partner, who plays the second seat of a Run for two. It gives the same kind of intent as
+-- a device, so the rules don't know that it is there. It reads the Round and never writes to it, and
+-- draws nothing, plays nothing and never reads `input`. One of these lasts for one Run.
+--
+--   cpu_sight.lua    what it knows: the screen as it was a moment ago, and its own body as it is now
+--   cpu_dangers.lua  how soon something could hurt a body in some place
+--   cpu_way.lua      the ways over the Board for its whole Form
+--   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_capture.lua   what it can do: see CHOICES
+--
+-- Only cpu_sight.lua touches the Round. All others get what they know from the `cpu`:
+--
+--   view     what the screen showed, from cpu_sight.lua
+--   me       its own body, as it is now
+--   dangers  those in the view
+--   news     the events of the Round it has noticed since its last decision
+--   now      seconds since the Run began
+--   lane     the cells to keep clear of for a while, by index, or nil: see cpu_room.lua
+--   target   the spot it is going to, or is at, or nil
+
+local Controls = require("src.controls")
+local Dangers = require("src.cpu_dangers")
+local Sight = require("src.cpu_sight")
+local Way = require("src.cpu_way")
+
+local Cpu = {}
+Cpu.__index = Cpu
+
+local THINK_TIME = 0.1 -- seconds between two decisions, unless something changes before
+
+-- What to do next is decided here, and nowhere else: the first of these that has a plan gets its
+-- way, so the most urgent comes first. `choose(cpu)` returns nil, or a plan:
+--
+--   spot     where to go, a spot of cpu_way.lua. Without one it stays where it is
+--   hold     should it hold the capture button once it is there?
+--   changes  what else to put into the intent of this one update, such as { buy = true }
+local CHOICES = {
+  require("src.cpu_escape"),
+  require("src.cpu_room"),
+  require("src.cpu_leave"),
+  require("src.cpu_capture"),
+}
+
+function Cpu.new()
+  return setmetatable({ sight = Sight.new(), now = 0, plan = {}, news = {}, thought_at = -math.huge }, Cpu)
+end
+
+-- Goes over all spots its body can get to, the easiest to reach first: see cpu_way.lua.
+function Cpu:spread(visit)
+  Way.spread(self, visit)
+end
+
+-- The first of those spots that `test(spot, cells)` accepts, or nil.
+function Cpu:find(test)
+  local found
+  self:spread(function(spot)
+    if test(spot, spot:cells()) then found = spot end
+    return found ~= nil
+  end)
+  return found
+end
+
+-- Would a body on these cells be in the way of its Partner?
+function Cpu:is_in_lane(cells)
+  for _, cell in ipairs(cells) do
+    if self.lane and self.lane[self.view:index(cell.x, cell.y)] then return true end
+  end
+  return false
+end
+
+local function choose(cpu)
+  for _, choice in ipairs(CHOICES) do
+    local plan = choice.choose(cpu)
+    if plan then
+      plan.by = choice -- for whoever looks into why it does something
+      return plan
+    end
+  end
+  -- With nothing to do it waits on Ground.
+  if cpu.me.is_safe then return {} end
+  return { spot = cpu:find(function(_, cells) return cpu.view:is_all_ground(cells) end) }
+end
+
+-- What changes of its own body when it takes a step, a Turn or a Hit, or ends a Capture.
+local function posture(me)
+  return ("%d,%d,%d,%d,%d"):format(me.x, me.y, me.rotation, me.size, me.captured)
+end
+
+local function is_time_to_think(cpu)
+  local new = posture(cpu.me)
+  if new == cpu.posture and cpu.now - cpu.thought_at < THINK_TIME then return false end
+  cpu.posture, cpu.thought_at = new, cpu.now
+  return true
+end
+
+-- The intent for the next update of the `round`, `dt` seconds after the last.
+function Cpu:intent(dt, round)
+  self.now = self.now + dt
+  self.view, self.me = self.sight:look(dt, round)
+  local intent = Controls.idle()
+  if not self.view or self.me.is_out then return intent end
+  for _, event in ipairs(self.view.news) do table.insert(self.news, event) end
+  if is_time_to_think(self) then
+    self.dangers = Dangers.new(self.view, self.me)
+    self.plan = choose(self)
+    self.news = {}
+    self.target = self.plan.spot
+    for name, value in pairs(self.plan.changes or {}) do intent[name] = value end
+  end
+  local step = self.target and self.target:next_step(self.me)
+  if step then
+    intent.move_x, intent.move_y, intent.turn = step.dx, step.dy, step.turn
+  else
+    intent.capture = self.plan.hold == true
+  end
+  return intent
+end
+
+return Cpu

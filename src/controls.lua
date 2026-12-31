@@ -104,10 +104,12 @@ function Controls.has_joined(player)
 end
 
 -- The numbers of those in a Run for `count` players who have no device, or no longer. Someone
--- who plays alone can use any device, so they are never missing.
-function Controls.missing(count)
+-- who plays alone can use any device, so they are never missing. Nor is the CPU, if the second of
+-- them `is_cpu`.
+function Controls.missing(count, is_cpu)
   local numbers = {}
   if count == 1 then return numbers end
+  if is_cpu then count = 1 end
   for player = 1, count do
     if not Controls.has_joined(player) then table.insert(numbers, player) end
   end

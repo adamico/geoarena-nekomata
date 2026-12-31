@@ -147,6 +147,10 @@ local Tuning = {
   ghost_pause_cut = 0.05, -- ...and what each slide takes off...
   ghost_shortest_pause = 0.2, -- ...down to this
 
+  -- The CPU Partner
+  cpu_reaction = 0.25, -- how old what it sees is
+  cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
+
   -- The voice
   voice_delay = 0.1, -- after the sound of what it speaks about
   voice_amp = 1.5,
