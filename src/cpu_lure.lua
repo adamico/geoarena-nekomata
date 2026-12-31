@@ -121,7 +121,8 @@ local function safety_test(cpu)
     return noticed[spot]
   end
   return function(spot)
-    return time_noticed(spot) ~= false and cpu.dangers.ghost:seconds_to(spot) > spot.seconds + FROM_GHOST
+    local respite = spot.seconds + FROM_GHOST
+    return time_noticed(spot) ~= false and cpu.dangers.ghost:seconds_to(spot, respite) >= respite
   end
 end
 

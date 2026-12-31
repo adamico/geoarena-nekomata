@@ -71,11 +71,12 @@ local function rate(cpu, prices, spot, highest)
   value = value * (1 + PER_SIDE * math.min(sides, MOST_SIDES)) / (spot.effort + time + SETTLE)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
-  local quiet, cause = cpu.dangers:seconds_to(spot, cpu.me.noise)
+  local needed = spot.seconds + time + SPARE
+  local quiet, cause = cpu.dangers:seconds_to(spot, cpu.me.noise, needed)
   local idle = cpu.now - (cpu.captured_at or 0)
   local patience = math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
   if cause == "ghost" then patience = 1 end -- there it knows better what comes
-  if quiet >= (spot.seconds + time + SPARE) * patience then return value end
+  if quiet >= needed * patience then return value end
   return cause == "dasher" and value * HEARD or 0
 end
 

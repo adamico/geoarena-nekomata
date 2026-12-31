@@ -163,9 +163,9 @@ local function cell_seconds(dangers, cell, noise)
   return soonest, cause
 end
 
--- What comes first to a body on these `cells`: the Ghost, `soonest` from now, or a Monster.
-local function with_monsters(dangers, cells, noise, soonest)
-  local cause = soonest < NEVER and "ghost" or nil
+-- The seconds until a Monster could hurt a body that stays on these `cells`, and what it is.
+local function monster_seconds(dangers, cells, noise)
+  local soonest, cause = NEVER, nil
   if dangers.view:is_all_ground(cells) then return soonest, cause end
   -- Many bodies are tried on the same cells, so what comes to each is kept.
   dangers.known[noise] = dangers.known[noise] or {}
@@ -185,17 +185,24 @@ end
 -- With `noise`, it is a Capture that can be heard that far. The second value is what comes first: "ghost",
 -- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil.
 function Dangers:seconds(cells, noise)
-  return with_monsters(self, cells, noise or 0, self.ghost:seconds(cells))
+  local seconds, cause = monster_seconds(self, cells, noise or 0)
+  local ghost = self.ghost:seconds(cells)
+  if ghost < NEVER and ghost <= seconds then return ghost, "ghost" end
+  return seconds, cause
 end
 
 -- The same without the Ghost.
 function Dangers:seconds_beside_ghost(cells)
-  return with_monsters(self, cells, 0, NEVER)
+  return monster_seconds(self, cells, 0)
 end
 
--- The same for a body that goes to that `spot` now, which the Ghost follows on its way.
-function Dangers:seconds_to(spot, noise)
-  return with_monsters(self, spot:cells(), noise or 0, self.ghost:seconds_to(spot))
+-- The same as Dangers:seconds for a body that goes to that `spot` now, which the Ghost follows on its way. If it
+-- doesn't matter when the Ghost comes after a `limit`, saying so saves a lot of time.
+function Dangers:seconds_to(spot, noise, limit)
+  local seconds, cause = monster_seconds(self, spot:cells(), noise or 0)
+  local ghost = self.ghost:seconds_to(spot, math.min(seconds, limit or NEVER) + 1e-6)
+  if ghost < NEVER and ghost <= seconds then return ghost, "ghost" end
+  return seconds, cause
 end
 
 return Dangers

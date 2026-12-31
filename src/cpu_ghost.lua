@@ -40,7 +40,7 @@ end
 
 -- What it is doing now counts as a slide too, of no length if it pauses.
 function Foresight.new(view)
-  local ghost, foresight = view.ghost, setmetatable({ partner = view.partner, stops = {} }, Foresight)
+  local ghost, foresight = view.ghost, setmetatable({ partner = view.partner, arrivals = {} }, Foresight)
   if not ghost then return foresight end
   if ghost.mood == "sliding" then
     foresight.now = slide(ghost.x, ghost.y, ghost.to_x, ghost.to_y, -view.age, ghost.slides)
@@ -79,45 +79,49 @@ local function aim(foresight, x, y, cells)
   return pivot.x - 0.5, pivot.y - 0.5
 end
 
--- The seconds until it touches a body that is on the `cells` of each of these `stops` from the time `at` on, until it
--- goes on to the next one, or math.huge if that is far off. It follows wherever the body goes.
-local function follow(foresight, stops)
-  local leg = foresight.now
-  while leg and leg.start < FAR_AHEAD do
-    local aimed_at = stops[1].cells
-    for i, stop in ipairs(stops) do
-      if stop.at >= leg.finish then break end
-      aimed_at = stop.cells
-      local to = stops[i + 1] and stops[i + 1].at or NEVER
-      local seconds = to > leg.start and meets(leg, stop.cells, stop.at, to) or NEVER
-      if seconds < NEVER then return seconds end
-    end
-    local x, y = aim(foresight, leg.to_x, leg.to_y, aimed_at)
+-- Follow it from `leg` on while a body is on these `cells`, between the times `from` and `to`. It aims at the body
+-- each time it pauses. Returns the slide it is in at the end, or nil if that is far off, and the seconds
+-- until it touches the body, or NEVER.
+local function follow(foresight, leg, cells, from, to)
+  while leg do
+    local seconds = to > leg.start and meets(leg, cells, from, to) or NEVER
+    if seconds < NEVER then return nil, seconds end
+    if leg.finish > to then return leg, NEVER end
+    local x, y = aim(foresight, leg.to_x, leg.to_y, cells)
     if math.abs(x - leg.to_x) >= math.abs(y - leg.to_y) then y = leg.to_y else x = leg.to_x end
-    leg = slide(leg.to_x, leg.to_y, x, y, leg.finish, leg.slides + 1)
+    leg = leg.finish < FAR_AHEAD and slide(leg.to_x, leg.to_y, x, y, leg.finish, leg.slides + 1) or nil
   end
-  return NEVER
+  return nil, NEVER
 end
 
--- The same for a body that stays on these cells.
+-- The seconds until it touches a body that stays on these `cells`, or math.huge if that is far off.
 function Foresight:seconds(cells)
-  return follow(self, { { at = 0, cells = cells } })
+  local _, seconds = follow(self, self.now, cells, 0, NEVER)
+  return seconds
 end
 
--- The stops of a body on its way to that `spot`. Those of the way to each spot are kept, as many share one.
-local function stops_to(foresight, spot)
-  local stops = foresight.stops[spot]
-  if stops then return stops end
-  stops = spot.before and { table.unpack(stops_to(foresight, spot.before)) } or {}
-  table.insert(stops, { at = spot.seconds, cells = spot:cells() })
-  foresight.stops[spot] = stops
-  return stops
+-- What `follow` says for a body that gets to that `spot` now. Many ways share their first steps, so it is
+-- worked out once for each spot.
+local function arrival(foresight, spot)
+  if not spot.before then return foresight.now, NEVER end
+  local known = foresight.arrivals[spot]
+  if not known then
+    local leg, seconds = arrival(foresight, spot.before)
+    if leg then leg, seconds = follow(foresight, leg, spot.before:cells(), spot.before.seconds, spot.seconds) end
+    known = { leg = leg, seconds = seconds }
+    foresight.arrivals[spot] = known
+  end
+  return known.leg, known.seconds
 end
 
--- The same for one that goes to that `spot` now, and stays there.
-function Foresight:seconds_to(spot)
+-- The same as Foresight:seconds for one that goes to that `spot` now, and stays there. It looks no further ahead
+-- than `limit`, if there is one: what comes later is as good as never.
+function Foresight:seconds_to(spot, limit)
   if not self.now then return NEVER end
-  return follow(self, stops_to(self, spot))
+  local leg, seconds = arrival(self, spot)
+  if not leg then return seconds end
+  leg, seconds = follow(self, leg, spot:cells(), spot.seconds, limit or NEVER)
+  return seconds
 end
 
 -- The spots it goes over until it pauses next, one for each cell.

@@ -25,7 +25,7 @@ end
 local function refuge(cpu)
   local best, longest = nil, -math.huge
   local found = cpu:find(function(spot)
-    local seconds = cpu.dangers:seconds_to(spot)
+    local seconds = cpu.dangers:seconds_to(spot, 0, spot.seconds + RESPITE)
     if seconds - spot.seconds > longest then best, longest = spot, seconds - spot.seconds end
     return seconds > spot.seconds + RESPITE
   end)
@@ -34,7 +34,8 @@ end
 
 -- Can it go to that `spot` without having to turn back at once?
 function Escape.is_quiet(cpu, spot)
-  return cpu.dangers:seconds_to(spot) > spot.seconds + ON_THE_MOVE + SPARE
+  local needed = spot.seconds + ON_THE_MOVE + SPARE
+  return cpu.dangers:seconds_to(spot, 0, needed) > needed
 end
 
 -- Can it pass everything on its way to that `spot`, before the Monsters get there? `care` is how sure it wants to

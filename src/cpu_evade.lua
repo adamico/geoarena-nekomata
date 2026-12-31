@@ -15,7 +15,7 @@ function Evade.way(cpu)
   local enough = cpu.target and GOOD_ENOUGH + LOYALTY or GOOD_ENOUGH
   cpu:spread(function(spot)
     if spot.rotation ~= cpu.me.rotation then return false end -- to Turn as well gains nothing
-    local seconds = cpu.dangers:seconds_to(spot)
+    local seconds = cpu.dangers:seconds_to(spot, 0, spot.seconds + RESPITE)
     if seconds >= spot.seconds + RESPITE then seconds = GOOD_ENOUGH end
     if spot:is_same(cpu.target) then seconds = seconds + LOYALTY end
     if seconds > longest then best, longest = spot, seconds end

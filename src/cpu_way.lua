@@ -24,15 +24,24 @@ for size = Forms.DOT, Forms.SQUARE do
     local cells, x, y = Forms.cells(size, rotation, 0, 0), 0, 0
     for _, cell in ipairs(cells) do x, y = x + cell.x / #cells, y + cell.y / #cells end
     cells.middle_x, cells.middle_y = x - 0.5, y - 0.5
+    cells.left, cells.right, cells.top, cells.bottom = 0, 0, 0, 0 -- how far it reaches from the Pivot
+    for _, cell in ipairs(cells) do
+      cells.left, cells.right = math.min(cells.left, cell.x), math.max(cells.right, cell.x)
+      cells.top, cells.bottom = math.min(cells.top, cell.y), math.max(cells.bottom, cell.y)
+    end
     OUTLINES[size][rotation] = cells
   end
 end
 
+-- Whoever asks gets the same list, so it isn't to be changed.
 function Spot:cells()
-  local cells = {}
+  local cells = self.place.cells
+  if cells then return cells end
+  cells = {}
   for i, offset in ipairs(OUTLINES[self.size][self.rotation]) do
     cells[i] = { x = self.x + offset.x, y = self.y + offset.y }
   end
+  self.place.cells = cells
   return cells
 end
 
@@ -100,22 +109,32 @@ function Way.spread(cpu)
   local owned, costs, ghost_costs, cols, rows = view.owned, dangers.costs, dangers.ghost_costs, view.cols, view.rows
   local can_turn = Forms.can_turn(me.size)
 
+  local pits, fallen = view.pits, view.fallen
+
   -- What it costs to be there besides the way, or nil if there is no room. And the danger to a body that
-  -- is on its way from there to a cell that isn't Ground.
+  -- is on its way from there to a cell that isn't Ground. This runs for every spot, so it does without calls.
   local function price(x, y, rotation)
-    if not view:has_floor(x, y) then return nil end
+    local outline, pivot = outlines[rotation], (y - 1) * cols + x
+    if x + outline.left < 1 or x + outline.right > cols or y + outline.top < 1 or y + outline.bottom > rows
+      or pits[pivot] or fallen[pivot] then
+      return nil
+    end
     local worst, always, free, in_lane, is_shunned, indices = 0, 0, 0, false, false, {}
-    for n, offset in ipairs(outlines[rotation]) do
-      local cx, cy = x + offset.x, y + offset.y
-      local i = (cy - 1) * cols + cx
-      if cx < 1 or cx > cols or cy < 1 or cy > rows or taken[i] then return nil end
-      worst, always = math.max(worst, costs[i] or 0), math.max(always, ghost_costs[i] or 0)
-      in_lane, is_shunned = in_lane or lane[i] == true, is_shunned or shuns[i] == true
+    for n = 1, #outline do
+      local offset = outline[n]
+      local i = pivot + offset.y * cols + offset.x
+      if taken[i] then return nil end
+      local cost, ghost_cost = costs[i], ghost_costs[i]
+      if cost and cost > worst then worst = cost end
+      if ghost_cost and ghost_cost > always then always = ghost_cost end
+      if lane[i] then in_lane = true end
+      if shuns[i] then is_shunned = true end
       if not owned[i] then free = free + 1 end
       indices[n] = i
     end
     local on_ground = free == 0
-    local cost = (on_ground and always or math.max(worst, always)) + ((in_lane or is_shunned) and LANE_COST or 0)
+    local cost = (on_ground or always > worst) and always or worst
+    if in_lane or is_shunned then cost = cost + LANE_COST end
     return {
       cost = cost, indices = indices, free = free, in_lane = in_lane, is_shunned = is_shunned,
       on_ground = on_ground, behind = on_ground and worst or 0,
@@ -124,29 +143,38 @@ function Way.spread(cpu)
 
   local start = setmetatable({
     x = me.x, y = me.y, rotation = me.rotation, size = me.size, seconds = 0, effort = 0,
+    key = view:index(me.x, me.y) * 4 + me.rotation,
     place = price(me.x, me.y, me.rotation) or { cost = 0, indices = {}, free = 0, behind = 0 },
   }, Spot)
   local buckets, waiting, cost = { [0] = { start } }, 1, 0 -- the spots to go on from, by their cost
   local done, places, cheapest = {}, {}, {} -- by where the spot is, and its rotation
 
+  local step_time = 1 / me.speed
   local function add(before, move)
     local x, y, rotation = before.x + move.dx, before.y + move.dy, (before.rotation + move.turn) % 4
-    if not view:has(x, y) then return end
-    local key = view:index(x, y) * 4 + rotation
+    if x < 1 or x > cols or y < 1 or y > rows then return end
+    local key = ((y - 1) * cols + x) * 4 + rotation -- where it is
     if done[key] then return end
-    if places[key] == nil then places[key] = price(x, y, rotation) or false end
     local place = places[key]
+    if place == nil then
+      place = price(x, y, rotation) or false
+      places[key] = place
+    end
     if not place then return end
     local is_turn = move.turn ~= 0
     local total = cost + (is_turn and TURN or STEP) + place.cost + (place.on_ground and 0 or before.place.behind)
     if total >= (cheapest[key] or math.huge) then return end
     cheapest[key] = total
-    buckets[total] = buckets[total] or {}
     waiting = waiting + 1
-    table.insert(buckets[total], setmetatable({
+    local bucket = buckets[total]
+    if not bucket then
+      bucket = {}
+      buckets[total] = bucket
+    end
+    bucket[#bucket + 1] = setmetatable({
       x = x, y = y, rotation = rotation, size = me.size, before = before, move = move, place = place,
-      seconds = before.seconds + (is_turn and TURN_TIME or 1 / me.speed), effort = total / STEP / me.speed,
-    }, Spot))
+      seconds = before.seconds + (is_turn and TURN_TIME or step_time), effort = total / STEP / me.speed, key = key,
+    }, Spot)
   end
 
   local place_in_bucket = 0
@@ -159,7 +187,7 @@ function Way.spread(cpu)
         cost, place_in_bucket = cost + 1, 0
       else
         waiting = waiting - 1
-        local key = view:index(spot.x, spot.y) * 4 + spot.rotation
+        local key = spot.key
         if not done[key] then
           done[key] = true
           for _, move in ipairs(STEPS) do add(spot, move) end

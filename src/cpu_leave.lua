@@ -35,7 +35,8 @@ end
 
 -- Can it go to that `spot` and leave, before anything gets it? `care` is how sure it wants to be, from 0 to 1.
 local function is_clear(cpu, spot, care)
-  if cpu.dangers:seconds_to(spot) < (spot.seconds + time_there(cpu, spot) + SPARE) * care then return false end
+  local needed = (spot.seconds + time_there(cpu, spot) + SPARE) * care
+  if cpu.dangers:seconds_to(spot, 0, needed) < needed then return false end
   return Escape.can_pass(cpu, spot, care)
 end
 
