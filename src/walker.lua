@@ -105,18 +105,27 @@ end
 -- cell it stays in its own. `thrower` is the player who threw it, if it was one alone.
 function Walker.throw_back(monster, nx, ny, round, thrower)
   local landing = { x = monster.x + nx * Tuning.bounce_distance, y = monster.y + ny * Tuning.bounce_distance }
-  local nearest = math.huge
-  monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
+  local cells = {}
   for y = 0.5, Board.ROWS do
     for x = 0.5, Board.COLS do
-      local distance = util.vec_dist(landing, { x = x, y = y })
-      if distance < nearest and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
-        and is_floor_between(round, monster.x, monster.y, x, y)
-        and not is_body_between(round, thrower, monster.x, monster.y, x, y) then
-        nearest, monster.goal_x, monster.goal_y = distance, x, y
-      end
+      table.insert(cells, { x = x, y = y, distance = util.vec_dist(landing, { x = x, y = y }), place = #cells })
     end
   end
+  table.sort(cells, function(a, b)
+    if a.distance ~= b.distance then return a.distance < b.distance end
+    return a.place < b.place
+  end)
+  -- The nearest first: to look at the whole way to each of them takes longer than a frame.
+  for _, cell in ipairs(cells) do
+    local x, y = cell.x, cell.y
+    if not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
+      and is_floor_between(round, monster.x, monster.y, x, y)
+      and not is_body_between(round, thrower, monster.x, monster.y, x, y) then
+      monster.goal_x, monster.goal_y = x, y
+      return
+    end
+  end
+  monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
 end
 
 return Walker
