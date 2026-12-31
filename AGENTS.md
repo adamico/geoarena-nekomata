@@ -10,14 +10,14 @@ Mode: code
 
 Geoarena is a single-screen arcade puzzle/shooter: capture 60% of the floor
 while Monsters come for the noise, then find the Door out. World 1
-ends with its Boss, and World 2 follows in the same Run. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
+ends with its Boss, and Worlds 2 and 3 follow in the same Run. Use the words in `GLOSSARY.md`, and read `docs/adr/` before
 changing a rule. This repository is the game's only home: older versions for other
 engines are not maintained.
 
-- **Boards** are data in `src/boards.lua` (World 1) and `src/world_2.lua` (World 2): their Goal or Boss and
-  Pressure, and in World 2 their floor and the patches that can Collapse. `src/run.lua` plays both Worlds in order and carries
+- **Boards** are data in `src/boards.lua` (World 1), `src/world_2.lua` and `src/world_3.lua`: their Goal or Boss and
+  Pressure, in Worlds 2 and 3 their floor, and in World 2 the patches that can Collapse. `src/run.lua` plays the three Worlds in order and carries
   the player over, who starts each Board as a Dot and keeps the Ranks of one Power.
-  Board 1 is frozen: don't change its numbers. `src/world_3.lua` has the Boards of World 3, which no Run plays yet.
+  Board 1 is frozen: don't change its numbers.
 - **Rules** (`run`, `round`, `board`, `player`, `power_bar`, `spree`, `hunter`, `dasher`, `exploder`, `blighter`, its `egg` and `larva`,
   `walker` (what those from the Dasher on share), `boss`, `stomper`, `shockwave`, `gatekeeper`,
   `gatekeeper_way` (where it goes), `pull` (of its gate), `rival`, `rival_way`, `shove` (what holds for both bodies), `patch`, `search` (the way over the grid), `collapse`, `blight` (Hearts and what they take), `ghost`, `forms`)

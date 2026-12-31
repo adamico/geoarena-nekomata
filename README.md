@@ -27,8 +27,9 @@ You need a keyboard or a gamepad. The "how to play" pages show the controls for 
   speed, laser or shield.
 - Captures give points, and killing monsters raises the multiplier.
 - Once you own 60% of the board, find the hidden door to leave. Don't stay too long!
-- Clear two boards, then beat the boss. After that the floor starts to fall: watch for the
-  shaking. You have three lives.
+- Clear two boards, then beat the boss. That makes a world, and there are three. In the second
+  the floor starts to fall: watch for the shaking. In the third your ground turns purple:
+  capture the heart it spreads from to win it back. You have three lives.
 
 You can change the keys in the pause menu. Until you do, it shows the engine's
 default keys for capture, buy and fire. The pause menu also changes the voice: female, male

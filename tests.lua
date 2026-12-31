@@ -1273,16 +1273,39 @@ tests["beating the Stomper leads to World 2, with your Lives, your Score and one
   equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "310", "Ranks")
 end
 
-tests["a Run plays every Board of World 1 and then of World 2"] = function()
-  local game, outcomes = Run.new(), {}
-  for _ = 1, #Boards + #World2 do
+tests["beating the Gatekeeper leads to World 3, with your Lives, your Score and one Power's Ranks"] = function()
+  local game = Run.new()
+  game.world, game.place, game.round = 2, #World2, Round.new(World2[#World2])
+  local round = game.round
+  round:destroy_boss()
+  round:hide_door_under({ { x = 2, y = 2 } })
+  leave(round)
+  equal(game:outcome(), "world_cleared", "outcome")
+  local player = round.player
+  round.points = 1230
+  player.lives, player.ranks = 2, { speed = 1, capture = 3, laser = 2 }
+  game:advance("capture")
+  round, player = game.round, game.round.player
+  equal(game.world .. "-" .. game.place, "3-1", "World and Board")
+  equal(player.x .. "," .. player.y, "1,4", "the Cell you start on")
+  equal(player.lives, 2, "Lives")
+  equal(game:score(), 1230, "Score")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "131", "Ranks")
+  equal(game:outcome(), nil, "outcome on the new Board")
+end
+
+tests["a Run plays every Board of the three Worlds, and ends after the last"] = function()
+  local game = Run.new()
+  local expected = {
+    { Boards[1], "board_cleared" }, { Boards[2], "board_cleared" }, { Boards[3], "world_cleared" },
+    { World2[1], "board_cleared" }, { World2[2], "board_cleared" }, { World2[3], "world_cleared" },
+    { World3[1], "board_cleared" }, { World3[2], "board_cleared" }, { World3[3], "run_cleared" },
+  }
+  for place, board in ipairs(expected) do
+    equal(game.round.board.pressure, board[1].pressure, "pressure of Board " .. place)
     game.round.outcome = "cleared"
-    table.insert(outcomes, game:outcome())
-    if game:outcome() ~= "run_cleared" then game:advance() end
-  end
-  for place, outcome in ipairs(outcomes) do
-    local expected = place == #Boards and "world_cleared" or place == #outcomes and "run_cleared" or "board_cleared"
-    equal(outcome, expected, "outcome of Board " .. place)
+    equal(game:outcome(), board[2], "outcome of Board " .. place)
+    if place < #expected then game:advance() end
   end
 end
 

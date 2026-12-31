@@ -1,6 +1,6 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
 -- and leave before the Ghost gets you, then use your ground to beat the Boss. After it,
--- in World 2, the floor itself falls.
+-- in World 2, the floor itself falls, and in World 3 your ground is attacked.
 
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
