@@ -284,11 +284,13 @@ function Player:take_hit(board, start_x, start_y, deadly)
     return "piece"
   end
   self.lives = self.lives - 1
+  local had_ranks = false
   for power, rank in pairs(self.ranks) do
+    had_ranks = had_ranks or rank > 0
     self.ranks[power] = math.max(0, rank - 1)
   end
   self:place(start_x, start_y)
-  return "life"
+  return "life", had_ranks
 end
 
 -- Where shots leave from when aiming at (aim_x, aim_y): one per body cell with
