@@ -51,6 +51,9 @@ function Spot:free_count() return self.place.free end
 -- Would it be in the way of its Partner there?
 function Spot:is_in_lane() return self.place.in_lane end
 
+-- Would it pick up a Shard there that it leaves to its Partner?
+function Spot:is_shunned() return self.place.is_shunned end
+
 local function is_at(spot, body)
   return spot.x == body.x and spot.y == body.y and spot.rotation == body.rotation
 end
@@ -114,7 +117,7 @@ function Way.spread(cpu)
     local on_ground = free == 0
     local cost = (on_ground and always or math.max(worst, always)) + ((in_lane or is_shunned) and LANE_COST or 0)
     return {
-      cost = cost, indices = indices, free = free, in_lane = in_lane,
+      cost = cost, indices = indices, free = free, in_lane = in_lane, is_shunned = is_shunned,
       on_ground = on_ground, behind = on_ground and worst or 0,
     }
   end

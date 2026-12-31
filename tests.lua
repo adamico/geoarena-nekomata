@@ -7872,6 +7872,22 @@ tests["the CPU leaves neither a free Cell nor its way over Ground for a Crush"] 
   equal(goes_behind(15, 6, {}), false, "it is three steps away")
 end
 
+tests["the CPU takes no Shard that it leaves to you for a Crush"] = function()
+  -- Who has taken the Shard on the floor at (shard_x, 5) after a while, with the CPU's body at (x, y)?
+  local function taker(x, y, shard_x, lit)
+    local round, cpu_body = round_with_monster_beside_you(x, y)
+    for _ = 1, lit do cpu_body.bar:advance() end
+    show_shard(round, shard_x, 5, true)
+    local who
+    play_with_cpu(round, 3, {}, function() who = who or shard_taker(round, shard_x, 5) end)
+    return who
+  end
+  equal(taker(14, 6, 13, 0), nil, "where it would stand behind the Monster, no closer to it than to you")
+  equal(taker(15, 5, 14, 2), nil, "on its way there, and past the Slot it wants")
+  equal(taker(15, 5, 14, 0), 2, "one it can use, closer to it than to you")
+  equal(taker(13, 5, 12, 0), nil, "under the Monster between you")
+end
+
 tests["the CPU ends a Capture that is nearly done before it helps with a Crush"] = function()
   local round, cpu_body = round_with_monster_beside_you(14, 6)
   round.monsters = {}

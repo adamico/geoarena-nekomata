@@ -61,11 +61,12 @@ local function is_wall(cpu, cells, seconds)
   return false
 end
 
--- How many steps it takes to get to that `spot`, or nil if that isn't over Ground all the way.
+-- How many steps it takes to get to that `spot`, or nil if that isn't over Ground all the way, or takes a Shard
+-- it leaves to you.
 local function steps_to(spot)
   local steps = 0
   while spot do
-    if spot:free_count() > 0 then return nil end
+    if spot:free_count() > 0 or spot:is_shunned() then return nil end
     if spot.move and spot.move.turn == 0 then steps = steps + 1 end
     spot = spot.before
   end
@@ -91,7 +92,9 @@ local function step_in(cpu)
   cpu:spread(function(spot)
     if not spot.before then return false end
     if spot.effort > 1 then return true end
-    if spot.before.before or spot.move.turn ~= 0 or spot:free_count() > 0 then return false end
+    if spot.before.before or spot.move.turn ~= 0 or spot:free_count() > 0 or spot:is_shunned() then
+      return false
+    end
     if not Escape.is_quiet(cpu, spot) then return false end
     local dx, dy = spot.move.dx, spot.move.dy
     for _, cell in ipairs(monster_cells(cpu, 0)) do
