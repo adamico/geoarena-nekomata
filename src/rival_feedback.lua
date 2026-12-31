@@ -2,8 +2,8 @@
 -- Boss in feedback.lua. boss.lua says what it needs to have.
 --
 -- `juice.beam` is its last shot, for rival_view.lua: the `cells` it went through, whether
--- those are in a row (`is_level`) or a column, and when. `juice.your_fall` is you on your way down
--- after its Shove, for view.lua.
+-- those are in a row (`is_level`) or a column, and when. `juice.lost_body` is your body
+-- after its last Shove, for view.lua: it falls into the `hole`, or without one is Crushed.
 
 local Juice = require("src.juice")
 local Tuning = require("src.tuning")
@@ -12,7 +12,7 @@ local RivalFeedback = {}
 
 local blip, noise, float, hint = Juice.blip, Juice.noise, Juice.float, Juice.hint
 
-RivalFeedback.killers = { shoved = "SHOVED OFF THE FLOOR!" }
+RivalFeedback.killers = { shoved = "SHOVED OFF THE FLOOR!", crushed = "CRUSHED!" }
 
 local HINTS = {
   yours = "ON YOUR GROUND YOU CAN SHOVE IT OFF THE FLOOR!",
@@ -30,7 +30,7 @@ function RivalFeedback.above(event)
   return { x = event.x, y = event.y - 1.6 }
 end
 
--- The text of a lost Life: clear of your fall.
+-- The text of a lost Life: clear of your body.
 function RivalFeedback.beside(event)
   return { x = event.x, y = event.y > 2.5 and event.y - 1.5 or event.y + 2 }
 end
@@ -39,6 +39,14 @@ local function flash(juice, cells, color, time)
   for _, cell in ipairs(cells) do
     table.insert(juice.flashes, { x = cell.x - 0.5, y = cell.y - 0.5, color = color, left = time, duration = time })
   end
+end
+
+-- For view.lua: how your body went.
+local function lose_body(juice, event, time)
+  local how = event.detail
+  juice.lost_body = {
+    x = event.x, y = event.y, dx = how.dx, dy = how.dy, cells = how.cells, hole = how.hole, left = time, duration = time,
+  }
 end
 
 RivalFeedback.reactions = {
@@ -57,12 +65,12 @@ RivalFeedback.reactions = {
     effect.screen_shake(0.15, 2)
   end,
   you_fell = function(juice, event)
-    local fall = event.detail
-    juice.your_fall = {
-      x = event.x, y = event.y, dx = fall.dx, dy = fall.dy, cells = fall.cells, hole = fall.hole,
-      left = Tuning.your_fall, duration = Tuning.your_fall,
-    }
+    lose_body(juice, event, Tuning.your_fall)
     synth.sfx(blip(880, Tuning.your_fall * 1000, -36, 0.5))
+  end,
+  you_were_crushed = function(juice, event)
+    lose_body(juice, event, Tuning.your_crush)
+    synth.sfx(blip(110, 260, -12, 0.55)) -- the thud of every Crush
   end,
   too_small = function(juice) hint(juice, "small", HINTS.small) end,
   rival_fell = function(juice, event, round)

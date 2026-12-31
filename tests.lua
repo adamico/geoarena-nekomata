@@ -6173,7 +6173,7 @@ tests["rival: the screen explains the Shove, its marks and its laser, and what t
   stand(round, 6, 9)
   local said = texts_during(round, juice, 7)
   equal(said["ON BLIGHT IT CAN SHOVE YOU OFF THE FLOOR!"], true, "on Blight")
-  equal(said["SHOVED OFF THE FLOOR! -1 LIFE"], true, "what took a Life")
+  equal(said["CRUSHED! -1 LIFE"], true, "what took a Life")
 
   local rival
   round, rival = still_rival_round(9, 5)
@@ -6396,11 +6396,17 @@ tests["shove: you fall around the middle of the Pit, and start again once you ar
   equal(round.player.invulnerable > 1, true, "you keep the usual time Invulnerable after it")
 end
 
-tests["shove: over the edge there is no Pit to fall around"] = function()
+tests["shove: at the edge it Crushes you, and you start again after that"] = function()
   local round = rival_round(9, 9)
   blight_area(round, 1, 8, 18, 10)
   stand(round, 6, 9)
-  equal(first_event(round, 9, "you_fell").detail.hole, nil, "a hole")
+  equal(first_event(round, 9, "you_were_crushed") ~= nil, true, "a Crush")
+  equal(round.player.lives, Tuning.lives - 1, "lives")
+  run(round, Tuning.your_crush - 0.1, { move_x = 1 })
+  equal(round.player.x, 1, "your column during the Crush")
+  run(round, 0.3, { move_x = 1 })
+  equal(round.player.x > 1, true, "you move again")
+  equal(saw(round, 0, nil, "you_fell"), false, "a fall")
 end
 
 tests["shove: your fall shows to its end, also that of your last Life"] = function()
@@ -6412,11 +6418,11 @@ tests["shove: your fall shows to its end, also that of your last Life"] = functi
   for _ = 1, 4 / DT do
     round:update(DT, intent())
     Feedback.update(juice, round, DT)
-    if round.outcome and Feedback.is_falling(juice) then shown = shown + DT end
+    if round.outcome and Feedback.is_lost(juice) then shown = shown + DT end
   end
   equal(round.outcome, "lost", "outcome")
   equal(math.abs(shown - Tuning.your_fall) < 0.05, true, "how long it shows, not " .. shown)
-  equal(Feedback.is_falling(juice), false, "over at the end")
+  equal(Feedback.is_lost(juice), false, "over at the end")
 end
 
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.

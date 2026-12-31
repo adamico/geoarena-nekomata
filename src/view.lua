@@ -513,21 +513,14 @@ local FALLING_EDGE = { { -HALF - 1, -HALF - 1 }, { HALF + 1, -HALF - 1 }, { HALF
 local PIVOT_MARK = { { -2, -2 }, { 2, -2 }, { 2, 2 }, { -2, 2 } }
 local FALL_TURNS = 1.25
 
--- You, after a Shove off the floor: around the middle of the Pit and down into it, or over the
--- edge the way you were pushed. You turn and shrink to nothing.
+-- You, after a Shove into a Pit: around its middle and down, turning and shrinking to nothing.
 local function draw_your_fall(fall)
   local gone = 1 - fall.left / fall.duration
   local angle, scale = 2 * math.pi * FALL_TURNS * gone, 1 - gone * gone
   local cos, sin = math.cos(angle), math.sin(angle)
-  local x, y
-  if fall.hole then
-    local near = (1 - gone) ^ 2 -- faster than you shrink, or you would circle over the floor
-    local dx, dy = (fall.x - fall.hole.x) * near, (fall.y - fall.hole.y) * near
-    x, y = px(fall.hole.x + dx * cos - dy * sin), py(fall.hole.y + dx * sin + dy * cos)
-  else
-    local slid = 1 - (1 - gone) ^ 2
-    x, y = px(fall.x + fall.dx * slid), py(fall.y + fall.dy * slid)
-  end
+  local near = (1 - gone) ^ 2 -- faster than you shrink, or you would circle over the floor
+  local dx, dy = (fall.x - fall.hole.x) * near, (fall.y - fall.hole.y) * near
+  local x, y = px(fall.hole.x + dx * cos - dy * sin), py(fall.hole.y + dx * sin + dy * cos)
   local function draw_cells(shape, color)
     for _, cell in ipairs(fall.cells) do
       local cx, cy = cell.x * CELL * scale, cell.y * CELL * scale
@@ -537,6 +530,37 @@ local function draw_your_fall(fall)
   draw_cells(FALLING_EDGE, BODY_CORE)
   draw_cells(FALLING_CELL, BODY)
   draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
+end
+
+-- You, after a Shove against the edge: flat against it, and wider.
+local CRUSH_SPREAD = 0.3
+
+local function draw_your_crush(crush)
+  local flat = crush.left / crush.duration
+  local wide = 1 + CRUSH_SPREAD * (1 - flat)
+  local far = 0 -- from your Pivot to the side that is against the edge
+  for _, cell in ipairs(crush.cells) do far = math.max(far, cell.x * crush.dx + cell.y * crush.dy + 0.5) end
+  local function place(along, across)
+    along, across = far - (far - along) * flat, across * wide
+    return crush.x + (crush.dx ~= 0 and along * crush.dx or across), crush.y + (crush.dy ~= 0 and along * crush.dy or across)
+  end
+  local function draw_cells(margin, color)
+    for _, cell in ipairs(crush.cells) do
+      local along = cell.x * crush.dx + cell.y * crush.dy
+      local across = crush.dx ~= 0 and cell.y or cell.x
+      local x1, y1 = place(along - 0.5, across - 0.5)
+      local x2, y2 = place(along + 0.5, across + 0.5)
+      local left, top = px(math.min(x1, x2)) - margin, py(math.min(y1, y2)) - margin
+      local right, bottom = px(math.max(x1, x2)) + margin, py(math.max(y1, y2)) + margin
+      gfx.rect_fill(left, top, right - left, bottom - top, color)
+    end
+  end
+  draw_cells(1, BODY_CORE)
+  draw_cells(0, BODY)
+end
+
+local function draw_lost_body(body)
+  if body.hole then draw_your_fall(body) else draw_your_crush(body) end
 end
 
 local DRAW_MONSTER = {
@@ -786,7 +810,7 @@ function View.draw(run, juice)
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
   draw_boss(round, juice, "under_player")
-  if juice.your_fall then draw_your_fall(juice.your_fall) else draw_player(round) end
+  if juice.lost_body then draw_lost_body(juice.lost_body) else draw_player(round) end
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)

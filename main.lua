@@ -214,7 +214,7 @@ local scenes = util.state_machine({
       game.run.round:update(dt, Controls.read())
       Feedback.update(game.juice, game.run.round, dt)
       Voice.hear(game.voice, game.run.round)
-      if not Feedback.is_falling(game.juice) then return game.run:outcome() end
+      if not Feedback.is_lost(game.juice) then return game.run:outcome() end
     end,
     draw = function(game) View.draw(game.run, game.juice) end,
   },

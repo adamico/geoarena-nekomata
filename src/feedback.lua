@@ -208,7 +208,7 @@ local reactions = {
       float(juice, at, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME)
     end
     synth.sfx(blip(220, 600, -24, 0.6))
-    if Feedback.is_falling(juice) then return end -- nothing hit you, and you should see where you go
+    if event.detail == "shoved" then return end -- nothing hit you, and you should see where you go
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
   end,
@@ -344,14 +344,14 @@ local function hint_at_state(juice, round)
   if loses_shards then hint(juice, "spend") end
 end
 
--- Are you on your way down after a Shove? Until you are gone the Run doesn't end, nor do you
+-- Do you still see your body go after a Shove? Until it is gone the Run doesn't end, nor do you
 -- show where you start again.
-function Feedback.is_falling(juice) return juice.your_fall ~= nil end
+function Feedback.is_lost(juice) return juice.lost_body ~= nil end
 
 function Feedback.update(juice, round, dt)
-  if juice.your_fall then
-    juice.your_fall.left = juice.your_fall.left - dt
-    if juice.your_fall.left <= 0 then juice.your_fall = nil end
+  if juice.lost_body then
+    juice.lost_body.left = juice.lost_body.left - dt
+    if juice.lost_body.left <= 0 then juice.lost_body = nil end
   end
   fade(juice.flashes, dt)
   fade(juice.floats, dt)
