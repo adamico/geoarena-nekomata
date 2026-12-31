@@ -38,7 +38,7 @@ for kind, speaker in pairs(SPEAKERS) do
   end
 end
 
--- Whose event it is. It speaks for everyone who plays.
+-- Whose event it is. It speaks for everyone who plays, but not for the CPU Partner.
 local function player_of(round, event) return round.players[event.player] end
 
 local function form(round, event) return Forms.name(player_of(round, event).size):lower() end
@@ -79,10 +79,10 @@ function Voice.say(voice, name)
   voice.waiting, voice.wait = name, Tuning.voice_delay
 end
 
--- Say what just happened in the Round.
-function Voice.hear(voice, round)
+-- Say what just happened in the Round, but not what concerns the player with the number `ignored`, if given.
+function Voice.hear(voice, round, ignored)
   for _, event in ipairs(round.events) do
-    local callout = EVENTS[event.name]
+    local callout = (not ignored or event.player ~= ignored) and EVENTS[event.name]
     local name = callout and callout(round, event)
     if name then Voice.say(voice, name) end
   end

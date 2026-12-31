@@ -5,6 +5,7 @@
 -- in a view is public: a Shard only once it has glinted, and the Door only once it is found.
 
 local Tuning = require("src.tuning")
+local Walker = require("src.walker")
 
 -- What the screen showed at one moment.
 local View = {}
@@ -33,6 +34,21 @@ function View:is_all_ground(cells)
     if not self:is_ground(cell.x, cell.y) then return false end
   end
   return true
+end
+
+function View:has_all(cells)
+  for _, cell in ipairs(cells) do
+    if not self:has(cell.x, cell.y) then return false end
+  end
+  return true
+end
+
+function View:is_partner_on(x, y)
+  if self.partner.is_out then return false end
+  for _, cell in ipairs(self.partner.cells) do
+    if cell.x == x and cell.y == y then return true end
+  end
+  return false
 end
 
 -- Those of `cells` that can be Captured.
@@ -155,11 +171,20 @@ local function feel(sight, round, player)
   me.has_let_go = player.has_let_go
   me.speed = Tuning.by_rank(Tuning.speed, player:rank("speed")) -- cells per second
   me.capture_time = Tuning.capture_seconds(player.size, player:rank("capture")) -- seconds
+  if player:rank("laser") > 0 then
+    me.shot_range = Tuning.by_rank(Tuning.shot_range, player:rank("laser"))
+    me.muzzles = {} -- where shots leave it, on all sides
+    for _, side in ipairs(Walker.SIDES) do
+      for _, muzzle in ipairs(player:muzzles(side[1], side[2])) do table.insert(me.muzzles, muzzle) end
+    end
+  end
   me.touches_free = board:can_capture(me.cells)
+  me.indices = {} -- of its cells
   me.progress = {} -- cell index -> how far that is Captured, of those under its body
   for _, cell in ipairs(me.cells) do
     local i = board:index(cell.x, cell.y)
     if board:has(cell.x, cell.y) and board:is_solid_ground(cell.x, cell.y) then sight.felt[i] = sight.now end
+    table.insert(me.indices, i)
     me.progress[i] = board:capture_progress(cell.x, cell.y)
   end
   me.refused = player.blocked and copy(player.blocked) -- { dx, dy }, the step its Partner is in the way of

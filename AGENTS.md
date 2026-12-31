@@ -47,7 +47,9 @@ engines are not maintained.
 - **The CPU Partner** (ADR 0019) is `src/cpu.lua` and the `src/cpu_*.lua` it lists. It gives an intent like a device's, and the
   rules don't know it is there. Only `src/cpu_sight.lua` reads the Round, and copies what the screen shows: never hand a
   part of the Round on from there. What it does next is chosen in one place, `CHOICES` in `src/cpu.lua`, and its job
-  in `src/cpu_job.lua`. What it says is `cpu.says`, which `src/cpu_words.lua` turns into text beside its body. Test it through a
+  in `src/cpu_job.lua`. What it buys is in `src/cpu_build.lua`, whose a Shard is in `src/cpu_shards.lua`, and what it
+  shoots at in `src/cpu_laser.lua`. What it says is `cpu.says`, which `src/cpu_words.lua` turns into text beside its
+  body. Test it through a
   Round's update, with its intent as player 2's, and never by its own functions.
 - Rules measure in cells; only the drawing modules know about pixels, through `src/canvas.lua`.
 - Screen: Nekomata's default 320x180, an 18x10 board of 16-pixel cells under a

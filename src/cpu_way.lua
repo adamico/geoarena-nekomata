@@ -11,7 +11,7 @@ Spot.__index = Spot
 
 local STEP, TURN = 6, 1 -- what they cost
 local TURN_TIME = 1 / 60 -- one update
-local LANE_COST = 30 -- of a spot in the way of your Partner
+local LANE_COST = 30 -- of a spot in the way of your Partner, or where it would pick up a Shard of theirs
 local STEPS = { { dx = 1, dy = 0 }, { dx = -1, dy = 0 }, { dx = 0, dy = 1 }, { dx = 0, dy = -1 } }
 local TURNS = { { dx = 0, dy = 0, turn = 1 }, { dx = 0, dy = 0, turn = -1 } }
 for _, step in ipairs(STEPS) do step.turn = 0 end
@@ -92,6 +92,7 @@ end
 -- the last. (A coroutine would do the same, but is slow in the web build.)
 function Way.spread(cpu)
   local view, me, dangers, lane = cpu.view, cpu.me, cpu.dangers, cpu.lane or {}
+  local shuns = cpu.shuns
   local taken, outlines = taken_cells(view, me), OUTLINES[me.size]
   local owned, costs, ghost_costs, cols, rows = view.owned, dangers.costs, dangers.ghost_costs, view.cols, view.rows
   local can_turn = Forms.can_turn(me.size)
@@ -100,18 +101,18 @@ function Way.spread(cpu)
   -- is on its way from there to a cell that isn't Ground.
   local function price(x, y, rotation)
     if not view:has_floor(x, y) then return nil end
-    local worst, always, free, in_lane, indices = 0, 0, 0, false, {}
+    local worst, always, free, in_lane, is_shunned, indices = 0, 0, 0, false, false, {}
     for n, offset in ipairs(outlines[rotation]) do
       local cx, cy = x + offset.x, y + offset.y
       local i = (cy - 1) * cols + cx
       if cx < 1 or cx > cols or cy < 1 or cy > rows or taken[i] then return nil end
       worst, always = math.max(worst, costs[i] or 0), math.max(always, ghost_costs[i] or 0)
-      in_lane = in_lane or lane[i] == true
+      in_lane, is_shunned = in_lane or lane[i] == true, is_shunned or shuns[i] == true
       if not owned[i] then free = free + 1 end
       indices[n] = i
     end
     local on_ground = free == 0
-    local cost = (on_ground and always or math.max(worst, always)) + (in_lane and LANE_COST or 0)
+    local cost = (on_ground and always or math.max(worst, always)) + ((in_lane or is_shunned) and LANE_COST or 0)
     return {
       cost = cost, indices = indices, free = free, in_lane = in_lane,
       on_ground = on_ground, behind = on_ground and worst or 0,

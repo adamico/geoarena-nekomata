@@ -7480,6 +7480,294 @@ tests["the CPU says that it lures, and speaks at most every 10 seconds"] = funct
   equal(said[2], "capture", "the second, as you rest")
 end
 
+-- Give the CPU so many Shards, one every 2.5 seconds. Returns what it buys, in order.
+local function spend_shards(round, cpu, count)
+  local bought, names = {}, { grew = "piece", shielded = "shield" }
+  for _ = 1, count do
+    round:collect_shard(round.players[2], 1, 1)
+    play_with_cpu(round, 2.5, {}, function()
+      round.board.shards = {} -- so that it gets no others
+      for _, event in ipairs(round.events) do
+        local slot = event.name == "rank_up" and event.detail or names[event.name]
+        if slot and event.player == 2 then table.insert(bought, slot) end
+        equal(event.name, event.name ~= "refused" and event.name or nil, "something it can't buy")
+      end
+    end, cpu)
+  end
+  return table.concat(bought, " ")
+end
+
+tests["the CPU buys nothing before you do, and then what you lack"] = function()
+  local round, cpu = quiet_round(2), Cpu.new()
+  equal(spend_shards(round, cpu, 5), "", "before your first purchase")
+  buy(round, "shield")
+  equal(spend_shards(round, cpu, 5), "", "after a Shield, which says nothing")
+  local fast, big = "speed laser", "capture piece"
+  for yours, its in pairs({ capture = fast, piece = fast, speed = big, laser = big }) do
+    round, cpu = quiet_round(2), Cpu.new()
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, yours)
+    equal(spend_shards(round, cpu, 8):sub(1, #its), its, "after you bought " .. yours)
+  end
+end
+
+tests["the CPU picks a Build of its own once you have Captured 15% of the Board without buying"] = function()
+  local picked = {}
+  for seed = 1, 8 do
+    math.randomseed(seed)
+    local round, cpu = quiet_round(2), Cpu.new()
+    round.players[1].captured = 27 -- of 180 Cells
+    picked[spend_shards(round, cpu, 3)] = true
+    if picked.speed and picked.capture then break end
+  end
+  equal(picked.speed and picked.capture, true, "it picks both, now and then")
+  local round = quiet_round(2)
+  round.players[1].captured = 26
+  equal(spend_shards(round, Cpu.new(), 5), "", "with one Cell less")
+end
+
+tests["the CPU keeps a Build of its own until you have more Ranks in its main Power"] = function()
+  -- By what it buys first: what comes next, what comes once you have more, and how many Shards those take.
+  local expected = { speed = { "laser", 4, "capture", 3 }, capture = { "piece", 1, "speed", 2 } }
+  for seed = 1, 8 do
+    math.randomseed(seed)
+    local round, cpu = quiet_round(2), Cpu.new()
+    round.players[1].captured = 27
+    local first = spend_shards(round, cpu, 3)
+    local after = expected[first]
+    if after then
+      buy(round, first)
+      round.players[2].bar:clear()
+      equal(spend_shards(round, cpu, after[2]), after[1], "next, as you have no more " .. first .. " than it")
+      buy(round, first)
+      equal(spend_shards(round, cpu, after[4]), after[3], "once you have more " .. first)
+      expected[first] = nil
+    end
+    if not next(expected) then return end
+  end
+  error("it never picked the other")
+end
+
+-- A Shard on Cell (x, y) that has glinted already, or one on the floor there.
+local function show_shard(round, x, y, is_drop)
+  if is_drop then
+    own(round, { { x = x, y = y } })
+    table.insert(round.drops, { x = x, y = y })
+  else
+    round.board.shards[round.board:index(x, y)] = true
+    round.board:mark_glinted(x, y)
+  end
+end
+
+-- Who has just taken the Shard at (x, y)? Their number, or nil.
+local function shard_taker(round, x, y)
+  for _, event in ipairs(round.events) do
+    if event.name == "shard" and event.x == x - 0.5 and event.y == y - 0.5 then return event.player end
+  end
+end
+
+tests["the CPU goes for a Shard it is closer to than you, and leaves you the others"] = function()
+  for _, is_drop in ipairs({ false, true }) do
+    local what = is_drop and " on the floor" or " that has glinted"
+    local round = round_for_two(6, 5, 16, 5)
+    show_shard(round, 12, 5, is_drop)
+    local time = play_with_cpu(round, 6, {}, function() return shard_taker(round, 12, 5) end)
+    equal(shard_taker(round, 12, 5), 2, "who takes the one closer to the CPU" .. what)
+    equal(time < 3.5, true, ("it goes there first, not after %.1f seconds"):format(time))
+    round = round_for_two(12, 5, 16, 5)
+    show_shard(round, 13, 5, is_drop)
+    for x = 13, Board.COLS do
+      for y = 1, Board.ROWS do
+        if x + y > 20 or y < 4 then own(round, { { x = x, y = y } }) end -- little else to do nearby
+      end
+    end
+    play_with_cpu(round, 25, {}, function()
+      equal(shard_taker(round, 13, 5), nil, "who takes the one closer to you" .. what)
+    end)
+    round.players[1]:place(1, 9)
+    round.players[2].bar:clear() -- it may have come upon others
+    play_with_cpu(round, 25, {}, function() return shard_taker(round, 13, 5) end)
+    equal(shard_taker(round, 13, 5), 2, "who takes it once you are far away" .. what)
+  end
+end
+
+tests["the CPU leaves you a Shard that would light a Slot past the one it wants"] = function()
+  for slot, taker in pairs({ piece = 2, speed = false }) do -- it waits for you with Speed lit
+    for _, is_drop in ipairs({ false, true }) do
+      local round, _, cpu_body = round_for_two(3, 5, 16, 5)
+      repeat cpu_body.bar:advance() until cpu_body.bar:slot() == slot
+      show_shard(round, 14, 5, is_drop)
+      local here = round.board:index(14, 5)
+      play_with_cpu(round, 10, {}, function()
+        for i in pairs(round.board.shards) do
+          if i ~= here then round.board.shards[i] = nil end -- so that it comes upon no others
+        end
+        return shard_taker(round, 14, 5)
+      end)
+      equal(shard_taker(round, 14, 5) or false, taker, "who takes one with " .. slot .. " lit")
+    end
+  end
+  local round, _, cpu_body = round_for_two(3, 5, 15, 5) -- both at once would be too many
+  cpu_body.size = 2
+  cpu_body.bar:advance()
+  own(round, { { x = 14, y = 4 }, { x = 14, y = 6 }, { x = 15, y = 4 }, { x = 15, y = 6 } })
+  show_shard(round, 14, 5)
+  show_shard(round, 15, 5)
+  play_with_cpu(round, 10)
+  equal(cpu_body.bar:slot() ~= "capture", true, "it doesn't take two for one")
+end
+
+-- What the CPU does for 12 seconds with one Shard hidden at that cell: one entry for each update. The second value
+-- has what anyone can know of the Shard by then.
+local function shard_steps(shard, first_glint)
+  math.randomseed(7)
+  local round, cpu, steps, told, known = round_with_cpu_at(14, 5), Cpu.new(), {}, {}, ""
+  round.board.shards = { [round.board:index(shard.x, shard.y)] = true }
+  round.glints.wait = first_glint
+  for i = 1, 12 * 60 do
+    local wish = cpu:intent(DT, round)
+    steps[i] = ("%s %s %s %s %s"):format(wish.move_x, wish.move_y, wish.turn, wish.capture, wish.buy)
+    round:update(DT, intent(), wish)
+    if round.glints.cell or shard_taker(round, shard.x, shard.y) then known = "known" end
+    told[i] = known
+  end
+  return steps, told
+end
+
+tests["moving a hidden Shard changes nothing the CPU does until it glints"] = function()
+  local places = { { x = 18, y = 1 }, { x = 11, y = 2 }, { x = 15, y = 5 }, { x = 12, y = 9 }, { x = 6, y = 6 } }
+  local changed = 0
+  for _, glint in ipairs({ 1, 5, math.huge }) do
+    local steps, told = shard_steps({ x = 2, y = 9 }, glint)
+    for _, place in ipairs(places) do
+      local other_steps, other_told = shard_steps(place, glint)
+      local at = first_difference(steps, other_steps)
+      local known_at = math.huge
+      for i = #told, 1, -1 do
+        if told[i] ~= "" or other_told[i] ~= "" then known_at = i end
+      end
+      local where = (" with the Shard at %d,%d"):format(place.x, place.y)
+      equal(at == math.huge or at >= known_at, true, "it does the same before it can know" .. where)
+      if glint == 1 then
+        equal(at == math.huge or at >= known_at + 0.25 / DT, true, "it takes a moment to see the glint" .. where)
+        if at < math.huge then changed = changed + 1 end
+      end
+    end
+  end
+  equal(changed >= 4, true, "a glint changes its way, for so many places: " .. changed)
+end
+
+-- How many of 10 Hunters near you go for the CPU within 4 seconds. You Capture nothing, and have bought that Slot.
+local function drawn_after_buying(slot)
+  local drawn = 0
+  for seed = 1, 10 do
+    math.randomseed(seed)
+    local round, cpu = round_for_two(3, 8, 13, 5), Cpu.new()
+    round.board.pressure = { { below = 1, hunter_speed = 0.7, interval = math.huge } }
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, slot)
+    own(round, { { x = 3, y = 8 } })
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    local hunter = add_hunter(round, 6.5, 4.5)
+    play_with_cpu(round, 4, {}, function() return hunter.prey end, cpu)
+    if hunter.prey == round.players[2] then drawn = drawn + 1 end
+  end
+  return drawn
+end
+
+tests["while you do nothing, the CPU lures if it builds Speed, and Captures if it builds Capture"] = function()
+  local fast, big = drawn_after_buying("capture"), drawn_after_buying("speed")
+  equal(fast >= 8, true, ("it draws the Hunter, not %d of 10"):format(fast))
+  equal(big <= 3, true, ("it leaves it alone, not drawing %d of 10"):format(big))
+end
+
+tests["the CPU looks for the Door after the Goal, also while something comes for your Capture"] = function()
+  for _, is_goal in ipairs({ false, true }) do
+    local round = round_with_your_capture(14, 6)
+    local cpu_body = round.players[2]
+    if is_goal then
+      round.board.goal = 0.001
+      round:update(DT, intent(), intent())
+      round.board.door = { x = 1, y = 1 }
+      round.board:erase({ { x = 1, y = 1 } })
+    end
+    local cpu, changes, go_on = Cpu.new(), capture_a_row(round)
+    play_with_cpu(round, 0.5, changes, go_on, cpu)
+    local hunter, drawn = add_hunter(round, 8.6, 5.2), false
+    play_with_cpu(round, 4, changes, function()
+      go_on()
+      round.players[1].invulnerable = 1
+      drawn = drawn or hunter.prey == cpu_body
+    end, cpu)
+    equal(drawn, not is_goal, "it draws the Hunter away, " .. (is_goal and "after" or "before") .. " the Goal")
+    if is_goal then equal(cpu_body.captured >= 2, true, "it Captures, not " .. cpu_body.captured) end
+  end
+end
+
+-- Does the CPU shoot in the next second, with that Laser Rank? `add` puts a Monster into the round.
+local function shoots(x, y, rank, add)
+  local round, cpu = round_for_two(4, 8, x, y), Cpu.new()
+  round.players[2].ranks.laser = rank
+  play_with_cpu(round, 0.4, {}, nil, cpu)
+  add(round)
+  return play_with_cpu(round, 1, {}, function()
+    round.players[1].invulnerable = 1
+    return count_events(round, "fired") > 0
+  end, cpu) < 1
+end
+
+tests["with a Laser, the CPU shoots what comes for you or for it"] = function()
+  local function after_you(round) add_hunter(round, 6.5, 7.5) end
+  local function after_it(round) add_hunter(round, 9.5, 7.5) end
+  local function dasher_after_you(round)
+    add_dasher(round, 7, 8).angle = math.pi
+  end
+  local function calm(round) add_hunter(round, 8.5, 2.5) end
+  equal(shoots(12, 8, 1, after_you), true, "a Hunter that comes for you")
+  equal(shoots(12, 8, 1, dasher_after_you), true, "a Dasher that comes for you")
+  equal(shoots(12, 8, 1, after_it), true, "a Hunter that comes for it")
+  equal(shoots(12, 8, 0, after_you), false, "a Hunter without a Laser")
+  equal(shoots(15, 8, 1, after_you), false, "a Hunter out of its range")
+  equal(shoots(14, 3, 1, calm), false, "a Hunter that comes for nobody")
+end
+
+tests["the CPU says once what it builds, at its first purchase"] = function()
+  for yours, says in pairs({ capture = "fast", speed = "big" }) do
+    local round, cpu, said, bought = quiet_round(2), Cpu.new(), {}, false
+    for i = 1, 12 do
+      if i == 2 then buy(round, yours) end
+      round:collect_shard(round.players[2], 1, 1)
+      play_with_cpu(round, 2, {}, function()
+        for _, event in ipairs(round.events) do
+          bought = bought or event.name == "rank_up" and event.player == 2
+        end
+        if cpu.says then
+          equal(bought, true, "has it bought something before it says " .. cpu.says)
+          table.insert(said, cpu.says)
+        end
+      end, cpu)
+    end
+    equal(table.concat(said, " "), says, "what it says after you bought " .. yours)
+  end
+end
+
+tests["with the CPU, the voice speaks only for you and the Run"] = function()
+  local round = quiet_round(2)
+  local function callout(event, detail, number)
+    local voice = Voice.new()
+    round.events = { { name = event, x = 1, y = 1, detail = detail, player = number } }
+    Voice.hear(voice, round, 2)
+    return voice.waiting
+  end
+  round.players[1].ranks.speed = 1
+  equal(callout("rank_up", "speed", 1), "speed_up", "your purchase")
+  equal(callout("lost_shield", nil, 1), "shield_down", "your loss")
+  equal(callout("hurry"), "hurry", "the Run")
+  for _, event in ipairs({ "rank_up", "grew", "shielded", "lost_shield", "lost_piece", "lost_ranks" }) do
+    equal(callout(event, "speed", 2), nil, event .. " of the CPU")
+  end
+end
+
 -- `nekomata check` stops any callback that takes 10 seconds, so the tests are
 -- spread over the frames it runs.
 local FRAMES = 40

@@ -2,6 +2,7 @@
 -- keeps to them, so the CPU gets closer to it than you are, where it is seen, and Captures there to be
 -- heard as well. From a Hunter that has taken the bait it keeps just far enough away, and leads it off.
 
+local Shards = require("src.cpu_shards")
 local Tuning = require("src.tuning")
 
 local Lure = {}
@@ -132,7 +133,7 @@ function Lure.find(cpu)
   cpu:spread(function(spot)
     if spot:free_count() == 0 then
       table.insert(shelters, spot)
-    elseif not spot:is_in_lane() then
+    elseif not spot:is_in_lane() and Shards.count(cpu, spot:indices()) then
       table.insert(open, spot)
     end
     return spot.effort > REACH_TIME

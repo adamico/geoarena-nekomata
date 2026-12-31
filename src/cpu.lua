@@ -7,6 +7,9 @@
 --   cpu_ghost.lua    where the Ghost will slide
 --   cpu_search.lua   where the Door may still be
 --   cpu_way.lua      the ways over the Board for its whole Form
+--   cpu_build.lua    what it buys
+--   cpu_shards.lua   which Shards it goes for, and which it leaves to you
+--   cpu_laser.lua    what it shoots at
 --   cpu_job.lua      whether it lures or Captures
 --   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua   what it can
 --                    do: see CHOICES
@@ -20,16 +23,22 @@
 --   news     the events of the Round it has noticed since its last decision
 --   now      seconds since the Run began
 --   job      "lure" or "capture", from cpu_job.lua
+--   build, wants     what it buys, and the Slot to buy next: see cpu_build.lua
+--   shards, shard_room, shuns    whose the Shards are: see cpu_shards.lua
 --   lane     the cells to keep clear of for a while, by index, or nil: see cpu_room.lua
 --   says     what it says to you in this update, by its name in cpu_words.lua, or nil
+--   aim      where it shoots, { x, y }, or nil
 --   leaves_since     when it began to go for the Door, or nil. See cpu_leave.lua
 --   dashes_to        its spot on the Door while it goes there without waiting, or nil
 --   target   the spot it is going to, or is at, or nil
 
+local Build = require("src.cpu_build")
 local Controls = require("src.controls")
 local Dangers = require("src.cpu_dangers")
 local Job = require("src.cpu_job")
+local Laser = require("src.cpu_laser")
 local Search = require("src.cpu_search")
+local Shards = require("src.cpu_shards")
 local Sight = require("src.cpu_sight")
 local Tuning = require("src.tuning")
 local Way = require("src.cpu_way")
@@ -145,12 +154,17 @@ function Cpu:intent(dt, round)
     self.spots = nil
     self.dangers = Dangers.new(self.view, self.me)
     self.search:hear(self.view, self.news)
+    Build.update(self)
+    Shards.update(self)
     Job.update(self)
     self.plan = choose(self)
-    tell_job(self)
     self.news = {}
     self.target = self.plan.spot
     for name, value in pairs(self.plan.changes or {}) do intent[name] = value end
+    if Build.is_time_to_buy(self) then intent.buy = true end
+    Build.tell(self)
+    tell_job(self)
+    self.aim = Laser.aim(self)
   end
   local step = self.target and self.target:next_step(self.me)
   if step then
@@ -158,6 +172,7 @@ function Cpu:intent(dt, round)
   else
     intent.capture = self.plan.hold == true
   end
+  if self.aim then intent.aim_x, intent.aim_y, intent.capture = self.aim.x, self.aim.y, false end
   return intent
 end
 

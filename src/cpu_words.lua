@@ -9,6 +9,8 @@ local CpuWords = {}
 local TEXTS = {
   lure = "I'LL LURE",
   capture = "I'LL CAPTURE",
+  fast = "I'LL GO FAST", -- it builds speed and laser
+  big = "I'LL GO BIG", -- it builds capture and Pieces
 }
 
 local TIME = 1.8 -- seconds

@@ -3,11 +3,13 @@
 
 local Escape = require("src.cpu_escape")
 local Search = require("src.cpu_search")
+local Shards = require("src.cpu_shards")
 
 local Capture = {}
 
 local MINE, YOURS = 1, 0.35 -- what a Cell is worth in its part of the Board, and in its Partner's
 local NO_DOOR = 0.03 -- while it looks for the Door: a Cell that can't hide it. One that may is worth MINE anywhere
+local SHARD = 3 -- what a Shard is worth, in Cells, unless it looks for the Door
 local BESIDE_YOU, YOUR_REACH = 0.4, 3 -- times this within so many cells of its Partner
 local PER_SIDE, MOST_SIDES = 0.15, 3 -- how much more a spot is worth for each side that touches Ground
 local HEARD = 0.6 -- times this where a Dasher would come before it is done: it can step aside and come back
@@ -50,16 +52,21 @@ local function price_list(cpu)
   end })
 end
 
+-- What a Shard is worth to it now.
+local function shard_worth(cpu) return Search.is_on(cpu.view) and 0 or SHARD end
+
 -- What it gets there for each second it takes, or 0 if it had better not go. `highest` is the best so far:
 -- what can't beat that isn't looked at any closer.
 local function rate(cpu, prices, spot, highest)
-  if spot:is_in_lane() then return 0 end
+  local shards = not spot:is_in_lane() and Shards.count(cpu, spot:indices())
+  if not shards then return 0 end
   local value, sides, least = 0, 0, 1
   for _, i in ipairs(spot:indices()) do
     local price = prices[i]
     value, sides = value + price.worth, sides + price.sides
     if price.worth > 0 then least = math.min(least, cpu.view.progress[i] or 0) end
   end
+  value = value + shards * shard_worth(cpu)
   local time = (1 - least) * cpu.me.capture_time
   value = value * (1 + PER_SIDE * math.min(sides, MOST_SIDES)) / (spot.effort + time + SETTLE)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
@@ -74,17 +81,20 @@ end
 
 function Capture.choose(cpu)
   local view, me = cpu.view, cpu.me
-  if me.capture_left then
+  if me.capture_left and Shards.count(cpu, me.indices) then
     cpu.captured_at = cpu.now
     return { hold = true, says = "capture" }
   end
   local most = (1 + PER_SIDE * MOST_SIDES) * LOYALTY -- that a Cell can be worth
   local prices, best, highest = price_list(cpu), nil, 0
+  local bonus = cpu.finds > 0 and shard_worth(cpu) or 0 -- how much more each of them can be worth
+  local least_time = bonus > 0 and cpu.finds_drop and 0 or me.capture_time -- one on the floor takes no Capture
   cpu:spread(function(spot)
-    -- With all of a Capture to go: one that was begun far away isn't worth a search.
-    local highest_here = most / (spot.effort + me.capture_time + SETTLE)
-    if #me.cells * highest_here < highest then return true end
-    if spot:free_count() * highest_here <= highest then return false end
+    -- With all of a Capture to go, if there are no Shards: one that was begun far away isn't worth a search.
+    local highest_here = most / (spot.effort + least_time + SETTLE)
+    if (#me.cells + bonus * math.min(#me.cells, cpu.finds)) * highest_here < highest then return true end
+    local shards = bonus > 0 and Shards.count(cpu, spot:indices()) or 0
+    if (spot:free_count() + bonus * shards) * highest_here <= highest then return false end
     local value = rate(cpu, prices, spot, highest)
     if value > highest then best, highest = spot, value end
     return false

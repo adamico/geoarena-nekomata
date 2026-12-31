@@ -1,8 +1,10 @@
 -- The job of the CPU Partner, which is the opposite of what you do: it lures while you Capture and
--- something could come for you, and Captures while something is after you. This decides which of
+-- something could come for you, and Captures while something is after you. Else its Build decides, and
+-- after the Goal it looks for the Door before all that. This decides which of
 -- cpu_lure.lua and cpu_capture.lua has its turn, in `cpu.job`: "lure" or "capture".
 
 local Lure = require("src.cpu_lure")
+local Search = require("src.cpu_search")
 local Tuning = require("src.tuning")
 
 local Job = {}
@@ -23,26 +25,19 @@ local function is_chased(cpu)
   return false
 end
 
--- What it does when you are neither chased nor in need of a lure.
-local function own_job() return "capture" end
-
-local function wanted(cpu)
-  if is_chased(cpu) then return "capture" end
-  return cpu.lure and "lure" or own_job()
-end
-
 -- Decide on the job, and find out where to go for a lure, if there is a way to help you with one: `cpu.lure`.
 function Job.update(cpu)
   local now, me, partner = cpu.now, cpu.me, cpu.view.partner
-  if partner.is_out or partner.leaving > 0 then -- it leaves too, and has nobody to lure for
+  -- It leaves too, and has nobody to lure for, or it looks for the Door.
+  if partner.is_out or partner.leaving > 0 or Search.is_on(cpu.view) then
     cpu.job, cpu.lure, cpu.wished_at, cpu.heard_you_at = "capture", nil, nil, nil
     return
   end
   if partner.capturing then cpu.heard_you_at = now end
   local is_capturing = now - (cpu.heard_you_at or -math.huge) <= STILL
-  cpu.why = "not capturing"
-  cpu.lure = is_capturing and Lure.find(cpu) or nil
-  local job = wanted(cpu)
+  local lures = is_capturing or cpu.build ~= nil and cpu.build.lures
+  cpu.lure = lures and Lure.find(cpu) or nil
+  local job = cpu.lure and not is_chased(cpu) and "lure" or "capture"
   if job == cpu.job then
     cpu.wished_at = nil
     return

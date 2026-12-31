@@ -277,7 +277,7 @@ local scenes = util.state_machine({
       game.run.round:update(dt, read_intents(game, dt))
       Feedback.update(game.juice, game.run.round, dt)
       if game.cpu then CpuWords.update(game.juice, game.run.round, game.cpu.says, dt) end
-      Voice.hear(game.voice, game.run.round)
+      Voice.hear(game.voice, game.run.round, game.cpu and 2)
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
