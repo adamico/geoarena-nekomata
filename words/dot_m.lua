@@ -1,0 +1,2 @@
+-- "dot", spoken by Kokoro-82M's am_michael (Apache License 2.0).
+return "0000aaee5c99959b9634738f0abfdc922c6d5a63728bb3f131c93a258eb65b35a3a438ba6ef68c5a9264bbd9334ac9929d620faba54c6e9a3da2863a9b1a560f1b9a62a3c52c4aa8abb36289caa6c8c6c3740a91ba484ee3aa0c08b8350b01af4d0be8f62e6a554ba09b23b9c51d003c"

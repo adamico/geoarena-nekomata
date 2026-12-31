@@ -31,7 +31,8 @@ You need a keyboard or a gamepad. The "how to play" pages show the controls for 
   shaking. You have three lives.
 
 You can change the keys in the pause menu. Until you do, it shows the engine's
-default keys for capture, buy and fire.
+default keys for capture, buy and fire. The pause menu also changes the voice: female, male
+or off.
 
 ## Run it from source
 
@@ -49,12 +50,14 @@ nekomata export .     # desktop, web and Android builds in export/
 
 [AGENTS.md](AGENTS.md) explains how the code is laid out, and [GLOSSARY.md](GLOSSARY.md)
 defines the game's words. [docs/adr/](docs/adr) keeps the design decisions.
-All the art and sound is made by the code.
+All the art and sound is made by the code, except the words of the voice.
 
 ## Credits
 
 Design, code, art and sound by [kc00l](https://github.com/adamico), with help from AI
-coding agents.
+coding agents. The voice is made with
+[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), a text-to-speech model by hexgrad
+under the Apache License 2.0. Some of its words come with Nekomata.
 
 ## License
 

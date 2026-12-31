@@ -170,6 +170,10 @@ local Tuning = {
   ghost_pause_cut = 0.05, -- ...and what each slide takes off...
   ghost_shortest_pause = 0.2, -- ...down to this
 
+  -- The voice
+  voice_delay = 0.1, -- after the sound of what it speaks about
+  voice_amp = 1.5,
+
   -- Score
   cell_points = 10,
   daring = 2, -- what a Capture is worth while a Monster is after you...
