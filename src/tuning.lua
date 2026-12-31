@@ -113,8 +113,9 @@ local Tuning = {
   -- The Rival. Lists by Form run from the Square to the Dot.
   rival_arrival = 8, -- before it sets off: your time to get going
   rival_speed = { 3, 3.5, 4 }, -- cells per second
-  rival_capture = { 2.4, 2, 1.6 }, -- how long it holds still to take the cells under it
-  rival_rest = { 3, 2, 1 }, -- after a Capture, before it moves again
+  rival_capture = { 3.2, 2.6, 2 }, -- how long it holds still to take the cells under it
+  rival_rest = 0.4, -- after a Capture, before it walks off its Heart...
+  rival_calm = { 4, 3, 2 }, -- ...and how long all it does is walk: no Capture, no Shove, no laser
   rival_blight_pace = 1.4, -- `blight_pace` of its Hearts. Keep it above a Dot's capture time at C rank 1
   rival_taste = { free = 3, yours = 6 }, -- how many steps farther it goes for cells of that kind
   rival_hearing = 0.8, -- what each cell between it and the Noise it heard counts for, in steps

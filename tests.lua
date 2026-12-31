@@ -5681,20 +5681,20 @@ tests["rival: it waits 8 s, then walks 3 Cells a second as a Square"] = function
   equal(math.abs(17 - round.boss.x) + math.abs(9 - round.boss.y), 6, "Cells in 2 s")
 end
 
-tests["rival: it takes the Cells under it in 2.4 s, with a Heart in the middle"] = function()
+tests["rival: it takes the Cells under it in 3.2 s, with a Heart in the middle"] = function()
   local round, rival = rival_round(9, 5)
   own_area(round, 8, 4, 10, 6)
   until_mood(round, "capturing")
   equal(rival_at(round), "9,5", "it stays where there is most to take")
-  equal(saw(round, 2.3, nil, "rival_captured"), false, "too early")
-  equal(saw(round, 0.2, nil, "rival_captured"), true, "after 2.4 s")
+  equal(saw(round, 3.1, nil, "rival_captured"), false, "too early")
+  equal(saw(round, 0.2, nil, "rival_captured"), true, "after 3.2 s")
   equal(count_blight(round), 9, "Blight")
   equal(round.board:owns(9, 5), false, "your Ground there")
   equal(round.blight.heart.x .. "," .. round.blight.heart.y, "9,5", "its Heart")
 end
 
 tests["rival: smaller, it walks and captures faster"] = function()
-  for size, time in pairs({ [Forms.SQUARE] = 2.4, [3] = 2, [Forms.DOT] = 1.6 }) do
+  for size, time in pairs({ [Forms.SQUARE] = 3.2, [3] = 2.6, [Forms.DOT] = 2 }) do
     local round = rival_round(9, 5, (Forms.SQUARE - size) // 2)
     equal(round.boss.size, size, "Pieces")
     until_mood(round, "capturing")
@@ -5708,7 +5708,7 @@ tests["rival: its Heart spreads over your Ground, and the one before withers"] =
   local round = rival_round(9, 5)
   own_area(round, 8, 1, 10, 10)
   until_mood(round, "capturing")
-  equal(saw(round, 2.5, nil, "rival_captured"), true, "a Capture")
+  equal(saw(round, 3.3, nil, "rival_captured"), true, "a Capture")
   equal(saw(round, 1.5, nil, "blighted"), true, "it spreads")
   local first = round.blight.heart
   equal(saw(round, 12, nil, "rival_captured"), true, "the next Capture")
@@ -5726,7 +5726,7 @@ tests["rival: capturing its Heart is a Purge that doesn't hurt it"] = function()
   local round, rival = rival_round(9, 5)
   own_area(round, 8, 4, 10, 6)
   until_mood(round, "capturing")
-  run(round, 2.5)
+  run(round, 3.3)
   put_rival(rival, 17, 9)
   stand(round, 9, 5)
   rival.update = function() end
@@ -5897,7 +5897,7 @@ tests["shove: a shot stuns it once between two Captures and stops the one it is 
     equal(rival.mood ~= "stunned", true, "awake after " .. rank .. " s")
     rival:struck(round)
     equal(rival.mood ~= "stunned", true, "a second shot does nothing")
-    equal(saw(round, 2, nil, "rival_captured"), false, "it has to start its Capture again")
+    equal(saw(round, 3, nil, "rival_captured"), false, "it has to start its Capture again")
     equal(saw(round, 1, nil, "rival_captured"), true, "and finishes it")
     rival:struck(round)
     equal(rival.mood, "stunned", "after its Capture")
@@ -6269,15 +6269,40 @@ tests["rival: a Purge can put your Ground under it, so that you can Shove it"] =
   equal(rival_at(round), "10,5", "the Rival")
 end
 
-tests["rival: after a Capture it rests, for less long the smaller it is"] = function()
-  for size, time in pairs({ [Forms.SQUARE] = 3, [3] = 2, [Forms.DOT] = 1 }) do
+tests["rival: after a Capture it only walks for a while, less long the smaller it is"] = function()
+  for size, time in pairs({ [Forms.SQUARE] = 4, [3] = 3, [Forms.DOT] = 2 }) do
     local round = rival_round(9, 5, (Forms.SQUARE - size) // 2)
     until_mood(round, "resting")
-    run(round, time - 0.1)
-    equal(round.boss.mood, "resting", size .. " Pieces, mood just before its end")
+    blight_area(round, 1, 1, 18, 10)
+    stand(round, 6, 5)
+    for x = 12, 18 do round.board:claim(x, 1) end -- something to go for
+    equal(round.boss:threatens(round), false, size .. " Pieces, a Shove to fear")
+    local walked_from = rival_at(round)
+    local busy = false
+    for _ = 1, (time - 0.1) / DT do
+      round:update(DT, intent())
+      local mood = round.boss.mood
+      busy = busy or mood == "capturing" or mood == "aiming" or round.player.pushed
+    end
+    equal(busy, false, size .. " Pieces, anything but a walk")
+    equal(rival_at(round) ~= walked_from, true, size .. " Pieces, it walked")
     run(round, 0.2)
-    equal(round.boss.mood ~= "resting", true, size .. " Pieces, up again")
+    equal(round.boss:threatens(round), true, size .. " Pieces, a Shove to fear after that")
   end
+end
+
+tests["rival: it leaves its Heart at once, and doesn't Capture where it would stand on it"] = function()
+  local round, rival = rival_round(9, 5)
+  own_area(round, 1, 1, 18, 5)
+  until_mood(round, "resting")
+  local heart, covered = round.blight.heart, 0
+  for _ = 1, 4 / DT do
+    round:update(DT, intent())
+    if rival:covers(heart.x, heart.y) then covered = covered + DT end
+  end
+  equal(covered < 1.5, true, "seconds on its Heart, " .. covered)
+  until_mood(round, "capturing")
+  equal(rival:covers(heart.x, heart.y), false, "its next Capture is on the Heart")
 end
 
 tests["rival: its Heart takes a Cell every 1.4 s, half as fast as those that come by themselves"] = function()
@@ -6431,7 +6456,7 @@ tests["heart: you can see how long it has left, less once the Rival is about to 
   round:take_with_heart({ { x = 3, y = 3 } }, 3, 3)
   equal(round:heart_time_left(), 15, "at first")
   until_mood(round, "capturing")
-  equal(math.abs(round:heart_time_left() - 2.4) < 0.05, true, "during its Capture")
+  equal(math.abs(round:heart_time_left() - 3.2) < 0.05, true, "during its Capture")
   round.player.ranks.laser = 1
   rival:struck(round)
   equal(round:heart_time_left() > 12, true, "once you have stopped that")

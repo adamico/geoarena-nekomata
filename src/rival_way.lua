@@ -9,6 +9,7 @@ local Walker = require("src.walker")
 
 local Way = {}
 
+local OFF_HEART = 100 -- how many steps farther it goes for a place where its body isn't on its Heart
 local NEARER = 0.1 -- what a step counts for when it goes by what it heard: only to choose between equals
 
 -- The cells its body can be on: inside the edge, and never the one where you start.
@@ -72,10 +73,11 @@ local function spread(rival, round, is_free, visit)
   end, visit)
 end
 
--- The best place to Capture: near what it heard, or else near itself. Returns the `first` step
+-- The best place to Capture: near what it heard, or else near itself, and off its Heart so that
+-- you can get at that. Returns the `first` step
 -- there, or nil if it is there already, and the `rotation` to Capture with. Nil if there is none.
 function Way.to_capture(rival, round)
-  local is_free, worth = survey(round), appraise(round)
+  local is_free, worth, heart = survey(round), appraise(round), round.blight.heart
   local most, best = -math.huge, nil
   spread(rival, round, is_free, function(spot)
     local cost = spot.steps
@@ -85,9 +87,12 @@ function Way.to_capture(rival, round)
     end
     each_rotation(rival, function(rotation)
       if not has_room(rival, round, spot.x, spot.y, rotation, is_free) then return end
-      local cells, sum = Forms.cells(rival.size, rotation, spot.x, spot.y), 0
-      for _, cell in ipairs(cells) do sum = sum + worth[round.board:index(cell.x, cell.y)] end
-      local value = sum / #cells - cost
+      local cells, sum, on_heart = Forms.cells(rival.size, rotation, spot.x, spot.y), 0, false
+      for _, cell in ipairs(cells) do
+        sum = sum + worth[round.board:index(cell.x, cell.y)]
+        on_heart = on_heart or heart ~= nil and cell.x == heart.x and cell.y == heart.y
+      end
+      local value = sum / #cells - cost - (on_heart and OFF_HEART or 0)
       if sum > 0 and value > most then most, best = value, { first = spot.first, rotation = rotation } end
     end)
   end)

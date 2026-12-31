@@ -143,7 +143,7 @@ function Rival:can_be_shoved(round)
 end
 
 function Rival:threatens(round)
-  return self:is_on_floor() and Way.can_shove_you(self, round)
+  return self:is_on_floor() and self.calm <= 0 and Way.can_shove_you(self, round)
 end
 
 -- Known only once it Captures.
@@ -346,12 +346,13 @@ moods = util.state_machine({
   walking = {
     update = function(rival, dt, round)
       if not glide_on(rival, dt) then return end
-      rival.aim = rival.reload <= 0 and rival.toughness < rival.full_toughness and Way.to_aim(rival, round) or nil
+      local is_calm = rival.calm > 0
+      rival.aim = not is_calm and rival.reload <= 0 and rival.toughness < rival.full_toughness and Way.to_aim(rival, round) or nil
       if rival.aim then
         round:emit("rival_aimed", rival:centre())
         return "aiming"
       end
-      local hunt = Way.to_shove(rival, round)
+      local hunt = not is_calm and Way.to_shove(rival, round) or nil
       if hunt and hunt.shove then
         rival.rotation = hunt.rotation
         shove_you(rival, round, hunt.shove[1], hunt.shove[2])
@@ -364,6 +365,7 @@ moods = util.state_machine({
         return
       end
       rival.rotation = way.rotation
+      if is_calm then return end -- it waits where it will Capture
       round:emit("rival_charging", rival:centre())
       return "capturing"
     end,
@@ -381,6 +383,7 @@ moods = util.state_machine({
       round:take_with_heart(cells, rival.x, rival.y)
       local x, y = rival:centre()
       round:emit("rival_captured", x, y, { cells = cells })
+      rival.calm = rival:by_damage(Tuning.rival_calm)
       return "resting"
     end,
   },
@@ -389,12 +392,7 @@ moods = util.state_machine({
     fire(rival, round)
     return rival.mood == "aiming" and "walking" or nil -- a lost Life may have moved it
   end),
-  resting = {
-    enter = function(rival) rival:set_wait(rival:by_damage(Tuning.rival_rest)) end,
-    update = function(rival, dt)
-      if rival:wait_over(dt) then return "walking" end
-    end,
-  },
+  resting = Boss.timed("rival_rest", function() return "walking" end),
   -- A Shove has thrown it out of what it did.
   reeling = {
     update = function(rival, dt)
@@ -437,6 +435,7 @@ function Rival.new(board)
     tremble = nil, -- seconds until it has one of those again
     aim = nil, -- { dx, dy }, the way its laser points
     reload = 0, -- seconds until it can aim again
+    calm = 0, -- seconds in which it only walks, after a Capture
     deaf = 0, -- seconds until it hears you again, after you lost a Life
     wave = nil, -- how far its end has turned Blight into your ground, in cells
     was_stunned = false, -- since its last Capture?
@@ -473,6 +472,7 @@ end
 function Rival:update(dt, round)
   self.deaf = math.max(0, self.deaf - dt)
   self.reload = math.max(0, self.reload - dt)
+  self.calm = math.max(0, self.calm - dt)
   listen(self, round)
   if self:is_on_floor() then
     pass_marks(self, round)
