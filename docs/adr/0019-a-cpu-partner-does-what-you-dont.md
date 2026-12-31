@@ -30,6 +30,10 @@ The moment decides what it does, your powers what it buys.
 
 - It leaves a shard to you if you are closer, or if one more would light a slot past the one it
   wants.
+- Once it has had more shards than you, it leaves you the next for a while. Andrea found it greedy
+  when only the way counted.
+- Whatever it builds, it buys pieces first until it can take two hits without losing a life. Decided
+  after the same playtest.
 - With two lives or fewer it only lures with a clear way back to your ground.
 - It steps aside when you push into it, unless it is about to finish a capture.
 - It takes a chance to crush a monster with you, as the wall behind it or by stepping in. It does so
@@ -57,4 +61,4 @@ together.
 - Setting traps on purpose, by luring a monster to where you can crush it. It is hard to do well, and
   looks odd when it fails.
 
-Decided by Andrea on 2026-12-30.
+Decided by Andrea on 2026-12-30, and changed after a first playtest on 2026-12-31.

@@ -58,9 +58,15 @@ local function most(slot)
   return slot == "shield" and SHIELDS or Tuning.max_rank
 end
 
--- The Slot its Build wants next: of what there is still to buy, the one it has least of.
+-- Can it take too few Hits before one costs a Life?
+local function is_bare(me) return me.size - Forms.DOT + me.shields < Tuning.cpu_spare_hits end
+
+-- The Slot it wants next: of what there is still to buy in its Build, the one it has least of. But a Piece comes first
+-- while a Life is in danger, whatever the Build, unless the bar is past it already.
 local function next_slot(cpu)
   if not cpu.build then return nil end
+  local lit = cpu.me.slot
+  if is_bare(cpu.me) and (not lit or lit == "piece") then return "piece" end
   local best, least = nil, math.huge
   for _, slot in ipairs(cpu.build.order) do
     local has = count(cpu.me, slot)
@@ -97,12 +103,13 @@ function Build.is_time_to_buy(cpu)
   if not slot or slot ~= cpu.wants or cpu.now - (cpu.bought_at or -math.huge) < PAUSE then return false end
   if slot == "piece" and not can_grow(cpu) then return false end
   cpu.bought_at = cpu.now
+  for _, name in ipairs(cpu.build.order) do cpu.has_begun_build = cpu.has_begun_build or name == slot end
   return true
 end
 
--- Once it has bought something, it says what it builds, as soon as it may speak again.
+-- Once it has bought something of its Build, it says what it builds, as soon as it may speak again.
 function Build.tell(cpu)
-  if cpu.bought_at and not cpu.has_told_build then cpu.has_told_build = cpu:say(cpu.build.says) end
+  if cpu.has_begun_build and not cpu.has_told_build then cpu.has_told_build = cpu:say(cpu.build.says) end
 end
 
 return Build

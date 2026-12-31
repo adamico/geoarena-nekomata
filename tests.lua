@@ -7503,8 +7503,10 @@ tests["the CPU says that it lures, and speaks at most every 10 seconds"] = funct
   equal(said[2], "capture", "the second, as you rest")
 end
 
--- Give the CPU so many Shards, one every 2.5 seconds. Returns what it buys, in order.
-local function spend_shards(round, cpu, count)
+-- Give the CPU so many Shards, one every 2.5 seconds. Returns what it buys, in order. It has two Shields, unless it
+-- `is_bare`, so that it needs no Pieces to save a Life.
+local function spend_shards(round, cpu, count, is_bare)
+  round.players[2].shields = is_bare and 0 or 2
   local bought, names = {}, { grew = "piece", shielded = "shield" }
   for _ = 1, count do
     round:collect_shard(round.players[2], 1, 1)
@@ -7569,6 +7571,25 @@ tests["the CPU keeps a Build of its own until you have more Ranks in its main Po
     if not next(expected) then return end
   end
   error("it never picked the other")
+end
+
+tests["the CPU buys Pieces first until it can take two Hits without losing a Life, whatever its Build"] = function()
+  for yours, its in pairs({ capture = "piece piece speed laser", speed = "piece piece capture" }) do
+    local round, cpu = quiet_round(2), Cpu.new()
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, yours)
+    equal(spend_shards(round, cpu, 8, true):sub(1, #its), its, "after you bought " .. yours)
+    round.players[2].size = Forms.DOT
+    round.players[2].bar:clear()
+    equal(spend_shards(round, cpu, 1, true), "piece", "again, once Hits have cost them")
+  end
+  local round, cpu = quiet_round(2), Cpu.new()
+  play_with_cpu(round, 0.5, {}, nil, cpu)
+  buy(round, "capture")
+  round.players[2].bar:advance()
+  round.players[2].bar:advance()
+  play_with_cpu(round, 1, {}, nil, cpu)
+  equal(round.players[2].ranks.speed, 1, "it buys what is lit already, if it wants that")
 end
 
 -- A Shard on Cell (x, y) that has glinted already, or one on the floor there.
@@ -7638,6 +7659,26 @@ tests["the CPU leaves you a Shard that would light a Slot past the one it wants"
   show_shard(round, 15, 5)
   play_with_cpu(round, 10)
   equal(cpu_body.bar:slot() ~= "capture", true, "it doesn't take two for one")
+end
+
+tests["the CPU leaves you the next Shards once it has had more than you, but not for ever"] = function()
+  -- When does it take one that it is closer to, if it has had so many and you so many?
+  local function taken_after(its, yours, is_drop)
+    local round, cpu = round_for_two(6, 5, 16, 5), Cpu.new()
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    for _ = 1, its do round:collect_shard(round.players[2], 1, 1) end
+    for _ = 1, yours do round:collect_shard(round.players[1], 1, 1) end
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    round.players[2].bar:clear()
+    show_shard(round, 12, 5, is_drop)
+    return play_with_cpu(round, 45, {}, function() return shard_taker(round, 12, 5) end, cpu)
+  end
+  for _, is_drop in ipairs({ false, true }) do
+    local after = taken_after(1, 0, is_drop)
+    equal(after > 30 and after < 45, true, ("it waits for you first, not only %.1f seconds"):format(after))
+    after = taken_after(1, 1, is_drop)
+    equal(after < 6, true, ("it goes there at once if you had as many, not after %.1f seconds"):format(after))
+  end
 end
 
 -- What the CPU does for 12 seconds with one Shard hidden at that cell: one entry for each update. The second value

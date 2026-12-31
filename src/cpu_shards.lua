@@ -1,6 +1,6 @@
 -- Which of the Shards it knows of the CPU Partner goes for, and which it leaves to you. It knows those that have
--- glinted and those on the floor. It takes one only if it is closer to it than you, and as long as the Slot
--- that lights isn't past the one it wants.
+-- glinted and those on the floor. It takes one only if it is closer to it than you, as long as the Slot that
+-- lights isn't past the one it wants, and as long as it hasn't had more than you. What you leave lying is for anyone.
 
 local Cells = require("src.cells")
 local PowerBar = require("src.power_bar")
@@ -39,16 +39,33 @@ local function is_closer(cpu, x, y, was_yours)
   return steps_to(cpu.me.cells, x, y) < yours
 end
 
+-- Count who gets the Shards: `cpu.shard_lead` is how many more it has had than you, with those it came upon by
+-- accident.
+local function keep_count(cpu)
+  for _, event in ipairs(cpu.news) do
+    if event.name == "shard" then
+      local change = event.player == cpu.me.number and 1 or -1
+      cpu.shard_lead = (cpu.shard_lead or 0) + change
+    end
+  end
+end
+
 -- Sort all it knows of: `cpu.shards`, by the index of the cell, says which are "mine" and which "yours".
 -- `cpu.shard_room` is how many more it can use, and `cpu.shuns` has the cells where it would pick up one of yours.
 function Shards.update(cpu)
-  local view = cpu.view
+  local view, now = cpu.view, cpu.now
+  keep_count(cpu)
+  -- After the Goal the Door may be under any of them.
+  local is_ahead = not view.overtime and (cpu.shard_lead or 0) >= Tuning.cpu_shard_lead
+  local known, seen = cpu.shards_since or {}, {} -- when it first saw each of them
   local room = view.partner.is_out and math.huge or shards_to_wish(cpu)
   local shards, shuns, left, finds = {}, {}, {}, 0
   local function sort(x, y)
     local i = view:index(x, y)
     left[i] = not view.partner.is_out and not is_closer(cpu, x, y, cpu.left_shards and cpu.left_shards[i])
-    local is_mine = not left[i] and room > 0
+    seen[i] = known[i] or now
+    local is_your_turn = is_ahead and not view.partner.is_out and now - seen[i] < Tuning.cpu_shard_wait
+    local is_mine = not left[i] and not is_your_turn and room > 0
     shards[i] = is_mine and shards[i] ~= "yours" and "mine" or "yours"
     if is_mine then finds = finds + 1 end
     return is_mine
@@ -63,6 +80,7 @@ function Shards.update(cpu)
   end
   cpu.shards, cpu.shard_room, cpu.shuns = shards, room, shuns
   cpu.finds = finds -- how many are its own
+  cpu.shards_since = seen
   cpu.left_shards = left -- those you are closer to, for the next time
 end
 
