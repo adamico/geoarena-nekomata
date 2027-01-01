@@ -2213,16 +2213,15 @@ end
 
 local BURNS, SWELLS = 3, 0.5 -- seconds
 
-tests["exploder: your Noise lights its fuse, and when that has burnt down the floor falls under it and around it"] = function()
+tests["exploder: your Noise lights its fuse, and when it reaches you the floor falls under it and around it"] = function()
   local round = exploder_round()
   stand(round, 3, 5)
   local exploder = add_exploder(round, 6, 5)
   equal(saw(round, 1, {}, "heard"), false, "a fuse lit in silence")
   exploder.x, exploder.goal_x, exploder.y, exploder.goal_y = 5.5, 5.5, 4.5, 4.5
   equal(saw(round, 0.1, { capture = true }, "heard"), true, "a fuse lit by your Noise")
-  equal(saw(round, BURNS - 0.2, { capture = true }, "swelled"), false, "swelling while it burns")
-  equal(math.abs(exploder.x - 2.5) + math.abs(exploder.y - 4.5), 1, "how far from you it waits")
-  equal(saw(round, 0.3, { capture = true }, "swelled"), true, "swelling after that")
+  equal(saw(round, 1, { capture = true }, "swelled"), true, "swelling long before it has burnt down")
+  equal(math.abs(exploder.x - 2.5) + math.abs(exploder.y - 4.5), 1, "how far from you it stops")
   local x, y = math.floor(exploder.x) + 1, math.floor(exploder.y) + 1
   run(round, SWELLS - 0.2)
   equal(fallen_cells(round), "", "what has fallen while it swells")
@@ -2234,25 +2233,70 @@ tests["exploder: your Noise lights its fuse, and when that has burnt down the fl
   equal(fallen_cells(round), "", "it comes back")
 end
 
+tests["exploder: if it can't reach you it swells when its fuse has burnt down"] = function()
+  local round = exploder_round()
+  stand(round, 3, 5)
+  local exploder = add_exploder(round, 17, 9)
+  exploder:struck(round)
+  for _ = 1, (BURNS - 0.2) / DT do
+    exploder.x, exploder.goal_x, exploder.y, exploder.goal_y = 16.5, 16.5, 8.5, 8.5
+    round:update(DT, intent())
+    equal(exploder.mood, "coming", "its mood while it burns")
+  end
+  equal(saw(round, 0.5, nil, "swelled"), true, "swelling after that")
+end
+
+tests["exploder: your touch makes it swell too, also unlit and on your Ground, and it stays near you"] = function()
+  for _, lit in ipairs({ true, false }) do
+    local round = exploder_round()
+    own(round, patch_cells({ x = 2, y = 3, w = 5, h = 4 }))
+    stand(round, 3, 5)
+    local exploder = add_exploder(round, 4, 5)
+    if lit then exploder.mood, exploder.wait = "coming", BURNS end
+    exploder.x, exploder.goal_x = 3.1, 3.1
+    equal(saw(round, 0.1, nil, "swelled"), true, "swelling")
+    run(round, SWELLS + 0.1)
+    equal(round.board:is_fallen(4, 5), true, "the floor under it")
+    equal(round.stats.hits, 1, "Hits for you, who stayed")
+  end
+end
+
+tests["exploder: its Collapse is a Hit for any part of you, and an ordinary one only for your Pivot"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    local round = exploder_round()
+    stand(round, 3, 4, size)
+    swelling(round, 6, 4)
+    local cell = round.player:cells()[1]
+    round.collapse.others[1].patch = { x = cell.x, y = cell.y, w = 1, h = 1 }
+    run(round, SWELLS + 0.1)
+    equal(round.stats.hits, 1, "Hits as " .. Forms.name(size))
+    if size > Forms.DOT then equal(round.player.size, size - 1, "your Form after it") end
+  end
+  local round = exploder_round()
+  stand(round, 3, 4, Forms.SQUARE)
+  round:collapse_patch({ { x = 4, y = 3 } })
+  equal(round.stats.hits, 0, "Hits by an ordinary one")
+end
+
 tests["exploder: once its fuse is lit it follows you onto your Ground, in silence, slower than you"] = function()
   local round = exploder_round()
   own(round, patch_cells({ x = 1, y = 2, w = 6, h = 3 }))
   stand(round, 2, 3)
   local exploder = add_exploder(round, 7, 8)
   exploder:struck(round)
-  run(round, 2.2)
+  equal(saw(round, 2.5, nil, "swelled"), true, "it swells beside you")
   equal(round.player:is_safe(round.board), true, "you are Safe")
   equal(math.abs(exploder.x - 1.5) + math.abs(exploder.y - 2.5), 1, "how far from you it is")
   equal(round.stats.hits, 0, "Hits")
   equal(Tuning.exploder_run_speed < Tuning.by_rank(Tuning.speed, 0), true, "slower than you at Rank 0")
 end
 
-tests["exploder: bouncing off you doesn't put its fuse out"] = function()
+tests["exploder: being thrown back doesn't put its fuse out"] = function()
   local round = exploder_round()
   stand(round, 3, 5)
   local exploder = add_exploder(round, 6, 5)
   exploder:struck(round)
-  run(round, 0.5)
+  run(round, 0.2)
   exploder:bounce(1, 0, round)
   equal(exploder.mood, "coming", "its mood")
   equal(saw(round, BURNS - 0.3, nil, "swelled"), true, "it swells in time")
@@ -2532,16 +2576,18 @@ tests["exploder: each patch of World 2 may fall when nothing else does"] = funct
   end
 end
 
-tests["exploder: touching it is a Hit, and on your Ground it only bounces"] = function()
+tests["exploder: touching it is a Hit, and on your Ground only its Collapse is"] = function()
   for _, safe in ipairs({ true, false }) do
     local round = exploder_round()
     stand(round, 4, 5)
     if safe then own(round, { { x = 4, y = 5 }, { x = 5, y = 5 } }) end
     local exploder = add_exploder(round, 5, 5)
     run(round, 0.1, { move_x = 1 })
-    run(round, 1)
-    equal(round.stats.hits, safe and 0 or 1, "Hits")
+    run(round, 0.2)
+    equal(round.stats.hits, safe and 0 or 1, "Hits by its touch")
     equal(round:touches_body(exploder.x, exploder.y), false, "it touches you")
+    run(round, 1)
+    equal(round.stats.hits, 1, "Hits in all, as you are Invulnerable after the first")
   end
 end
 

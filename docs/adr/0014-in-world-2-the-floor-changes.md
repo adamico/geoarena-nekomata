@@ -45,3 +45,9 @@ Decided by Andrea on 2026-12-27.
   and floor that falls behind it as it walks.
 - 2027-01-01: it takes five shots again, not three. Andrea shot all six that came on 2-2 before they
   hurt, and found them no danger with a laser at rank 2 or 3.
+- 2027-01-01, Andrea: an exploder in contact with you starts to burst at once, whatever is left of its
+  fuse. It stops in the cell beside you, so that counts as contact, and so does your touch.
+- 2027-01-01, not yet confirmed by Andrea: its collapse hits you if any part of your body is on it,
+  not only your pivot as with every other collapse. A square's pivot is its middle, two cells from
+  the nearest exploder, so one that stood still was never hurt. Considered: a wider fall, which
+  would cut the board too often to be allowed, and leaving the square immune.

@@ -166,11 +166,11 @@ The triangular **Monster** that moves from **Cell** to **Cell**, lines up with y
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** whose **Fuse** is lit by your **Noise**, or by your shot. It runs after you, also onto your **Ground**, until the **Fuse** has burnt down, stops and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** whose **Fuse** is lit by your **Noise**, or by your shot. It runs after you, also onto your **Ground**, until it is beside you or the **Fuse** has burnt down, stops and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. That is a **Hit** if any part of your body is on them, not only your **Pivot**. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
 
 **Fuse**:
-The three seconds an **Exploder** runs after you. Only destroying it puts the **Fuse** out early.
+The three seconds, at most, that an **Exploder** runs after you. Only destroying it puts the **Fuse** out, and your body cuts it short: beside you it swells at once.
 _Avoid_: Countdown, timer
 
 **Blighter**:

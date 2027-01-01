@@ -1,6 +1,6 @@
 -- The Exploder: walks slowly from cell to cell until it hears you. That lights its fuse, and it
--- runs after you, also where Hunters lose you. When the fuse has burnt down it stops and
--- swells, and then the floor falls under it and around it, and takes it along.
+-- runs after you, also where Hunters lose you. Beside you, or when the fuse has burnt down, it
+-- stops and swells, and then the floor falls under it and around it, and takes it along.
 -- Destroying it first saves the floor. The Board it is on has to have a `collapse`.
 -- Positions are in cells from the board's top left corner.
 
@@ -50,6 +50,17 @@ local function next_step(exploder, round)
   return best.first
 end
 
+-- The floor under it starts to shake, if it may fall.
+local function shake_floor(exploder, round)
+  exploder.fall = round.collapse:shake_for(exploder, patch_under(exploder, round.board), Tuning.exploder_swell)
+  if exploder.fall then round:emit("swelled", exploder.x, exploder.y) end
+  return exploder.fall ~= nil
+end
+
+local function is_beside_you(exploder)
+  return util.vec_dist(exploder, { x = exploder.target_x, y = exploder.target_y }) <= 1
+end
+
 local moods = util.state_machine({
   roaming = {
     enter = function(exploder) exploder.wait = Tuning.exploder_pause end,
@@ -65,8 +76,8 @@ local moods = util.state_machine({
       Walker.wander(exploder, round)
     end,
   },
-  -- Its fuse is lit: it runs after you, wherever you are, and stops to swell when the fuse
-  -- has burnt down. Where the floor may not fall, as on the last bridge that stands, it runs
+  -- Its fuse is lit: it runs after you, wherever you are, and stops to swell beside you or
+  -- when the fuse has burnt down. Where the floor may not fall, as on the last bridge that stands, it runs
   -- on for a while and then the fuse goes out. `wait` is what is left of the fuse.
   coming = {
     enter = function(exploder) exploder.wait = Tuning.exploder_fuse end,
@@ -74,14 +85,8 @@ local moods = util.state_machine({
       exploder.wait = exploder.wait - dt
       target_you(exploder, round)
       if not Walker.advance(exploder, dt, Tuning.exploder_run_speed) then return end
-      if exploder.wait <= 0 then
-        exploder.fall = round.collapse:shake_for(exploder, patch_under(exploder, round.board), Tuning.exploder_swell)
-        if exploder.fall then
-          round:emit("swelled", exploder.x, exploder.y)
-          return "swelling"
-        end
-        if exploder.wait <= -Tuning.exploder_patience then return "roaming" end
-      end
+      if (exploder.wait <= 0 or is_beside_you(exploder)) and shake_floor(exploder, round) then return "swelling" end
+      if exploder.wait <= -Tuning.exploder_patience then return "roaming" end
       local step = next_step(exploder, round)
       if step then Walker.step_towards(exploder, step[1], step[2]) end
     end,
@@ -123,6 +128,14 @@ function Exploder:struck(round)
   if self.mood ~= "roaming" then return end
   round:emit("heard", self.x, self.y)
   moods:change(self, "coming")
+end
+
+-- It touched your body. Returns true if that makes it swell, and then it isn't thrown back.
+function Exploder:touched(round)
+  if self.mood == "swelling" or not shake_floor(self, round) then return false end
+  Walker.throw_back(self, 0, 0, round)
+  moods:change(self, "swelling")
+  return true
 end
 
 -- Your body throws it back, but only destroying it puts its fuse out.
