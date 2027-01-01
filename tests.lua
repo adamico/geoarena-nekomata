@@ -1675,10 +1675,11 @@ tests["a Dasher with pits both ways roams instead"] = function()
   equal(round:is_floor_at(dasher.x, dasher.y), true, "on the floor")
 end
 
-tests["a Dasher never stands over a pit, whatever you do"] = function()
-  local moves = { { move_x = 1 }, { move_y = 1 }, { move_x = -1 }, { move_y = -1 }, { turn = 1 }, { capture = true } }
-  local bounces = 0
-  for size = Forms.DOT, Forms.SQUARE do
+-- One test for each Form. The engine stops a frame that takes too long.
+for size = Forms.DOT, Forms.SQUARE do
+  tests["a Dasher never stands over a pit, whatever you do, as " .. Forms.name(size)] = function()
+    local moves = { { move_x = 1 }, { move_y = 1 }, { move_x = -1 }, { move_y = -1 }, { turn = 1 }, { capture = true } }
+    local bounces = 0
     local round = pit_round()
     stand(round, 9, 5, size)
     round.player.invulnerable = math.huge
@@ -1701,8 +1702,8 @@ tests["a Dasher never stands over a pit, whatever you do"] = function()
         end
       end
     end
+    if bounces < 10 then error("only " .. bounces .. " bounces") end
   end
-  if bounces < 50 then error("only " .. bounces .. " bounces") end
 end
 
 tests["you Drop a Dasher from each side of a pit, but only on your Ground"] = function()
@@ -2542,29 +2543,32 @@ local function is_whole(board, margin)
   return count == 0
 end
 
-tests["exploder: with every kind of Collapse at once, no Form is ever cut off, and your first Cell stays"] = function()
-  local both = 0
-  for seed = 1, 12 do
-    math.randomseed(seed)
-    local round = Round.new(World2[2])
-    round.spawn_wait, round.player.invulnerable = math.huge, math.huge
-    for step = 1, 40 / DT do
-      round.collapse.wait = math.min(round.collapse.wait, 0.5) -- one after another
-      if step % 60 == 1 then
-        local x, y = math.random(18), math.random(10)
-        if round.board:has_floor(x, y) and #round.monsters < 5 then swelling(round, x, y) end
-      end
-      round:update(DT, intent())
-      if count_events(round, "collapsed") > 0 then
-        equal(is_whole(round.board, 0), true, "one piece for a Dot")
-        equal(is_whole(round.board, 1), true, "one piece for a Square")
-        equal(count_whole_bridges(round.board) > 0, true, "a bridge that is all there")
-        equal(round.board:has_floor(1, 1), true, "your first Cell")
-        if #round.collapse:falls() > 1 then both = both + 1 end
+-- In four tests, as the engine stops a frame that takes too long.
+for first = 1, 10, 3 do
+  tests["exploder: with every kind of Collapse at once, no Form is ever cut off, and your first Cell stays, from seed " .. first] = function()
+    local both = 0
+    for seed = first, first + 2 do
+      math.randomseed(seed)
+      local round = Round.new(World2[2])
+      round.spawn_wait, round.player.invulnerable = math.huge, math.huge
+      for step = 1, 40 / DT do
+        round.collapse.wait = math.min(round.collapse.wait, 0.5) -- one after another
+        if step % 60 == 1 then
+          local x, y = math.random(18), math.random(10)
+          if round.board:has_floor(x, y) and #round.monsters < 5 then swelling(round, x, y) end
+        end
+        round:update(DT, intent())
+        if count_events(round, "collapsed") > 0 then
+          equal(is_whole(round.board, 0), true, "one piece for a Dot")
+          equal(is_whole(round.board, 1), true, "one piece for a Square")
+          equal(count_whole_bridges(round.board) > 0, true, "a bridge that is all there")
+          equal(round.board:has_floor(1, 1), true, "your first Cell")
+          if #round.collapse:falls() > 1 then both = both + 1 end
+        end
       end
     end
+    equal(both > 5, true, "several at once: " .. both)
   end
-  equal(both > 20, true, "several at once: " .. both)
 end
 
 tests["exploder: each patch of World 2 may fall when nothing else does"] = function()
