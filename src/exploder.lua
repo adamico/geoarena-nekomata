@@ -1,5 +1,6 @@
--- The Exploder: walks slowly from cell to cell, and to any Noise it hears. Near the spot it
--- stops and swells, and then the floor falls under it and around it, and takes it along.
+-- The Exploder: walks slowly from cell to cell until it hears you. That lights its fuse, and it
+-- runs after you, also where Hunters lose you. When the fuse has burnt down it stops and
+-- swells, and then the floor falls under it and around it, and takes it along.
 -- Destroying it first saves the floor. The Board it is on has to have a `collapse`.
 -- Positions are in cells from the board's top left corner.
 
@@ -12,7 +13,7 @@ Exploder.__index = Exploder
 
 local REACH = Tuning.exploder_reach
 
--- Remember the cell of your body that is nearest to it.
+-- Head for the cell of your body that is nearest to it.
 local function target_you(exploder, round)
   local nearest = math.huge
   for _, cell in ipairs(round.player:cells()) do
@@ -23,15 +24,9 @@ local function target_you(exploder, round)
   end
 end
 
--- Does it hear you, or does Blight give you away? Then it remembers where.
-local function listen(exploder, round)
-  if not Walker.hears(exploder, round) and not round:is_given_away() then return false end
-  target_you(exploder, round)
-  return true
-end
-
-local function is_near(exploder)
-  return math.abs(exploder.target_x - exploder.x) <= REACH and math.abs(exploder.target_y - exploder.y) <= REACH
+-- Does it hear you, or does Blight give you away?
+local function notices(exploder, round)
+  return Walker.hears(exploder, round) or round:is_given_away()
 end
 
 -- What would fall around the cell it is on.
@@ -59,7 +54,7 @@ local moods = util.state_machine({
   roaming = {
     enter = function(exploder) exploder.wait = Tuning.exploder_pause end,
     update = function(exploder, dt, round)
-      if listen(exploder, round) then
+      if notices(exploder, round) then
         round:emit("heard", exploder.x, exploder.y)
         return "coming"
       end
@@ -70,27 +65,25 @@ local moods = util.state_machine({
       Walker.wander(exploder, round)
     end,
   },
-  -- On its way to where it heard you. Where the floor may not fall, as on the last bridge
-  -- that stands, it comes closer, waits a while and gives up.
+  -- Its fuse is lit: it runs after you, wherever you are, and stops to swell when the fuse
+  -- has burnt down. Where the floor may not fall, as on the last bridge that stands, it runs
+  -- on for a while and then the fuse goes out. `wait` is what is left of the fuse.
   coming = {
-    enter = function(exploder) exploder.wait = Tuning.exploder_patience end,
+    enter = function(exploder) exploder.wait = Tuning.exploder_fuse end,
     update = function(exploder, dt, round)
-      listen(exploder, round)
-      if not Walker.advance(exploder, dt, Tuning.exploder_speed) then return end
-      if is_near(exploder) then
+      exploder.wait = exploder.wait - dt
+      target_you(exploder, round)
+      if not Walker.advance(exploder, dt, Tuning.exploder_run_speed) then return end
+      if exploder.wait <= 0 then
         exploder.fall = round.collapse:shake_for(exploder, patch_under(exploder, round.board), Tuning.exploder_swell)
         if exploder.fall then
           round:emit("swelled", exploder.x, exploder.y)
           return "swelling"
         end
+        if exploder.wait <= -Tuning.exploder_patience then return "roaming" end
       end
       local step = next_step(exploder, round)
-      if step then
-        Walker.step_towards(exploder, step[1], step[2])
-        return
-      end
-      exploder.wait = exploder.wait - dt
-      if exploder.wait <= 0 then return "roaming" end
+      if step then Walker.step_towards(exploder, step[1], step[2]) end
     end,
   },
   -- Until its patch falls, which the Collapse decides. Pushed away, it swells on.
@@ -125,20 +118,17 @@ function Exploder.new(x, y)
   return exploder
 end
 
--- A shot gives away where you are, also from out of earshot.
+-- A shot lights its fuse, also from out of earshot.
 function Exploder:struck(round)
-  if self.mood ~= "roaming" and self.mood ~= "coming" then return end
-  if self.mood == "roaming" then
-    round:emit("heard", self.x, self.y)
-    moods:change(self, "coming")
-  end
-  target_you(self, round)
+  if self.mood ~= "roaming" then return end
+  round:emit("heard", self.x, self.y)
+  moods:change(self, "coming")
 end
 
--- Only destroying it stops the swelling.
+-- Your body throws it back, but only destroying it puts its fuse out.
 function Exploder:bounce(nx, ny, round)
   Walker.throw_back(self, nx, ny, round)
-  if self.mood ~= "swelling" then moods:change(self, "resting") end
+  if self.mood == "roaming" then moods:change(self, "resting") end
 end
 
 function Exploder:update(dt, round)

@@ -53,12 +53,14 @@ local Tuning = {
   dasher_bounce_speed = 6,
 
   -- Exploders
-  exploder_toughness = 5,
-  exploder_speed = 1.5, -- from cell to cell
-  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
+  exploder_toughness = 3,
+  exploder_speed = 1.5, -- from cell to cell, until it hears you...
+  exploder_run_speed = 5.5, -- ...and after you. Keep it below your slowest speed
+  exploder_fuse = 3, -- how long it runs
+  exploder_reach = 1, -- how many cells around it fall too
   exploder_pause = 0.8, -- between steps, until it hears you
-  exploder_swell = 1, -- how long before the floor falls under it
-  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_swell = 0.5, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it runs on where the floor may not fall
   exploder_rest = 1.5, -- after a bounce, when it hears nothing
   exploder_bounce_speed = 6,
 

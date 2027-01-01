@@ -38,3 +38,8 @@ Decided by Andrea on 2026-12-27.
 - 2026-12-28: tickets #9 and #11 allow several patches down at once, because an Exploder's collapse
   and the Gatekeeper's fall come on top of the ordinary one. What stays is that one bridge is always
   there as a whole, whatever causes the falls, except in the Gatekeeper's own fall.
+- 2027-01-01: the exploder runs. Andrea found it "pretty unimpressive and not at all dangerous": it
+  took about three seconds to walk to your noise and swell, and a capture is over in less. Now your
+  noise lights a fuse, and for three seconds it runs after you, a little slower than you and also onto
+  your ground, where no other monster follows. Considered: a crack that breaks the floor towards you,
+  and floor that falls behind it as it walks.

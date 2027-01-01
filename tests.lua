@@ -2163,10 +2163,10 @@ local function add_exploder(round, x, y)
   return exploder
 end
 
--- An Exploder that stands on (x, y) and swells, because it has heard you there.
+-- An Exploder that stands on (x, y) and swells, because its fuse has burnt down there.
 local function swelling(round, x, y)
   local exploder = add_exploder(round, x, y)
-  exploder.target_x, exploder.target_y, exploder.mood = x - 0.5, y - 0.5, "coming"
+  exploder.mood = "coming"
   exploder.wait = 0
   round:update(DT, intent())
   return exploder
@@ -2181,24 +2181,51 @@ local function fallen_cells(round)
   return table.concat(cells, " ")
 end
 
-local SWELLS = 1 -- seconds, from the ticket
+local BURNS, SWELLS = 3, 0.5 -- seconds
 
-tests["exploder: it comes for your Noise, swells for 1 s, then the floor falls under it and around it"] = function()
+tests["exploder: your Noise lights its fuse, and when that has burnt down the floor falls under it and around it"] = function()
   local round = exploder_round()
   stand(round, 3, 5)
   local exploder = add_exploder(round, 6, 5)
-  equal(saw(round, 1, {}, "swelled"), false, "swelling in silence")
+  equal(saw(round, 1, {}, "heard"), false, "a fuse lit in silence")
   exploder.x, exploder.goal_x, exploder.y, exploder.goal_y = 5.5, 5.5, 4.5, 4.5
-  equal(saw(round, 3, { capture = true }, "swelled"), true, "swelling near your Noise")
-  equal(exploder.x .. "," .. exploder.y, "3.5,4.5", "where it stops")
-  run(round, SWELLS - 0.1)
+  equal(saw(round, 0.1, { capture = true }, "heard"), true, "a fuse lit by your Noise")
+  equal(saw(round, BURNS - 0.2, { capture = true }, "swelled"), false, "swelling while it burns")
+  equal(math.abs(exploder.x - 2.5) + math.abs(exploder.y - 4.5), 1, "how far from you it waits")
+  equal(saw(round, 0.3, { capture = true }, "swelled"), true, "swelling after that")
+  local x, y = math.floor(exploder.x) + 1, math.floor(exploder.y) + 1
+  run(round, SWELLS - 0.2)
   equal(fallen_cells(round), "", "what has fallen while it swells")
-  run(round, 0.2)
-  equal(fallen_cells(round), "3,4 4,4 5,4 3,5 4,5 5,5 3,6 4,6 5,6", "what falls")
+  run(round, 0.3)
+  equal(round.board:is_fallen(x - 1, y - 1) and round.board:is_fallen(x + 1, y + 1), true, "the floor around it")
   equal(#round.monsters, 0, "it falls too")
   equal(round.stats.hits, 1, "Hits for you, who stayed")
   run(round, GONE)
   equal(fallen_cells(round), "", "it comes back")
+end
+
+tests["exploder: once its fuse is lit it follows you onto your Ground, in silence, slower than you"] = function()
+  local round = exploder_round()
+  own(round, patch_cells({ x = 1, y = 2, w = 6, h = 3 }))
+  stand(round, 2, 3)
+  local exploder = add_exploder(round, 7, 8)
+  exploder:struck(round)
+  run(round, 2.2)
+  equal(round.player:is_safe(round.board), true, "you are Safe")
+  equal(math.abs(exploder.x - 1.5) + math.abs(exploder.y - 2.5), 1, "how far from you it is")
+  equal(round.stats.hits, 0, "Hits")
+  equal(Tuning.exploder_run_speed < Tuning.by_rank(Tuning.speed, 0), true, "slower than you at Rank 0")
+end
+
+tests["exploder: bouncing off you doesn't put its fuse out"] = function()
+  local round = exploder_round()
+  stand(round, 3, 5)
+  local exploder = add_exploder(round, 6, 5)
+  exploder:struck(round)
+  run(round, 0.5)
+  exploder:bounce(1, 0, round)
+  equal(exploder.mood, "coming", "its mood")
+  equal(saw(round, BURNS - 0.3, nil, "swelled"), true, "it swells in time")
 end
 
 tests["exploder: a shot from out of earshot makes it come for you"] = function()
@@ -2238,19 +2265,19 @@ tests["exploder: its Collapse keeps your Share and brings your Ground back"] = f
   equal(round.board:is_solid_ground(4, 5), true, "your Ground afterwards")
 end
 
-tests["exploder: five shots destroy it, and that saves the floor"] = function()
+tests["exploder: three shots destroy it, and that saves the floor"] = function()
   local round = exploder_round()
   stand(round, 3, 5)
   round.player.ranks.laser = 2
   local exploder = swelling(round, 6, 5)
-  exploder.fall.left = 5 -- time enough for all five
+  exploder.fall.left = 5 -- time enough for all three
   local struck = 0
   for _ = 1, 4 / DT do
     round:update(DT, intent({ aim_x = 1 }))
     struck = struck + count_events(round, "struck")
     if count_events(round, "killed") > 0 then break end
   end
-  equal(struck, 4, "shots before the last one")
+  equal(struck, 2, "shots before the last one")
   equal(#round.monsters, 0, "Monsters")
   equal(round.collapse:fall_at(6, 5, "shaking"), nil, "the shaking")
   run(round, 5)
@@ -2308,7 +2335,7 @@ tests["exploder: where two patches overlap, a Cell is back once both are"] = fun
   swelling(round, 6, 7) -- columns 5 to 7, rows 6 to 8
   run(round, SWELLS + 0.1)
   equal(round.board:has_floor(3, 4), false, "the first patch, still gone")
-  run(round, 1)
+  run(round, 1.5)
   equal(round.board:has_floor(3, 4), true, "the first patch, back")
   equal(fallen_cells(round), "5,6 6,6 7,6 5,7 6,7 7,7 5,8 6,8 7,8", "all of the second one")
   run(round, GONE - 1)
@@ -2346,20 +2373,31 @@ tests["exploder: it walks to the Noise around the fallen patches, over the bridg
   end
 end
 
-tests["exploder: on the last bridge, or beside it, it waits near you and then gives up"] = function()
+tests["exploder: on the last bridge, or beside it, it runs on and swells behind it"] = function()
   for _, spot in ipairs({ { 10, 8 }, { 12, 8 }, { 7, 8 } }) do
     local round = exploder_round()
     stand(round, 16, 2)
     let_fall(round, EXPLODER_BOARD.collapse.bridges[1])
-    round.collapse.left = 4
+    round.collapse.left = math.huge
     local exploder = swelling(round, spot[1], spot[2])
-    exploder.wait = 3
-    equal(saw(round, 3.5, {}, "swelled"), false, "swelling at column " .. spot[1])
-    equal(exploder.mood, "roaming", "in the end")
-    round.monsters = {}
-    run(round, 1)
-    equal(swelling(round, spot[1], spot[2]).mood, "swelling", "with both bridges up")
+    equal(exploder.mood, "coming", "its mood at column " .. spot[1])
+    equal(saw(round, 2, nil, "swelled"), true, "swelling in the end")
+    equal(exploder.fall.patch.x > 11, true, "behind the bridge")
   end
+end
+
+tests["exploder: where the floor may not fall its fuse goes out after a while"] = function()
+  local round = exploder_round()
+  stand(round, 16, 2)
+  let_fall(round, EXPLODER_BOARD.collapse.bridges[1])
+  round.collapse.left = math.huge
+  local exploder = swelling(round, 10, 8)
+  for _ = 1, 2.5 / DT do
+    exploder.x, exploder.y, exploder.goal_x, exploder.goal_y = 9.5, 7.5, 9.5, 7.5 -- it can't get away
+    round:update(DT, intent())
+  end
+  equal(exploder.mood, "roaming", "its mood")
+  equal(fallen_cells(round):find("10,8"), nil, "the bridge")
 end
 
 tests["exploder: while its Collapse cuts a bridge, no ordinary Collapse takes the other"] = function()
@@ -2495,7 +2533,7 @@ tests["exploder: every mood has an outline, and all that happens can be heard an
   pass(Tuning.exploder_rest + 0.1)
   pass(5, { capture = true })
   for _, what in ipairs({ "roaming", "resting", "coming", "swelling", "exploder falls" }) do equal(seen[what], true, what) end
-  equal(said["AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!"], true, "the hint")
+  equal(said["ITS FUSE IS LIT! SHOOT IT OR OUTRUN IT!"], true, "the hint")
 end
 
 -- A quiet round against the Stomper, on the floor with its top left plate on

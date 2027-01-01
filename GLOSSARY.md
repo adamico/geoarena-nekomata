@@ -166,8 +166,12 @@ The triangular **Monster** that moves from **Cell** to **Cell**, lines up with y
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** whose **Fuse** is lit by your **Noise**, or by your shot. It runs after you, also onto your **Ground**, until the **Fuse** has burnt down, stops and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
+
+**Fuse**:
+The three seconds an **Exploder** runs after you. Only destroying it puts the **Fuse** out early.
+_Avoid_: Countdown, timer
 
 **Blighter**:
 The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
