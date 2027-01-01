@@ -228,7 +228,7 @@ local function fire(rival, round)
   for _, cell in ipairs(cells) do
     if player:covers(cell.x, cell.y) then
       round:emit("lasered", player:centre())
-      round:hurt_player()
+      round:hurt_player(nil, "laser")
       player.stunned = Tuning.rival_stuns_you
       player.queued = nil -- a tap from before doesn't count either
       return

@@ -344,6 +344,17 @@ local function hint_at_state(juice, round)
   if loses_shards then hint(juice, "spend") end
 end
 
+local CAUSES = {
+  hunter = "A hunter got you", dasher = "A dasher got you", exploder = "An exploder got you",
+  blighter = "A blighter got you", larva = "A larva got you", ghost = "The ghost got you", fall = "You fell with the floor",
+}
+
+-- What took the last Life you lost, as a sentence.
+function Feedback.cause_of(round)
+  local boss = of_boss(round)
+  return boss and boss.causes[round.taken_by] or CAUSES[round.taken_by]
+end
+
 -- Do you still see your body go after a Shove? Until it is gone the Run doesn't end, nor do you
 -- show where you start again.
 function Feedback.is_lost(juice) return juice.lost_body ~= nil end

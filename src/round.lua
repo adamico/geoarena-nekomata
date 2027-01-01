@@ -106,6 +106,7 @@ function Round.new(definition, player)
     pauses = first_pauses(), -- seconds until one of that kind can come again
     points = 0, -- earned on this board
     spree = Spree.new(),
+    taken_by = nil, -- what took the last Life you lost: see `hurt_player`
     outcome = nil, -- "cleared" or "lost"
     stats = { time = 0, hits = 0 },
   }, Round)
@@ -466,8 +467,9 @@ function Round:end_spree()
 end
 
 -- A Hit by a `killer` costs a Life, whatever you have to lose before it: "ghost", or what
--- the Boss calls its own.
-function Round:hurt_player(killer)
+-- the Boss calls its own. Any other Hit says what it is `from`: the kind of a Monster, or
+-- "fall" or "laser". What took the last Life stays in `taken_by`.
+function Round:hurt_player(killer, from)
   local player, start = self.player, self.start
   local x, y = player:centre()
   self:end_spree()
@@ -480,6 +482,7 @@ function Round:hurt_player(killer)
   elseif cost == "piece" then
     self:emit("lost_piece", x, y)
   else
+    self.taken_by = killer or from
     self:emit("lost_life", x, y, killer)
     if lost_ranks then self:emit("lost_ranks", x, y) end
     -- A Boss may have taken the cell you start again on.
@@ -588,7 +591,7 @@ function Round:update_monsters(dt)
     end
     local is_squashed = monster.is_squashable and player:is_moving()
     if not monster.is_harmless and not is_squashed and player.invulnerable <= 0 and not player:is_safe(self.board) then
-      self:hurt_player()
+      self:hurt_player(nil, monster.kind)
     end
     ::continue::
   end
@@ -682,7 +685,7 @@ function Round:fall_with_patch()
   if self.board:has_floor(player.x, player.y) then return end
   if player.invulnerable <= 0 and not self.calm then
     self:emit("fell", player:centre())
-    self:hurt_player()
+    self:hurt_player(nil, "fall")
   end
   player:keep_on_floor(self.board) -- unless the Hit has moved you already
 end

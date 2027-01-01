@@ -1404,6 +1404,36 @@ tests["you only hear of lost Ranks if you lost one"] = function()
   end
 end
 
+tests["what took your last Life can be told, whatever it was"] = function()
+  for kind, text in pairs({ hunter = "A hunter got you", dasher = "A dasher got you", exploder = "An exploder got you", larva = "A larva got you" }) do
+    local round = Round.new(kind == "exploder" and World2[2] or World3[2])
+    round.spawn_wait = math.huge
+    stand(round, 3, 8)
+    local monster = ({ hunter = Hunter, dasher = Dasher, exploder = Exploder, larva = Larva })[kind].new(2.5, 7.5)
+    table.insert(round.monsters, monster)
+    round:update(DT, intent())
+    equal(round.player.lives, Tuning.lives - 1, "Lives after a " .. kind)
+    equal(Feedback.cause_of(round), text, "the cause")
+  end
+  for place, causes in pairs({
+    { "stomp", "touch", "shockwave", "ghost" }, { "gate", "gate_pit", "touch", "ghost" }, { "shoved", "crushed", "ghost" },
+  }) do
+    local round = Round.new(({ Boards, World2, World3 })[place][3])
+    for _, killer in ipairs(causes) do
+      round:hurt_player(killer)
+      local text = Feedback.cause_of(round)
+      equal(text ~= nil and #text <= 31, true, "a text that fits the card for " .. killer)
+    end
+  end
+  local round = Round.new(World2[3])
+  round:hurt_player("touch")
+  equal(Feedback.cause_of(round), "You touched the gatekeeper", "the Gatekeeper's touch")
+  round = Round.new(World2[1])
+  lose_a_life(round)
+  round:hurt_player(nil, "fall")
+  equal(Feedback.cause_of(round), "You fell with the floor", "a Collapse")
+end
+
 tests["there is a Power to choose only if one is above Rank 1, and a Power you never bought stays at none"] = function()
   local player = quiet_round().player
   player.ranks = { speed = 1, capture = 0, laser = 1 }
@@ -4440,6 +4470,26 @@ tests["gatekeeper: a Monster that isn't swallowed goes on when the gate shuts"] 
   equal(dasher.x % 1 .. "," .. dasher.y % 1, "0.5,0.5", "on the middle of a Cell")
 end
 
+tests["gatekeeper: it stops beside you and warns you, also if you go on with your Captures, for every Form"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    for seed = 1, 4 do
+      math.randomseed(seed)
+      local round = Round.new(World2[3])
+      round.spawn_wait, round.collapse.wait = math.huge, math.huge
+      stand(round, 4, 5, size)
+      local warned = false
+      for _ = 1, 20 / DT do
+        round.board.owned, round.board.owned_count = {}, 0 -- so that you go on with the Noise
+        round:update(DT, intent({ capture = true }))
+        warned = warned or count_events(round, "gate_warning") > 0
+        if warned or round.stats.hits > 0 then break end
+      end
+      equal(round.stats.hits, 0, "Hits before the warning, as " .. Forms.name(size))
+      equal(warned, true, "the warning, as " .. Forms.name(size))
+    end
+  end
+end
+
 tests["gatekeeper: its touch costs a Life, but only a push when you are Safe"] = function()
   for _, safe in ipairs({ true, false }) do
     local round = gate_round(14, 5)
@@ -4530,6 +4580,7 @@ tests["gatekeeper: a Capture finished while it falls, is gone or climbs is answe
     lure(round)
     until_mood(round, mood)
     finish_capture(round, 16, 3)
+    stand(round, 18, 10) -- out of its way
     equal(boss.mood, mood, "mood")
     until_mood(round, "trembling")
     equal(boss.x .. "," .. boss.y, "15,2", "where it goes, after " .. mood)
