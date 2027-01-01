@@ -36,7 +36,8 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- extra ones come after the Goal. One that `is_fragile` dies as it touches you, and if it
 -- `is_squashable` that can't hurt you while you move. Shots pass over one that `is_shotproof`,
 -- which has no `toughness` or `flash`. None of a kind comes for its `first_pause`, in seconds,
--- nor for its `pause` after you destroy one. Eggs and larvae aren't in this list, as they never
+-- nor for its `pause` after you destroy one. A Carrier `has_shard`, and a `shell` that takes that
+-- many more shots. Eggs and larvae aren't in this list, as they never
 -- arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
@@ -419,7 +420,7 @@ function Round:kill(monster, steps)
     self:emit("trail_undone", monster.x, monster.y, { cells = trail })
     self:undo_blight(trail)
   end
-  if math.random() < Tuning.drop_chance then
+  if monster.has_shard then
     local x, y = self.board:nearest_cell(monster.x, monster.y)
     table.insert(self.drops, { x = x, y = y })
   end
@@ -449,12 +450,14 @@ function Round:update_shots(dt)
     for _, monster in ipairs(self.monsters) do
       if not monster.dead and not monster.is_shotproof
         and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
-        monster.toughness = monster.toughness - 1
+        local has_shell = (monster.shell or 0) > 0
+        local taker = has_shell and "shell" or "toughness"
+        monster[taker] = monster[taker] - 1
         monster.flash = 0.1
         if monster.toughness <= 0 then
           self:kill(monster)
         else
-          self:emit("struck", monster.x, monster.y)
+          self:emit(has_shell and "shell_struck" or "struck", monster.x, monster.y, monster.shell)
           if monster.struck then monster:struck(self) end
         end
         return true
@@ -847,13 +850,23 @@ function Round:warn_of_monster(kind)
   self:emit("warning", spot.x, spot.y)
 end
 
+-- Some bring a shard, which shows at once.
+function Round:arrive(kind, x, y)
+  local monster = kind.new(x, y)
+  if math.random() < Tuning.carrier_chance then
+    monster.has_shard, monster.shell = true, Tuning.carrier_shell
+    self:emit("carrier_came", x, y)
+  end
+  table.insert(self.monsters, monster)
+end
+
 function Round:update_spawns(dt)
   remove_where(self.warnings, function(warning)
     if self:is_ground_at(warning.x, warning.y) then return true end -- captured just in time
     warning.left = warning.left - dt
     if warning.left > 0 then return false end
     if not self:is_open_at(warning.x, warning.y) then return true end -- the Boss is there
-    table.insert(self.monsters, warning.kind.new(warning.x, warning.y))
+    self:arrive(warning.kind, warning.x, warning.y)
     return true
   end)
   for kind, left in pairs(self.pauses) do self.pauses[kind] = left - dt end

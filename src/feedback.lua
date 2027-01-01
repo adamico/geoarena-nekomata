@@ -64,6 +64,7 @@ local STEP_FREQ = { [2] = 554, [3] = 659, [4] = 740, [5] = 880 }
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
+  carrier = "A GOLD SHELL! THAT MONSTER HOLDS A SHARD!",
   exploder = "ITS FUSE IS LIT! SHOOT IT OR OUTRUN IT!",
   heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
   blighter = "A BLIGHTER! SHOOT IT OR TRAP IT AT AN EDGE!",
@@ -163,6 +164,11 @@ local reactions = {
   turned = function() synth.sfx(blip(494, 40, 0, 0.15)) end,
   fired = function() synth.sfx(blip(880, 90, -19, 0.2)) end,
   struck = function() synth.sfx(noise(2500, 50, 0.3)) end,
+  carrier_came = function(juice) hint(juice, "carrier") end,
+  shell_struck = function(_, event)
+    synth.sfx(blip(1319, 90, 0, 0.3))
+    if event.detail == 0 then synth.sfx(noise(1600, 180, 0.4)) end -- it breaks
+  end,
   killed = function(juice, event)
     table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.15, duration = 0.15 })
     synth.sfx(noise(900, 220, 0.5))

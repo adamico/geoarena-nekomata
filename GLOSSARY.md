@@ -126,7 +126,7 @@ _Avoid_: Hearing range, earshot
 ### Powers
 
 **Shard**:
-What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Monster**.
+What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**.
 _Avoid_: Powerup, capsule, star, point
 
 **Power Bar**:
@@ -189,6 +189,14 @@ _Avoid_: Baby, minion, spawn
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
 _Avoid_: Baron, reaper, timer
 
+**Carrier**:
+A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
+_Avoid_: Piñata, loaded, golden, elite
+
+**Shell**:
+The gold edge around a **Carrier**. It gets dull with the first shot, and breaks before the **Carrier** itself can be hurt. A **Crush**, a **Drop** or a **Purge** ignores it.
+_Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
+
 **Mood**:
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
 
@@ -202,7 +210,7 @@ _Avoid_: Squash, smash
 
 **Drop**:
 Destroying a **Dasher**, an **Exploder** or a **Blighter** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
-_Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
+_Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Carrier** leaves
 
 **Toughness**:
 How many of your shots it takes to destroy a **Monster**. For a **Boss** it counts something else: **Stomps** on your **Ground** for the **Stomper**, falls through a bridge for the **Gatekeeper**, and **Forms** for the **Rival**.

@@ -854,19 +854,68 @@ tests["a Hunter on its way to a Noise turns to where you shoot it from"] = funct
   equal(hunter.target_x .. "," .. hunter.target_y, "9.5,9.5", "its target after another shot")
 end
 
-tests["about one kill in four drops a shard, picked up by touch"] = function()
+local function as_carrier(monster)
+  monster.has_shard, monster.shell = true, Tuning.carrier_shell
+  return monster
+end
+
+tests["about one Monster in four arrives as a Carrier, whatever its kind"] = function()
+  for _, kind in ipairs({ Hunter, Dasher, Exploder, Blighter }) do
+    local round, carriers = quiet_round(), 0
+    for _ = 1, 4000 do round:arrive(kind, 8.5, 4.5) end
+    for _, monster in ipairs(round.monsters) do
+      equal(monster.shell, monster.has_shard and Tuning.carrier_shell or nil, "shell")
+      if monster.has_shard then carriers = carriers + 1 end
+    end
+    equal(carriers > 880 and carriers < 1120, true, "a quarter of each " .. kind.kind .. ", got " .. carriers)
+  end
+end
+
+tests["only a Carrier leaves a shard, always, picked up by touch"] = function()
   local round = quiet_round()
-  for _ = 1, 4000 do round:kill(Hunter.new(8.5, 4.5)) end
-  local share = #round.drops / 4000
-  equal(share > 0.22 and share < 0.28, true, "a quarter of kills drop a shard, got " .. share)
+  for _ = 1, 50 do round:kill(Hunter.new(8.5, 4.5)) end
+  equal(#round.drops, 0, "without one")
+  round:kill(as_carrier(Hunter.new(8.5, 4.5)))
+  equal(#round.drops, 1, "from a Carrier")
   equal(round.drops[1].x .. "," .. round.drops[1].y, "9,5", "cell")
-  round.drops = { round.drops[1] }
   run(round, 5)
   equal(#round.drops, 1, "drops left alone")
   stand(round, 9, 5)
   round:update(DT, intent())
   equal(#round.drops, 0, "drops after touching it")
   equal(round.player.bar:slot(), "piece", "lit")
+end
+
+tests["the shell of a Carrier takes its shots first"] = function()
+  local round = quiet_round()
+  local hunter = as_carrier(add_hunter(round, 9.5, 2.5))
+  hunter.pulled = true
+  for left = Tuning.carrier_shell - 1, 0, -1 do
+    shoot_from(round, 1, 3, 1, 0)
+    equal(hunter.shell, left, "shell left")
+    equal(hunter.toughness, Tuning.hunter_toughness, "toughness")
+  end
+  equal(hunter.target_x .. "," .. hunter.target_y, "0.5,2.5", "it knows where you shoot from")
+  for _ = 1, Tuning.hunter_toughness do shoot_from(round, 1, 3, 1, 0) end
+  equal(hunter.dead, true, "destroyed")
+  equal(#round.drops, 1, "Shards")
+end
+
+tests["a Crush destroys a Carrier at once"] = function()
+  local round = quiet_round()
+  own(round, { { x = 16, y = 5 }, { x = 17, y = 5 }, { x = 18, y = 5 } })
+  stand(round, 17, 5)
+  as_carrier(add_dasher(round, 18, 5))
+  equal(saw(round, 0.2, { move_x = 1 }, "crushed"), true, "crushed")
+  equal(#round.monsters, 0, "Monsters")
+end
+
+tests["an Exploder that bursts takes its Shard with it"] = function()
+  local round = quiet_round()
+  local exploder = as_carrier(Exploder.new(9.5, 4.5))
+  table.insert(round.monsters, exploder)
+  round:collapse_patch({ { x = 10, y = 5 } }, exploder)
+  equal(#round.monsters .. "," .. #round.drops, "0,0", "Monsters and Shards")
 end
 
 local function hidden_cells(board)
@@ -1754,19 +1803,19 @@ tests["a Drop needs a step of yours and a pit right behind"] = function()
   equal(saw(round, 0.15, { move_x = 1 }, "dropped"), false, "dropped a cell away from the pit")
 end
 
-tests["a Drop leaves a Shard as often as any kill, on a Cell you can reach"] = function()
+tests["a Carrier that you Drop leaves its Shard on a Cell you can reach"] = function()
   local shards = 0
-  for _ = 1, 400 do
+  for _ = 1, 20 do
     local round = pit_round()
     own(round, { { x = 3, y = 3 }, { x = 4, y = 3 } })
     stand(round, 3, 3)
-    add_dasher(round, 4, 3)
+    as_carrier(add_dasher(round, 4, 3))
     local before = round.player.bar.lit
     equal(saw(round, 0.2, { move_x = 1 }, "dropped"), true, "dropped")
     round:update(DT, intent())
     shards = shards + #round.drops + round.player.bar.lit - before
   end
-  equal(shards > 70 and shards < 130, true, "a quarter of 400, got " .. shards)
+  equal(shards, 20, "Shards")
 end
 
 tests["a Hunter can't be dropped: it bounces over the pit"] = function()
@@ -1786,7 +1835,7 @@ tests["a Hunter shot over a pit leaves its Shard on the nearest Cell"] = functio
   round.player.invulnerable = math.huge
   add_hunter(round, 5.4, 2.5).toughness = 1
   equal(saw(round, 0.5, { aim_x = 1 }, "killed"), true, "killed over the pit")
-  for _ = 1, 50 do round:kill(Hunter.new(5.6, 3.8)) end
+  round:kill(as_carrier(Hunter.new(5.6, 3.8)))
   local drop = round.drops[#round.drops]
   equal(drop.x .. "," .. drop.y, "6,5", "cell of the shard")
 end
@@ -2025,18 +2074,18 @@ tests["collapse: a hidden Shard comes back with it, those on the floor are lost"
   equal(saw(round, 2, { capture = true }, "shard"), true, "the hidden one, captured afterwards")
 end
 
-tests["collapse: a Dasher it Drops can leave a Shard, on the nearest floor"] = function()
+tests["collapse: the Carriers it Drops leave their Shards on the nearest floor"] = function()
   local round = collapse_round()
   stand(round, 17, 9)
   round.collapse:shake(LEFT_PATCH)
   run(round, SHAKES - 0.05)
-  for _ = 1, 40 do
-    local dasher = add_dasher(round, 3, 5)
+  for _ = 1, 10 do
+    local dasher = as_carrier(add_dasher(round, 3, 5))
     dasher.mood, dasher.wait = "resting", 5
   end
   run(round, 0.1)
   equal(#round.monsters, 0, "Monsters")
-  equal(#round.drops > 0 and #round.drops < 40, true, "some leave one")
+  equal(#round.drops, 10, "Shards")
   for _, drop in ipairs(round.drops) do equal(drop.x .. "," .. drop.y, "2,5", "where it lies") end
 end
 
