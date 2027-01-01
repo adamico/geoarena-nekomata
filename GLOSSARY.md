@@ -150,7 +150,7 @@ _Avoid_: Hearing range, earshot
 ### Powers
 
 **Shard**:
-What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Monster**.
+What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**.
 _Avoid_: Powerup, capsule, star, point
 
 **Glint**:
@@ -168,8 +168,12 @@ One of the three lasting abilities you buy on the **Power Bar**: capture, speed 
 _Avoid_: Powerup, bonus
 
 **Rank**:
-How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to **Rank** one.
+How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to the **Secured Rank**. A lost **Life** takes one **Rank** of each **Power**, but none that is **Secured**.
 _Avoid_: Level
+
+**Secured Rank**:
+The **Rank** up to which nothing takes your **Powers** from you for the rest of the **Run**. It is one once you have cleared a **Board**, and two once you have cleared another.
+_Avoid_: Safe Rank, checkpoint
 
 **Rare Power**:
 An ability that is found whole and wears off: Triple, God mode or Quad damage.
@@ -189,8 +193,12 @@ The triangular **Monster** that moves from **Cell** to **Cell**, lines up with y
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** whose **Fuse** is lit by your **Noise**, or by your shot. It runs after you, also onto your **Ground**, until it is beside you or the **Fuse** has burnt down, stops and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. That is a **Hit** if any part of your body is on them, not only your **Pivot**. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
+
+**Fuse**:
+The three seconds, at most, that an **Exploder** runs after you. Only destroying it puts the **Fuse** out, and your body cuts it short: beside you it swells at once.
+_Avoid_: Countdown, timer
 
 **Blighter**:
 The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
@@ -208,11 +216,19 @@ _Avoid_: Baby, minion, spawn
 The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
 _Avoid_: Baron, reaper, timer
 
+**Carrier**:
+A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
+_Avoid_: Piñata, loaded, golden, elite
+
+**Shell**:
+The gold edge around a **Carrier**. It gets dull with the first shot, and breaks before the **Carrier** itself can be hurt. A **Crush**, a **Drop** or a **Purge** ignores it.
+_Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
+
 **Mood**:
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
 
 **Prey**:
-The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. The **Ghost** has none: it goes for whoever is nearest at each pause.
+The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. That of an **Exploder** is whoever has lit its **Fuse**. The **Ghost** has none: it goes for whoever is nearest at each pause.
 _Avoid_: Target, victim
 
 **Bounce**:
@@ -225,7 +241,7 @@ _Avoid_: Squash, smash
 
 **Drop**:
 Destroying a **Dasher**, an **Exploder** or a **Blighter** by stepping onto it on your **Ground**, with a **Pit** right behind it, by a **Collapse** under it, or by a **Pull** over a **Pit** or a fallen patch. Its **Toughness** doesn't matter. A **Hunter** flies, so it can't be dropped.
-_Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Monster** leaves
+_Avoid_: Fall, push, and Drop for the **Shard** a destroyed **Carrier** leaves
 
 **Toughness**:
 How many of your shots it takes to destroy a **Monster**. For a **Boss** it counts something else: **Stomps** on your **Ground** for the **Stomper**, falls through a bridge for the **Gatekeeper**, and **Forms** for the **Rival**.
@@ -256,7 +272,7 @@ A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it b
 _Avoid_: Broken, burnt, blocked
 
 **Gatekeeper**:
-The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, comes right beside you, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
 _Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
 
 **Pull**:
@@ -264,11 +280,11 @@ What the **Gatekeeper**'s open gate does to everything within its reach: it drag
 _Avoid_: Suck, vacuum, wind, magnet
 
 **Rival**:
-The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
+The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. With more than five **Ranks** in all when you arrive, it is faster at everything it does. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
 _Avoid_: Clone, twin, double, enemy player
 
 **Shove**:
-A step that pushes the other body back one **Cell**, between you and the **Rival**. It works on your **Ground** for you and on **Blight** for the **Rival**, never on free floor, and only if the one who steps has at least the other's **Size**. Against the edge of the **Board** or into a **Pit** it costs you a **Life**, or the **Rival** a **Form**.
+A step that pushes the other body back one **Cell**, between you and the **Rival**. It works on your **Ground** for you and on **Blight** for the **Rival**, never on free floor, and only if the one who steps has at least the other's **Size**. Against the edge of the **Board** or into a **Pit** it costs you a **Life**, or the **Rival** a **Form**. At the edge the body is crushed flat, and into a **Pit** it falls.
 _Avoid_: Push, bump, and Shove for what your step does to other **Monsters** (that is a **Bounce**, a **Crush** or a **Drop**)
 
 **Armor**:

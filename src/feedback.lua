@@ -9,7 +9,7 @@ local Tuning = require("src.tuning")
 local Feedback = {}
 
 -- How each Boss is heard and felt. boss.lua says what these modules have.
-local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback") }
+local BOSS_FEEDBACK = { stomper = require("src.stomper_feedback"), gatekeeper = require("src.gatekeeper_feedback"), rival = require("src.rival_feedback") }
 
 local blip, noise, float = Juice.blip, Juice.noise, Juice.float
 
@@ -64,7 +64,8 @@ local STEP_FREQ = { [2] = 554, [3] = 659, [4] = 740, [5] = 880 }
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
-  exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
+  carrier = "A GOLD SHELL! THAT MONSTER HOLDS A SHARD!",
+  exploder = "ITS FUSE IS LIT! SHOOT IT OR OUTRUN IT!",
   heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
   blighter = "A BLIGHTER! SHOOT IT OR TRAP IT AT AN EDGE!",
   egg = "IT LAID AN EGG! STEP ON IT BEFORE IT HATCHES!",
@@ -163,6 +164,11 @@ local reactions = {
   turned = function() synth.sfx(blip(494, 40, 0, 0.15)) end,
   fired = function() synth.sfx(blip(880, 90, -19, 0.2)) end,
   struck = function() synth.sfx(noise(2500, 50, 0.3)) end,
+  carrier_came = function(juice) hint(juice, "carrier") end,
+  shell_struck = function(_, event)
+    synth.sfx(blip(1319, 90, 0, 0.3))
+    if event.detail == 0 then synth.sfx(noise(1600, 180, 0.4)) end -- it breaks
+  end,
   killed = function(juice, event)
     table.insert(juice.flashes, { x = event.x, y = event.y, left = 0.15, duration = 0.15 })
     synth.sfx(noise(900, 220, 0.5))
@@ -208,6 +214,7 @@ local reactions = {
       float(juice, at, killer .. " -1 LIFE", gfx.COLOR_RED, KILLER_TIME)
     end
     synth.sfx(blip(220, 600, -24, 0.6))
+    if event.detail == "shoved" then return end -- nothing hit you, and you should see where you go
     effect.screen_shake(0.4, 5)
     effect.flash(0.15, gfx.COLOR_RED)
   end,
@@ -317,7 +324,36 @@ local function hint_at_state(juice, round)
   if goes_on and round.board:is_door_found() and round.players[1].bar:slot() then hint(juice, "spend") end
 end
 
+local CAUSES = {
+  hunter = "A hunter got you", dasher = "A dasher got you", exploder = "An exploder got you",
+  blighter = "A blighter got you", larva = "A larva got you", ghost = "The ghost got you", fall = "You fell with the floor",
+}
+
+-- What took the last Life, as a sentence. `name` is what it calls whoever lost it, if not "you".
+function Feedback.cause_of(round, name)
+  local boss = of_boss(round)
+  local cause = boss and boss.causes[round.taken_by] or CAUSES[round.taken_by]
+  if not cause or not name then return cause end
+  return (cause:gsub("%f[%a]you%f[%A]", name):gsub("^You%f[%A]", name:sub(1, 1):upper() .. name:sub(2)))
+end
+
+-- Do you still see your body go after a Shove? Until it is gone the Run doesn't end, nor do you
+-- show where you start again.
+function Feedback.is_lost(juice) return juice.lost_body ~= nil end
+
+-- A tick for each of the last seconds in which you can still Purge.
+local function tick_heart(juice, round)
+  local left = round:heart_time_left()
+  local second = left and left <= Tuning.heart_ends and math.ceil(left) or nil
+  if second and second ~= juice.heart_second then synth.sfx(blip(880, 60, 0, 0.25)) end
+  juice.heart_second = second
+end
+
 function Feedback.update(juice, round, dt)
+  if juice.lost_body then
+    juice.lost_body.left = juice.lost_body.left - dt
+    if juice.lost_body.left <= 0 then juice.lost_body = nil end
+  end
   fade(juice.flashes, dt)
   fade(juice.floats, dt)
   if juice.hint then
@@ -338,6 +374,7 @@ function Feedback.update(juice, round, dt)
   end
   if boss then boss.update(juice, round) end
   hint_at_state(juice, round)
+  tick_heart(juice, round)
 end
 
 return Feedback

@@ -15,6 +15,7 @@ local Glints = require("src.glints")
 local Hunter = require("src.hunter")
 local Patch = require("src.patch")
 local Player = require("src.player")
+local Rival = require("src.rival")
 local Spree = require("src.spree")
 local Stomper = require("src.stomper")
 local Tuning = require("src.tuning")
@@ -28,18 +29,20 @@ local MONSTER_RADIUS, BODY_INSET, SHOT_RADIUS = Tuning.monster_radius, Tuning.bo
 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
--- methods `update(dt, round)`, `bounce(nx, ny, round, thrower)` and `is_in_cell(x, y)`, and
--- `struck(round, shooter)` if a shot it survives tells it where they are. While a Boss
+-- methods `update(dt, round)`, `bounce(nx, ny, round, thrower)` and `is_in_cell(x, y)`,
+-- `struck(round, shooter)` if a shot it survives tells it where they are, and
+-- `touched(round, thrower)` if a body may do more than throw it back. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
 -- extra ones come after the Goal. One that `is_fragile` dies as it touches you, and if it
 -- `is_squashable` that can't hurt you while you move. Shots pass over one that `is_shotproof`,
 -- which has no `toughness` or `flash`. None of a kind comes for its `first_pause`, in seconds,
--- nor for its `pause` after you destroy one. Eggs and larvae aren't in this list, as they never
+-- nor for its `pause` after you destroy one. A Carrier `has_shard`, and a `shell` that takes that
+-- many more shots. Eggs and larvae aren't in this list, as they never
 -- arrive by themselves.
 local KINDS = { Dasher, Hunter, Exploder, Blighter }
 
 -- A Boss isn't in the list of Monsters. boss.lua says what it has.
-local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper }
+local BOSSES = { stomper = Stomper, gatekeeper = Gatekeeper, rival = Rival }
 
 -- Moods worth a warning sound when a Monster falls into them.
 local ALARMING = { angry = true, aiming = true }
@@ -82,16 +85,16 @@ end
 -- `starts` has the cell { x, y } each of `players` starts on, and again after a lost Life.
 local function begin(definition, starts, players, lives)
   local board = Board.new(starts, definition)
-  return setmetatable({
+  local round = setmetatable({
     board = board,
     players = players, -- one or two, who play on the same Ground
     lives = lives, -- what is left of the stock they share
     kinds = kinds_in(board.pressure),
     monsters = {},
-    boss = board.boss and BOSSES[board.boss].new(board),
-    was_armored = true, -- was the Boss's armor closed a moment ago?
+    boss = board.boss and BOSSES[board.boss].new(board, players),
+    was_armored = board.armor ~= nil, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, starts),
-    blight = board.hearts and Blight.new(board, starts),
+    blight = board.has_blight and Blight.new(board, starts),
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
@@ -106,9 +109,13 @@ local function begin(definition, starts, players, lives)
     pauses = first_pauses(), -- seconds until one of that kind can come again
     points = 0, -- earned on this board
     spree = Spree.new(),
+    taken_by = nil, -- what took the last Life somebody lost: see `hurt_player`...
+    taken_from = nil, -- ...and the number of that player
     outcome = nil, -- "cleared" or "lost"
     stats = { time = 0, hits = 0 },
   }, Round)
+  for _, player in ipairs(players) do player.obstacle = round.boss and round.boss:obstacle(round, player) end
+  return round
 end
 
 -- The first Round of a Run. `definition` is an entry of boards.lua, the first one if it
@@ -274,7 +281,7 @@ end
 -- Capturing is what brings new shards, so waiting earns nothing. On a scarce board
 -- only cells that were never yours count. Two players count their cells together.
 function Round:hide_new_shards(captured)
-  local price, centres = Tuning.cells_per_shard[#self.players], {}
+  local price, centres = self.board.cells_per_shard, {}
   for i, player in ipairs(self:players_inside()) do
     local x, y = player:centre()
     centres[i] = { x = x, y = y }
@@ -427,7 +434,14 @@ function Round:update_door(player, fresh)
   self.was_door_found = found
 end
 
+-- Stunned, all you can still do is buy.
+local function stunned_intent(intent)
+  return { move_x = 0, move_y = 0, tap_x = 0, tap_y = 0, aim_x = 0, aim_y = 0, turn = 0, capture = false, buy = intent.buy }
+end
+
 function Round:update_player(dt, player, intent)
+  if player.stunned > 0 then intent = stunned_intent(intent) end
+  player.stunned = math.max(0, player.stunned - dt)
   player.exposed = math.max(0, player.exposed - dt)
   player.invulnerable = math.max(0, player.invulnerable - dt)
   player.reload = math.max(0, player.reload - dt)
@@ -473,7 +487,7 @@ function Round:kill(monster, player, steps)
     self:emit("trail_undone", monster.x, monster.y, player, { cells = trail })
     self:undo_blight(player or self:nearest_player(monster.x, monster.y), trail)
   end
-  if math.random() < Tuning.drop_chance then
+  if monster.has_shard then
     local x, y = self.board:nearest_cell(monster.x, monster.y)
     table.insert(self.drops, { x = x, y = y })
   end
@@ -504,12 +518,14 @@ function Round:update_shots(dt)
     for _, monster in ipairs(self.monsters) do
       if not monster.dead and not monster.is_shotproof
         and util.vec_dist(shot, monster) < MONSTER_RADIUS + SHOT_RADIUS then
-        monster.toughness = monster.toughness - 1
+        local has_shell = (monster.shell or 0) > 0
+        local taker = has_shell and "shell" or "toughness"
+        monster[taker] = monster[taker] - 1
         monster.flash = 0.1
         if monster.toughness <= 0 then
           self:kill(monster, shot.shooter)
         else
-          self:emit("struck", monster.x, monster.y, shot.shooter)
+          self:emit(has_shell and "shell_struck" or "struck", monster.x, monster.y, shot.shooter, monster.shell)
           if monster.struck and not shot.shooter.is_out then monster:struck(self, shot.shooter) end
         end
         return true
@@ -528,8 +544,9 @@ function Round:end_spree(player)
 end
 
 -- A Hit by a `killer` costs a Life, whatever that player has to lose before it: "ghost", or
--- what the Boss calls its own.
-function Round:hurt_player(player, killer)
+-- what the Boss calls its own. Any other Hit says what it is `from`: the kind of a Monster, or
+-- "fall" or "laser". What took the last Life stays in `taken_by`, and whose it was in `taken_from`.
+function Round:hurt_player(player, killer, from)
   if self.outcome then return end -- a Hit on their Partner has just cost the last Life
   local x, y = player:centre()
   self:end_spree(player)
@@ -542,6 +559,7 @@ function Round:hurt_player(player, killer)
     self:emit("lost_piece", x, y, player)
   else
     self.lives = self.lives - 1
+    self.taken_by, self.taken_from = killer or from, player.number
     self:emit("lost_life", x, y, player, killer)
     if lost_ranks then self:emit("lost_ranks", x, y, player) end
     -- A Boss may have taken the cell you start again on.
@@ -620,7 +638,9 @@ function Round:bounce(monster, touched)
   local x, y = self:nearest_free_spot(monster)
   local away = util.vec_normalize({ x = x - monster.x, y = y - monster.y })
   monster.x, monster.y = x, y
-  monster:bounce(away.x, away.y, self, #touched == 1 and touched[1] or nil)
+  local thrower = #touched == 1 and touched[1] or nil
+  if monster.touched and monster:touched(self, thrower) then return end
+  monster:bounce(away.x, away.y, self, thrower)
 end
 
 -- The Monster breaks on the players it touches, is destroyed by the step of one of them, or is
@@ -641,7 +661,9 @@ function Round:touch(monster, touched)
   if monster.is_harmless then return end
   for _, player in ipairs(touched) do
     local is_squashed = monster.is_squashable and player:is_moving()
-    if not is_squashed and player.invulnerable <= 0 and not player:is_safe(self.board) then self:hurt_player(player) end
+    if not is_squashed and player.invulnerable <= 0 and not player:is_safe(self.board) then
+      self:hurt_player(player, nil, monster.kind)
+    end
   end
 end
 
@@ -675,7 +697,7 @@ end
 
 -- Is your share too small to hurt the Boss?
 function Round:is_boss_armored()
-  return not self.calm and self.board:share() < self.board.armor
+  return not self.calm and self.board.armor ~= nil and self.board:share() < self.board.armor
 end
 
 -- Monsters that walk and are on their way to these cells, or across them, stop short.
@@ -745,15 +767,21 @@ function Round:collapse_patch(cells, owner)
   end
   self:remove_dead()
   self:turn_back(cells)
-  for _, player in ipairs(self:players_inside()) do self:fall_with_patch(player) end
+  for _, player in ipairs(self:players_inside()) do self:fall_with_patch(player, owner) end
 end
 
--- If that player's Pivot was on the patch, being Safe doesn't help.
-function Round:fall_with_patch(player)
-  if self.board:has_floor(player.x, player.y) then return end
+-- If that player's Pivot was on the patch, being Safe doesn't help. One that fell because of its
+-- `owner`, an Exploder, takes them by any part of their body.
+function Round:fall_with_patch(player, owner)
+  local board = self.board
+  local is_taken = not board:has_floor(player.x, player.y)
+  for _, cell in ipairs(owner and player:cells() or {}) do
+    is_taken = is_taken or board:is_fallen(cell.x, cell.y)
+  end
+  if not is_taken then return end
   if player.invulnerable <= 0 and not self.calm then
     self:emit_at(player, "fell")
-    self:hurt_player(player)
+    self:hurt_player(player, nil, owner and owner.kind or "fall")
   end
   player:keep_on_floor(self.board) -- unless the Hit has moved them already
 end
@@ -770,9 +798,26 @@ function Round:update_collapse(dt)
   end
 end
 
--- May a Blighter leave Blight on the cell at the spot (x, y)?
+-- May a Blighter or the Rival leave Blight on the cell at the spot (x, y)?
 function Round:may_blight(x, y)
   return self.blight:may_cover(math.floor(x) + 1, math.floor(y) + 1, self:held_test())
+end
+
+-- How many seconds you still have to capture the Heart. Nil if none beats.
+function Round:heart_time_left()
+  local heart = self.blight and self.blight.heart
+  if not heart or heart.mood ~= "beating" then return nil end
+  return math.min(heart.left, self.boss and self.boss:time_to_heart() or math.huge)
+end
+
+-- The Rival has Captured these cells, and leaves a Heart on (x, y). The Heart before withers.
+function Round:take_with_heart(cells, x, y)
+  local before = self.blight.heart
+  if before then self:emit("withered", before.x - 0.5, before.y - 0.5) end
+  self.blight:beat_at(x, y, Tuning.rival_blight_pace)
+  for _, cell in ipairs(cells) do
+    if cell.x ~= x or cell.y ~= y then self.board:blight(cell.x, cell.y, self.blight.heart) end
+  end
 end
 
 -- The `monster` leaves Blight on the cell at the spot (x, y), if it may. Returns true if it did.
@@ -882,13 +927,23 @@ function Round:warn_of_monster(kind)
   self:emit("warning", spot.x, spot.y)
 end
 
+-- Some bring a shard, which shows at once.
+function Round:arrive(kind, x, y)
+  local monster = kind.new(x, y)
+  if math.random() < Tuning.carrier_chance then
+    monster.has_shard, monster.shell = true, Tuning.carrier_shell
+    self:emit("carrier_came", x, y)
+  end
+  table.insert(self.monsters, monster)
+end
+
 function Round:update_spawns(dt)
   remove_where(self.warnings, function(warning)
     if self:is_ground_at(warning.x, warning.y) then return true end -- captured just in time
     warning.left = warning.left - dt
     if warning.left > 0 then return false end
     if not self:is_open_at(warning.x, warning.y) then return true end -- the Boss is there
-    table.insert(self.monsters, warning.kind.new(warning.x, warning.y))
+    self:arrive(warning.kind, warning.x, warning.y)
     return true
   end)
   for kind, left in pairs(self.pauses) do self.pauses[kind] = left - dt end

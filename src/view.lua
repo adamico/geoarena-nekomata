@@ -17,13 +17,13 @@ local Tuning = require("src.tuning")
 local View = {}
 
 -- How each Boss is drawn. boss.lua says what these modules have.
-local BOSS_VIEWS = { stomper = require("src.stomper_view"), gatekeeper = require("src.gatekeeper_view") }
+local BOSS_VIEWS = { stomper = require("src.stomper_view"), gatekeeper = require("src.gatekeeper_view"), rival = require("src.rival_view") }
 
 local CELL = Canvas.CELL
 local BOARD_X, BOARD_Y = Canvas.BOARD_X, Canvas.BOARD_Y
 local BOARD_W, BOARD_H = Canvas.BOARD_W, Canvas.BOARD_H
 local px, py = Canvas.px, Canvas.py
-local draw_outline, draw_eye = Canvas.draw_outline, Canvas.draw_eye
+local draw_outline, draw_eye, draw_body_cell = Canvas.draw_outline, Canvas.draw_eye, Canvas.draw_body_cell
 
 local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
@@ -319,32 +319,24 @@ local function draw_warnings(warnings)
   end
 end
 
--- One drawn cell of the body, with an outline only on its open edges.
-local function draw_body_cell(cell, body, tx, ty, fill, outline, alpha)
-  local left, top = px(cell.x - 1 + tx), py(cell.y - 1 + ty)
-  local function open(dx, dy) return not body[(cell.x + dx) .. "," .. (cell.y + dy)] end
-  gfx.rect_fill(left, top, CELL, CELL, fill, alpha)
-  if open(-1, 0) then gfx.rect_fill(left, top, 1, CELL, outline) end
-  if open(1, 0) then gfx.rect_fill(left + CELL - 1, top, 1, CELL, outline) end
-  if open(0, -1) then gfx.rect_fill(left, top, CELL, 1, outline) end
-  if open(0, 1) then gfx.rect_fill(left, top + CELL - 1, CELL, 1, outline) end
-end
-
-local function draw_player(player, board)
+local function draw_player(player, round)
+  local board = round.board
   if player.invulnerable > 0 and util.flash(player.invulnerable, 12) then return end
   local cells, body = player:cells(), {}
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
   local tx, ty = player:trail()
   local color = BODY_COLORS[player.number]
   -- A white outline means you can be hurt. Hidden, the body is see-through too.
-  local outline = player:is_safe(board) and color or BODY_CORE
+  -- Red, a Boss may push you where you are.
+  local is_threatened = round.boss ~= nil and round.boss:threatens(round, player)
+  local outline = player:is_safe(board) and color or is_threatened and DANGER or BODY_CORE
   local alpha = player:is_hidden(board) and 0.3 or 1
   local shielded = {}
   for shield = 1, player.shields do
     shielded[player.size == Forms.SQUARE and SQUARE_SHIELDS[shield] or shield] = true
   end
   for i, cell in ipairs(cells) do
-    draw_body_cell(cell, body, tx, ty, color, outline, alpha)
+    draw_body_cell(cell, body, tx, ty, color, outline, alpha, is_threatened and 2 or 1)
     if shielded[i] then
       -- Inside the outline, which still has to say whether you can be hurt.
       gfx.rect_fill(px(cell.x - 1 + tx) + 1, py(cell.y - 1 + ty) + 1, CELL - 2, CELL - 2, LOOT, SHIELD_ALPHA * alpha)
@@ -369,19 +361,40 @@ end
 
 local MOOD_SIGNS = { curious = "?", angry = "!" }
 
-local HUNTER_EDGE = 1.4 -- how much wider than a Hunter its dark edge is
+local SHELL_GAP, SHELL_WIDTH = 1, 2 -- in pixels around a Carrier: the dark gap, and how far its shell reaches
+local WORN = gfx.COLOR_BROWN -- its shell after the first shot
+local DARK_EDGE = 1 -- around a Hunter or its shell, over a Boss
+
+-- How far the shell of a Monster reaches, in pixels, if it has one.
+local function shell_width(monster) return (monster.shell or 0) > 0 and SHELL_WIDTH or 0 end
+
+-- The shell, in the shape of its Carrier. Draw the Monster over it.
+local function draw_shell(monster, outline, x, y, angle)
+  local width = shell_width(monster)
+  if width == 0 then return end
+  local color = monster.flash > 0 and TEXT or monster.shell < Tuning.carrier_shell and WORN or LOOT
+  Canvas.draw_edge(outline, x, y, angle, color, width)
+  Canvas.draw_edge(outline, x, y, angle, gfx.COLOR_BLACK, SHELL_GAP)
+end
+
+-- A Carrier's eye is gold, also once its shell is broken.
+local function eye_color(monster) return monster.has_shard and LOOT or nil end
 
 -- It sees all around, so its body never turns: only its eye says where it goes.
 -- `edged` gives it a dark edge, to stand out from the plates of a Boss as red as it is.
 local function draw_hunter(hunter, outline, edged)
   local x, y = px(hunter.x), py(hunter.y)
-  if edged then draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 1, HUNTER_EDGE) end
+  if edged then
+    Canvas.draw_edge(outline, x, y, 0, gfx.COLOR_BLACK, shell_width(hunter) + DARK_EDGE)
+  end
+  draw_shell(hunter, outline, x, y, 0)
   draw_outline(outline, x, y, 0, hunter.flash > 0 and TEXT or MONSTER_COLORS.hunter)
-  draw_eye(x, y, 6, hunter.angle)
+  draw_eye(x, y, 6, hunter.angle, 1, eye_color(hunter))
   local sign = MOOD_SIGNS[hunter.mood]
   if not sign then return end
-  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
-  gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT)
+  local top = y - 21 - shell_width(hunter)
+  if edged then gfx.rect_fill(x - 4, top, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
+  gfx.text(sign, x - 2, top, hunter.mood == "angry" and DANGER or LOOT)
 end
 
 -- The line an aiming Dasher will take, as far as it will go.
@@ -451,10 +464,11 @@ local function draw_dasher(dasher, outline)
     x, y = x + math.abs(dasher.dy), y + math.abs(dasher.dx)
   end
   local alpha = dasher.mood == "resting" and 0.5 or 1
+  draw_shell(dasher, outline, x, y, angle)
   draw_outline(outline, x, y, angle, dasher.flash > 0 and TEXT or MONSTER_COLORS.dasher, alpha)
-  draw_eye(x - dasher.dx, y - dasher.dy, 4, angle, alpha)
+  draw_eye(x - dasher.dx, y - dasher.dy, 4, angle, alpha, eye_color(dasher))
   local sign = dasher.mood == "lining_up" and "?" or dasher.mood == "aiming" and "!"
-  if sign then gfx.text(sign, x - 2, y - 21, sign == "!" and DANGER or LOOT) end
+  if sign then gfx.text(sign, x - 2, y - 21 - shell_width(dasher), sign == "!" and DANGER or LOOT) end
 end
 
 local FOOT_STEPS = 6 -- a second, while it walks
@@ -464,16 +478,20 @@ local function draw_exploder(exploder, outline)
   local x, y = px(exploder.x), py(exploder.y)
   local is_swelling = exploder.mood == "swelling"
   local alpha = exploder.mood == "resting" and 0.5 or 1
-  local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, exploder.fall.left < 0.5 and 14 or 7)
+  local is_burning = exploder.mood == "coming"
+  local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, 14)
+    or is_burning and util.flash(exploder.wait, exploder.wait < 1 and 7 or 3.5)
+  draw_shell(exploder, outline, x, y, 0)
   local bottom, walked = outline[3][2], (exploder.x + exploder.y) * FOOT_STEPS
   for side = -1, 1, 2 do
     local lift = not is_swelling and math.sin(walked * math.pi) * side > 0.3 and 1 or 0
     gfx.rect_fill(x + side * 4 - 2, util.round(y + bottom) - 1 - lift, 4, 3, FOOT, alpha)
   end
   draw_outline(outline, x, y, 0, is_lit and TEXT or MONSTER_COLORS.exploder, alpha)
-  draw_eye(x, y - 1, 6, exploder.angle, alpha)
-  local sign = exploder.mood == "coming" and "?" or is_swelling and "!"
-  if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21), is_swelling and DANGER or LOOT) end
+  draw_eye(x, y - 1, 6, exploder.angle, alpha, eye_color(exploder))
+  -- While it burns, the seconds its fuse has left.
+  local sign = is_burning and tostring(math.max(1, math.ceil(exploder.wait))) or is_swelling and "!"
+  if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21) - shell_width(exploder), is_swelling and DANGER or LOOT) end
 end
 
 local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its inside are
@@ -481,14 +499,18 @@ local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its
 -- A hollow square. While it runs, its eye looks back at the nearest of you.
 local function draw_blighter(blighter, outline, _, round)
   local x, y, angle = px(blighter.x), py(blighter.y), blighter.angle
-  draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
+  if shell_width(blighter) > 0 then
+    draw_shell(blighter, outline, x, y, angle)
+  else
+    draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
+  end
   draw_outline(outline, x, y, angle, blighter.flash > 0 and TEXT or MONSTER_COLORS.blighter)
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 1, BLIGHTER_HOLE)
   if blighter.mood == "fleeing" and round then
     local at_x, at_y = round:nearest_player(blighter.x, blighter.y):centre()
     angle = math.atan(at_y - blighter.y, at_x - blighter.x)
   end
-  draw_eye(x, y, 6, angle)
+  draw_eye(x, y, 6, angle, 1, eye_color(blighter))
 end
 
 local HATCHING = 1.5 -- the last seconds of an egg, when it flashes red
@@ -527,6 +549,36 @@ local function draw_falls(falls)
   end
 end
 
+local HALF = CELL / 2
+local FALLING_CELL = { { -HALF, -HALF }, { HALF, -HALF }, { HALF, HALF }, { -HALF, HALF } }
+local FALLING_EDGE = { { -HALF - 1, -HALF - 1 }, { HALF + 1, -HALF - 1 }, { HALF + 1, HALF + 1 }, { -HALF - 1, HALF + 1 } }
+local PIVOT_MARK = { { -2, -2 }, { 2, -2 }, { 2, 2 }, { -2, 2 } }
+local FALL_TURNS = 1.25
+
+-- You, after a Shove into a Pit: around its middle and down, turning and shrinking to nothing.
+local function draw_your_fall(fall, color)
+  local gone = 1 - fall.left / fall.duration
+  local angle, scale = 2 * math.pi * FALL_TURNS * gone, 1 - gone * gone
+  local cos, sin = math.cos(angle), math.sin(angle)
+  local near = (1 - gone) ^ 2 -- faster than you shrink, or you would circle over the floor
+  local dx, dy = (fall.x - fall.hole.x) * near, (fall.y - fall.hole.y) * near
+  local x, y = px(fall.hole.x + dx * cos - dy * sin), py(fall.hole.y + dx * sin + dy * cos)
+  local function draw_cells(shape, color)
+    for _, cell in ipairs(fall.cells) do
+      local cx, cy = cell.x * CELL * scale, cell.y * CELL * scale
+      draw_outline(shape, x + cx * cos - cy * sin, y + cx * sin + cy * cos, angle, color, 1, scale)
+    end
+  end
+  draw_cells(FALLING_EDGE, BODY_CORE)
+  draw_cells(FALLING_CELL, color)
+  draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
+end
+
+local function draw_lost_body(body)
+  local color = BODY_COLORS[body.player]
+  if body.hole then draw_your_fall(body, color) else Canvas.draw_crush(body, 1 - body.left / body.duration, color, BODY_CORE) end
+end
+
 local DRAW_MONSTER = {
   hunter = draw_hunter, dasher = draw_dasher, exploder = draw_exploder, blighter = draw_blighter,
   egg = draw_egg, larva = draw_larva,
@@ -540,7 +592,7 @@ local function draw_shots(shots)
 end
 
 -- A black outline keeps it readable over anything.
-local function outlined(text, x, y, color)
+local function text_outlined(text, x, y, color)
   for dy = -1, 1 do
     for dx = -1, 1 do
       if dx ~= 0 or dy ~= 0 then text_centred(text, x + dx, y + dy, gfx.COLOR_BLACK) end
@@ -552,7 +604,16 @@ end
 -- What the CPU Partner says, in the color of its body: see cpu_words.lua.
 local function draw_words(words)
   if not words or not words.at then return end
-  outlined(words.text, words.at.x + words.at.w / 2, words.at.y - 1, BODY_COLORS[2])
+  text_outlined(words.text, words.at.x + words.at.w / 2, words.at.y - 1, BODY_COLORS[2])
+end
+
+-- The seconds the Heart has left, right above it and over every body. The last ones blink.
+local function draw_heart_time(round)
+  local left = round:heart_time_left()
+  if not left or left <= Tuning.heart_ends and not util.flash(left, 5) then return end
+  local heart = round.blight.heart
+  local y = heart.y > 1 and py(heart.y - 1) - 10 or py(heart.y) + 1
+  text_outlined(tostring(math.ceil(left)), px(heart.x - 0.5), y, HEART)
 end
 
 local function draw_floats(floats)
@@ -562,7 +623,7 @@ local function draw_floats(floats)
     -- Inside the board, clear of the Lives in the margin.
     local x = util.clamp(px(float.x), BOARD_X + half + 1, BOARD_X + BOARD_W - half - 1)
     local y = math.max(18, util.round(py(float.y) - 12 - rise))
-    outlined(float.text, x, y, float.color)
+    text_outlined(float.text, x, y, float.color)
   end
 end
 
@@ -636,18 +697,38 @@ local function draw_share(board)
   gfx.text(("%d/%d%%"):format(math.floor(share * 100 + 1e-6), util.round(goal * 100)), 102, 3, TEXT)
 end
 
+-- Your share against a Boss that loses a Form at each mark on it. A line is yellow while it does.
+local function draw_marks(round)
+  local boss, share = round.boss, round.board:share()
+  local full, next_mark = boss.marks[#boss.marks] / 0.8, nil
+  gfx.rect(16, 10, 82, 7, DIM)
+  gfx.rect_fill(17, 11, util.round(80 * math.min(1, share / full)), 5, BODY)
+  for i, mark in ipairs(boss.marks) do
+    gfx.rect_fill(17 + util.round(80 * mark / full), 9, 1, 9, boss.passed[i] and LOOT or TEXT)
+    if share < mark then next_mark = next_mark or mark end
+  end
+  local label = ("%d%%"):format(math.floor(share * 100 + 1e-6))
+  if next_mark then label = ("%d/%d%%"):format(math.floor(share * 100 + 1e-6), util.round(next_mark * 100)) end
+  gfx.text(label, 102, 7, next_mark and TEXT or LOOT)
+end
+
 -- One plate for each blow the Boss can still take, over your share. The line in the
 -- middle of the bar is where its armor opens.
 local function draw_boss_state(round)
   local armored = round:is_boss_armored()
+  local colors = BOSS_VIEWS[round.boss.kind].colors or { fill = BOSS, edge = BOSS_EDGE }
   for i = 1, round.boss.full_toughness do
     local left = 16 + (i - 1) * 17
     if i <= round.boss.toughness then
-      gfx.rect_fill(left, 2, 14, 6, armored and ARMOR or BOSS)
-      gfx.rect_fill(left, 7, 14, 1, armored and ARMOR_EDGE or BOSS_EDGE)
+      gfx.rect_fill(left, 2, 14, 6, armored and ARMOR or colors.fill)
+      gfx.rect_fill(left, 7, 14, 1, armored and ARMOR_EDGE or colors.edge)
     else
       gfx.rect(left, 2, 14, 6, gfx.COLOR_DARK_GRAY)
     end
+  end
+  if round.boss.marks then
+    draw_marks(round)
+    return
   end
   local share, armor = round.board:share(), round.board.armor
   gfx.rect(16, 10, 82, 7, DIM)
@@ -698,10 +779,12 @@ local function draw_announcement(run)
   local y = middle - 22
   gfx.rect_fill(BOARD_X, y - 16, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
   text_centred(where, 160, y - 14, TEXT, 1, alpha)
-  draw_band(y, 44, BOSS, alpha)
-  text_centred(round.board.boss:upper(), 160, y + 1, BOSS, 3, alpha)
+  local view = BOSS_VIEWS[round.boss.kind]
+  local color = view.colors and view.colors.fill or BOSS
+  draw_band(y, 44, color, alpha)
+  text_centred(round.board.boss:upper(), 160, y + 1, color, 3, alpha)
   gfx.rect_fill(BOARD_X, y + 44, BOARD_W, 16, gfx.COLOR_BLACK, 0.65 * alpha)
-  text_centred("ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
+  text_centred(view.warning or "ONE TOUCH AND YOU LOSE A LIFE!", 160, y + 46, LOOT, 1, alpha)
 end
 
 local TYPING_SPEED = 30 -- letters per second
@@ -812,7 +895,10 @@ function View.draw(run, juice)
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
   draw_boss(round, juice, "under_player")
-  for _, player in ipairs(round:players_inside()) do draw_player(player, round.board) end
+  for _, player in ipairs(round:players_inside()) do
+    if not juice.lost_body or juice.lost_body.player ~= player.number then draw_player(player, round) end
+  end
+  if juice.lost_body then draw_lost_body(juice.lost_body) end
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)
@@ -822,6 +908,7 @@ function View.draw(run, juice)
   draw_monsters(round, juice, true)
   draw_ghost(round)
   draw_boss(round, juice, "over_monsters")
+  draw_heart_time(round)
   draw_hurry(juice.hurry)
   draw_announcement(run)
   draw_hint(juice.hint, round)

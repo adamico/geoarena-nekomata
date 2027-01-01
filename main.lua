@@ -1,6 +1,6 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
 -- and leave before the Ghost gets you, then use your ground to beat the Boss. After it,
--- in World 2, the floor itself falls.
+-- in World 2, the floor itself falls, and in World 3 your ground is attacked.
 
 local Controls = require("src.controls")
 local Cpu = require("src.cpu")
@@ -126,13 +126,22 @@ local function draw_run_cleared(game)
   draw_victory(game, "ALL WORLDS", "play again")
 end
 
+-- What the last card calls that player: nil if it is "you".
+local function name_of(game, number)
+  if player_count(game) == 1 then return nil end
+  if not game.cpu then return "player " .. number end
+  return number == Seats.CPU and "the CPU" or nil
+end
+
 local function draw_result(game, title, color, prompt)
   local round, score, count = game.run.round, game.run:score(), player_count(game)
   local stats = round.stats
   View.draw(game.run, game.juice)
   gfx.rect_fill(60, 34, 200, 128, gfx.COLOR_BLACK)
   gfx.rect(60, 34, 200, 128, color)
-  View.text_centred(title, MIDDLE, 42, color, 2)
+  View.text_centred(title, MIDDLE, 40, color, 2)
+  local cause = round.outcome == "lost" and Feedback.cause_of(round, name_of(game, round.taken_from))
+  if cause then View.text_centred(cause, MIDDLE, 60, gfx.COLOR_ORANGE) end
   local is_best = score > (game.best_before or 0)
   local lines = {
     ("Points %d"):format(round.points),
@@ -146,13 +155,13 @@ local function draw_result(game, title, color, prompt)
   for i, line in ipairs(lines) do
     local text, ink = line, gfx.COLOR_WHITE
     if type(line) == "table" then text, ink = line[1], line[2] end
-    View.text_centred(text, MIDDLE, 54 + i * 12, ink)
+    View.text_centred(text, MIDDLE, (cause and 64 or 54) + i * (cause and 11 or 12), ink)
   end
   if count == 2 then
     View.text_centred("Press " .. Controls.shared_label(input.BTN1) .. " to " .. prompt, MIDDLE, 132, gfx.COLOR_YELLOW)
     View.text_centred(Controls.shared_label(input.BTN2) .. ": back to the title", MIDDLE, 146, gfx.COLOR_INDIGO)
   else
-    View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
+    View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 146, gfx.COLOR_YELLOW)
   end
 end
 
@@ -286,6 +295,7 @@ local scenes = util.state_machine({
       Feedback.update(game.juice, game.run.round, dt)
       if game.cpu then CpuWords.update(game.juice, game.run.round, game.cpu.says, dt) end
       Voice.hear(game.voice, game.run.round, game.cpu and Seats.CPU)
+      if Feedback.is_lost(game.juice) then return end
       local outcome = game.run:outcome()
       return outcome == "run_cleared" and player_count(game) == 2 and "test_cleared" or outcome
     end,
@@ -296,7 +306,10 @@ local scenes = util.state_machine({
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), "board_clear", board_jingles, leave_board),
   keeping = {
-    enter = function(game) game.keep = Keep.new(game.run.round.players[1].ranks) end,
+    enter = function(game)
+      local player = game.run.round.players[1]
+      game.keep = Keep.new(player.ranks, player:next_secured_rank())
+    end,
     update = function(game, dt)
       if Controls.pressed(input.LEFT) then game.keep:move(-1) end
       if Controls.pressed(input.RIGHT) then game.keep:move(1) end

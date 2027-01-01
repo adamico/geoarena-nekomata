@@ -4,7 +4,7 @@
 
 local Round = require("src.round")
 
-local WORLDS = { require("src.boards"), require("src.world_2") }
+local WORLDS = { require("src.boards"), require("src.world_2"), require("src.world_3") }
 
 local Run = {}
 Run.__index = Run

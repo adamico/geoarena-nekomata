@@ -24,14 +24,15 @@ local Tuning = {
 
   -- Loot
   max_rank = 3,
-  kept_rank = 1, -- the most a Power you don't choose keeps between two boards
+  secured_ranks = { 1, 2 }, -- by boards cleared in the Run, the last one from then on: see player.lua
   first_shards = 4, -- shards hidden near each player's start...
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
   shard_distance = 4, -- ...at least this far from everybody
   glint_interval = 2.5, -- between two glints of cells that hide a shard
   glint_time = 0.5,
-  drop_chance = 0.25, -- that a destroyed Monster drops a shard
+  carrier_chance = 0.25, -- that a Monster arrives with a shard
+  carrier_shell = 2, -- shots that its shell takes before the Monster does
 
   -- Hunters
   hunter_toughness = 3, -- shots to destroy one
@@ -54,11 +55,13 @@ local Tuning = {
 
   -- Exploders
   exploder_toughness = 5,
-  exploder_speed = 1.5, -- from cell to cell
-  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
+  exploder_speed = 1.5, -- from cell to cell, until it hears you...
+  exploder_run_speed = 5.5, -- ...and after you. Keep it below your slowest speed
+  exploder_fuse = 3, -- how long it runs
+  exploder_reach = 1, -- how many cells around it fall too
   exploder_pause = 0.8, -- between steps, until it hears you
-  exploder_swell = 1, -- how long before the floor falls under it
-  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_swell = 0.5, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it runs on where the floor may not fall
   exploder_rest = 1.5, -- after a bounce, when it hears nothing
   exploder_bounce_speed = 6,
 
@@ -110,6 +113,34 @@ local Tuning = {
   gatekeeper_gone = 1.2, -- ...out of sight...
   gatekeeper_climb = 1, -- ...and coming back up
 
+  -- The Rival. Lists by Form run from the Square to the Dot.
+  rival_arrival = 8, -- before it sets off: your time to get going
+  rival_even_ranks = 5, -- it is as strong as these lists say if you arrive with as many Ranks in all...
+  rival_haste = 0.15, -- ...and for each one more, this much faster at all it does
+  rival_speed = { 3, 3.5, 4 }, -- cells per second
+  rival_capture = { 3.2, 2.6, 2 }, -- how long it holds still to take the cells under it
+  rival_rest = 0.4, -- after a Capture, before it walks off its Heart...
+  rival_calm = { 4, 3, 2 }, -- ...and how long all it does is walk: no Capture, no Shove, no laser
+  rival_blight_pace = 1.4, -- `blight_pace` of its Hearts. Keep it above a Dot's capture time at C rank 1
+  rival_taste = { free = 3, yours = 6 }, -- how many steps farther it goes for cells of that kind
+  rival_hearing = 0.8, -- what each cell between it and the Noise it heard counts for, in steps
+  rival_no_fall = 10, -- how many steps farther it goes for a Shove that makes you fall than for one that doesn't
+  rival_stun = { 0, 1, 2, 3 }, -- by L rank
+  rival_marks = { 0.45, 0.6 }, -- your Share at which it loses a Form, until you fall back under it...
+  rival_tremble = 1.5, -- ...and how long it trembles before it has that Form again
+  rival_warning = 0.6, -- how long its line shows before its laser fires...
+  rival_reload = 4, -- ...and how long until it can aim again
+  rival_stuns_you = 0.5, -- how long that shot keeps you from moving, capturing and firing
+  rival_respite = 3, -- how long it hears nothing after you lose a Life
+  your_fall = 0.8, -- how long you fall when it Shoves you into a Pit, before you start again...
+  shove_crush = 0.35, -- ...and how long either of you takes to be Crushed at the edge
+  rival_reel = 0.4, -- how long it does nothing after a Shove or a mark
+  rival_falling = 0.6, -- after a fall: going down...
+  rival_gone = 1.4, -- ...out of sight...
+  rival_landing = 8, -- ...at least this far from you, if it can, from middle to middle...
+  rival_return = 1, -- ...and showing where it comes back
+  rival_wave = 14, -- how fast its Blight turns into your ground at its end, in cells per second
+
   -- The Collapse, on Boards that have one
   collapse_interval = { 15, 20 }, -- from one patch that starts to shake to the next: the least and the most
   collapse_warning = 3, -- how long it shakes...
@@ -127,6 +158,7 @@ local Tuning = {
   },
   heart_warning = 3, -- before it comes...
   heart_time = 15, -- ...and how long until it withers
+  heart_ends = 3, -- its last seconds, which blink and tick
   blight_pace = 0.7, -- from one cell it takes to the next
   blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
 
@@ -181,6 +213,7 @@ local Tuning = {
   dash_steps = math.huge, -- ...and by one in the middle of a dash: all the way
   spree_time = 6, -- until the Multiplier drops a step, unless something refills it
   fall_points = 160, -- of each fall of the Gatekeeper
+  shove_points = 160, -- of each Shove that costs the Rival a Form
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
 
   -- What touches what. The CPU Partner reckons with these too

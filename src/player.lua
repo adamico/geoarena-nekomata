@@ -16,6 +16,7 @@ function Player.new(number, x, y)
     number = number,
     ranks = { speed = 0, capture = 0, laser = 0 },
     bar = PowerBar.new(),
+    boards_cleared = 0,
   }, Player)
   player:enter(x, y)
   return player
@@ -28,18 +29,34 @@ function Player:place(x, y)
   self:stand_at(x, y)
 end
 
+local function secured_after(boards)
+  return Tuning.secured_ranks[math.min(boards, #Tuning.secured_ranks)] or 0
+end
+
+-- Up to this Rank nothing takes your Powers from you, also those you have yet to buy.
+function Player:secured_rank()
+  return secured_after(self.boards_cleared)
+end
+
+-- The same once you have cleared the board you are on.
+function Player:next_secured_rank()
+  return secured_after(self.boards_cleared + 1)
+end
+
 -- Is there a Rank to lose between two boards, and so a Power to choose?
 function Player:has_choice()
   for _, rank in pairs(self.ranks) do
-    if rank > Tuning.kept_rank then return true end
+    if rank > self:next_secured_rank() then return true end
   end
   return false
 end
 
--- Keep every Rank of that Power, one of `ranks`, and little of the others.
+-- You have cleared a board: keep every Rank of that Power, one of `ranks`, and the Secured
+-- ones of the others.
 function Player:keep(power)
+  self.boards_cleared = self.boards_cleared + 1
   for other, rank in pairs(self.ranks) do
-    if other ~= power then self.ranks[other] = math.min(rank, Tuning.kept_rank) end
+    if other ~= power then self.ranks[other] = math.min(rank, self:secured_rank()) end
   end
 end
 
@@ -62,6 +79,8 @@ function Player:calm_down()
   self.leaving = 0 -- how far along you are, from 0 to 1
   self.has_let_go = true -- of the capture button, since your last capture or Hit?
   self.was_given_away = false -- by Blight, a moment ago?
+  self.stunned = 0 -- seconds until you can move, capture and fire again
+  self.obstacle = nil -- a body as solid as yours: see `Boss:obstacle` in boss.lua
   self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see pull.lua
 end
 
@@ -99,6 +118,15 @@ end
 function Player:covers(x, y)
   for _, cell in ipairs(self:cells()) do
     if cell.x == x and cell.y == y then return true end
+  end
+  return false
+end
+
+-- Is any of these cells taken by a body as solid as yours that is none of a player's?
+function Player:is_blocked(cells)
+  if not self.obstacle then return false end
+  for _, cell in ipairs(cells) do
+    if self.obstacle.covers(cell.x, cell.y) then return true end
   end
   return false
 end
@@ -164,9 +192,9 @@ function Player:meets_partner(cells)
 end
 
 -- Is there room for your body on those cells? Your Partner's is as solid as the edge of
--- the board, and a step frees the cells it leaves as soon as it starts.
+-- the board, as is an `obstacle`, and a step frees the cells it leaves as soon as it starts.
 function Player:has_room(board, cells)
-  return board:has_all(cells) and not self:meets_partner(cells)
+  return board:has_all(cells) and not self:meets_partner(cells) and not self:is_blocked(cells)
 end
 
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.
@@ -178,6 +206,7 @@ function Player:start_step(board, dx, dy)
     self.blocked = self.blocked or { dx = dx, dy = dy }
     return false
   end
+  if self:is_blocked(cells) and not self.obstacle.give_way(cells, dx, dy) then return false end
   self:take_step(dx, dy)
   self.blocked = nil
   self.pushed, self.dragged = false, false
@@ -207,6 +236,17 @@ function Player:drag(board, dx, dy)
   self.queued = nil
   self.capturing = false
   return true
+end
+
+-- One step that another body makes you take. There has to be room for it.
+function Player:shove(dx, dy)
+  local tx, ty = self:trail()
+  self.from_x, self.from_y = self.x + tx, self.y + ty
+  self.x, self.y = self.x + dx, self.y + dy
+  self.glide = 0
+  self.pushed, self.dragged, self.resists = true, false, false
+  self.queued = nil
+  self.capturing = false
 end
 
 -- In cells per second. A pull takes its own speed off that of a step away from it.
@@ -303,6 +343,7 @@ function Player:resize(board, size)
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
   self:keep_on_floor(board)
+  if self:is_blocked(self:cells()) then self:push_out(board, function() return false end) end
   return true
 end
 
@@ -331,7 +372,7 @@ function Player:buy(board)
 end
 
 -- Take a hit. A `deadly` one takes a Life at once. Returns what it cost: "shield",
--- "piece" or "life", which is for the Round to count.
+-- "piece" or "life", which is for the Round to count, and then whether you lost a Rank too.
 function Player:take_hit(board, deadly)
   self.invulnerable = Tuning.invulnerable
   self.capturing = false
@@ -344,15 +385,14 @@ function Player:take_hit(board, deadly)
     self:resize(board, self.size - 1)
     return "piece"
   end
-  local had_ranks = false
+  local lost_ranks = false
   for power, rank in pairs(self.ranks) do
-    had_ranks = had_ranks or rank > 0
-    self.ranks[power] = math.max(0, rank - 1)
+    if rank > self:secured_rank() then self.ranks[power], lost_ranks = rank - 1, true end
   end
   self:place(board:nearest_cell(self.start_x - 0.5, self.start_y - 0.5, function(x, y)
-    return self:has_room(board, { { x = x, y = y } }) -- your Partner may be in your corner
+    return not self:is_partner_on(x, y) -- they may be in your corner
   end))
-  return "life", had_ranks
+  return "life", lost_ranks
 end
 
 -- Where shots leave from when aiming at (aim_x, aim_y): one per body cell with
