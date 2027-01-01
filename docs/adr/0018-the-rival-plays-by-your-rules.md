@@ -31,7 +31,7 @@ Decided by Andrea on 2026-12-28.
 
 ## Notes
 
-- 2027-01-01, not yet confirmed by Andrea: the Rival is as strong as the ranks you arrive with. Andrea
+- 2027-01-01, chosen by Andrea: the Rival is as strong as the ranks you arrive with. Andrea
   found it too easy with ranks 2, 2 and 3: it was tuned for 3, 1 and 1, before the secured ranks.
   From more than five ranks on it walks, captures and aims 15% faster for each. Ranks you buy during
   the fight don't count. Considered: no two lost forms within five seconds, which makes the fight
