@@ -50,13 +50,17 @@ function Canvas.glow_over_door(round, cells)
   end
 end
 
--- Fills an outline from its middle, so every point has to be in sight of it.
-function Canvas.draw_outline(points, x, y, angle, color, alpha, scale)
-  scale = scale or 1
+-- Returns a function from the points of an outline to where they are on the screen.
+local function placed_at(x, y, angle, scale)
   local cos, sin = math.cos(angle) * scale, math.sin(angle) * scale
-  local function place(point)
+  return function(point)
     return x + point[1] * cos - point[2] * sin, y + point[1] * sin + point[2] * cos
   end
+end
+
+-- Fills an outline from its middle, so every point has to be in sight of it.
+function Canvas.draw_outline(points, x, y, angle, color, alpha, scale)
+  local place = placed_at(x, y, angle, scale or 1)
   for i, point in ipairs(points) do
     local x1, y1 = place(point)
     local x2, y2 = place(points[i % #points + 1])
@@ -64,10 +68,40 @@ function Canvas.draw_outline(points, x, y, angle, color, alpha, scale)
   end
 end
 
--- An eye of `size` pixels that looks along `angle`.
-function Canvas.draw_eye(x, y, size, angle, alpha)
+-- The steps, in pixels, to the rim of a disc of this radius.
+local function rim_of(radius)
+  local steps = {}
+  local function is_in(dx, dy) return dx * dx + dy * dy <= radius * radius + 1 end
+  for dy = -radius, radius do
+    for dx = -radius, radius do
+      local is_inner = is_in(dx - 1, dy) and is_in(dx + 1, dy) and is_in(dx, dy - 1) and is_in(dx, dy + 1)
+      if is_in(dx, dy) and not is_inner then table.insert(steps, { dx, dy }) end
+    end
+  end
+  return steps
+end
+local RIMS = {}
+for width = 1, 6 do RIMS[width] = rim_of(width) end
+
+-- What reaches `width` pixels out of an outline, as thick on its slanted sides and around its
+-- corners as on the others, which a larger copy of it isn't. Draw the outline over it. The
+-- color has to be opaque.
+function Canvas.draw_edge(points, x, y, angle, color, width)
+  local place = placed_at(x, y, angle, 1)
+  for i, point in ipairs(points) do
+    local x1, y1 = place(point)
+    local x2, y2 = place(points[i % #points + 1])
+    for _, step in ipairs(RIMS[width]) do
+      local dx, dy = step[1], step[2]
+      gfx.tri_fill(x + dx, y + dy, x1 + dx, y1 + dy, x2 + dx, y2 + dy, color)
+    end
+  end
+end
+
+-- An eye of `size` pixels that looks along `angle`, white or in that `color`.
+function Canvas.draw_eye(x, y, size, angle, alpha, color)
   local look = util.vec_from_angle(angle, size / 2 - 1)
-  gfx.rect_fill(x - size / 2, y - size / 2, size, size, gfx.COLOR_WHITE, alpha)
+  gfx.rect_fill(x - size / 2, y - size / 2, size, size, color or gfx.COLOR_WHITE, alpha)
   gfx.rect_fill(x - 1 + util.round(look.x), y - 1 + util.round(look.y), 2, 2, gfx.COLOR_BLACK, alpha)
 end
 

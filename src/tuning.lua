@@ -31,7 +31,8 @@ local Tuning = {
   shard_distance = 4, -- ...at least this far from you
   glint_interval = 2.5, -- between two glints of cells that hide a shard
   glint_time = 0.5,
-  drop_chance = 0.25, -- that a destroyed Monster drops a shard
+  carrier_chance = 0.25, -- that a Monster arrives with a shard
+  carrier_shell = 2, -- shots that its shell takes before the Monster does
 
   -- Hunters
   hunter_toughness = 3, -- shots to destroy one

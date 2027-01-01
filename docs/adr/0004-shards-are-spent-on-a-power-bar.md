@@ -31,3 +31,9 @@ Square now has nine. See ADR 0002.
 Changed by Andrea on 2026-12-26: one purchase adds a single shield. Filling every cell
 at once made shields too strong. The doubt above still stands for small forms, but a
 Square can't buy pieces, so for it a shield is the only extra hit.
+
+Changed by Andrea on 2027-01-01: a Monster's shard is decided when it arrives, not when it
+is destroyed. One in four comes as a Carrier, with a gold shell that takes two extra
+shots, and always leaves its shard. A roll at death was a surprise you couldn't play for.
+Now you see which Monster to go after, and pay for it. If you leave the others alone they
+fill the board's limit, so fewer Carriers come: that is on purpose.

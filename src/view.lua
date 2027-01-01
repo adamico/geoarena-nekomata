@@ -353,19 +353,41 @@ end
 
 local MOOD_SIGNS = { curious = "?", angry = "!" }
 
-local HUNTER_EDGE = 1.4 -- how much wider than a Hunter its dark edge is
+local SHELL_GAP = 2 -- pixels between a Carrier and its shell
+local DARK_EDGE = 2 -- around a Hunter or its shell, over a Boss
+
+-- How far the shell of a Carrier reaches, in pixels. Each shot it takes makes it one thinner.
+local function shell_width(monster)
+  local left = monster.shell or 0
+  return left > 0 and SHELL_GAP + left or 0
+end
+
+-- The shell, in the shape of its Carrier. Draw the Monster over it.
+local function draw_shell(monster, outline, x, y, angle)
+  local width = shell_width(monster)
+  if width == 0 then return end
+  Canvas.draw_edge(outline, x, y, angle, monster.flash > 0 and TEXT or LOOT, width)
+  Canvas.draw_edge(outline, x, y, angle, gfx.COLOR_BLACK, SHELL_GAP)
+end
+
+-- A Carrier's eye is gold, also once its shell is broken.
+local function eye_color(monster) return monster.has_shard and LOOT or nil end
 
 -- It sees all around, so its body never turns: only its eye says where it goes.
 -- `edged` gives it a dark edge, to stand out from the plates of a Boss as red as it is.
 local function draw_hunter(hunter, outline, edged)
   local x, y = px(hunter.x), py(hunter.y)
-  if edged then draw_outline(outline, x, y, 0, gfx.COLOR_BLACK, 1, HUNTER_EDGE) end
+  if edged then
+    Canvas.draw_edge(outline, x, y, 0, gfx.COLOR_BLACK, shell_width(hunter) + DARK_EDGE)
+  end
+  draw_shell(hunter, outline, x, y, 0)
   draw_outline(outline, x, y, 0, hunter.flash > 0 and TEXT or MONSTER_COLORS.hunter)
-  draw_eye(x, y, 6, hunter.angle)
+  draw_eye(x, y, 6, hunter.angle, 1, eye_color(hunter))
   local sign = MOOD_SIGNS[hunter.mood]
   if not sign then return end
-  if edged then gfx.rect_fill(x - 4, y - 21, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
-  gfx.text(sign, x - 2, y - 21, hunter.mood == "angry" and DANGER or LOOT)
+  local top = y - 21 - shell_width(hunter)
+  if edged then gfx.rect_fill(x - 4, top, 7, 11, gfx.COLOR_BLACK) end -- just around the sign
+  gfx.text(sign, x - 2, top, hunter.mood == "angry" and DANGER or LOOT)
 end
 
 -- The line an aiming Dasher will take, as far as it will go.
@@ -431,10 +453,11 @@ local function draw_dasher(dasher, outline)
     x, y = x + math.abs(dasher.dy), y + math.abs(dasher.dx)
   end
   local alpha = dasher.mood == "resting" and 0.5 or 1
+  draw_shell(dasher, outline, x, y, angle)
   draw_outline(outline, x, y, angle, dasher.flash > 0 and TEXT or MONSTER_COLORS.dasher, alpha)
-  draw_eye(x - dasher.dx, y - dasher.dy, 4, angle, alpha)
+  draw_eye(x - dasher.dx, y - dasher.dy, 4, angle, alpha, eye_color(dasher))
   local sign = dasher.mood == "lining_up" and "?" or dasher.mood == "aiming" and "!"
-  if sign then gfx.text(sign, x - 2, y - 21, sign == "!" and DANGER or LOOT) end
+  if sign then gfx.text(sign, x - 2, y - 21 - shell_width(dasher), sign == "!" and DANGER or LOOT) end
 end
 
 local FOOT_STEPS = 6 -- a second, while it walks
@@ -447,16 +470,17 @@ local function draw_exploder(exploder, outline)
   local is_burning = exploder.mood == "coming"
   local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, 14)
     or is_burning and util.flash(exploder.wait, exploder.wait < 1 and 7 or 3.5)
+  draw_shell(exploder, outline, x, y, 0)
   local bottom, walked = outline[3][2], (exploder.x + exploder.y) * FOOT_STEPS
   for side = -1, 1, 2 do
     local lift = not is_swelling and math.sin(walked * math.pi) * side > 0.3 and 1 or 0
     gfx.rect_fill(x + side * 4 - 2, util.round(y + bottom) - 1 - lift, 4, 3, FOOT, alpha)
   end
   draw_outline(outline, x, y, 0, is_lit and TEXT or MONSTER_COLORS.exploder, alpha)
-  draw_eye(x, y - 1, 6, exploder.angle, alpha)
+  draw_eye(x, y - 1, 6, exploder.angle, alpha, eye_color(exploder))
   -- While it burns, the seconds its fuse has left.
   local sign = is_burning and tostring(math.max(1, math.ceil(exploder.wait))) or is_swelling and "!"
-  if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21), is_swelling and DANGER or LOOT) end
+  if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21) - shell_width(exploder), is_swelling and DANGER or LOOT) end
 end
 
 local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its inside are
@@ -464,6 +488,7 @@ local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its
 -- A hollow square. While it runs, its eye looks back at you.
 local function draw_blighter(blighter, outline, _, player)
   local x, y, angle = px(blighter.x), py(blighter.y), blighter.angle
+  draw_shell(blighter, outline, x, y, angle)
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
   draw_outline(outline, x, y, angle, blighter.flash > 0 and TEXT or MONSTER_COLORS.blighter)
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 1, BLIGHTER_HOLE)
@@ -471,7 +496,7 @@ local function draw_blighter(blighter, outline, _, player)
     local at_x, at_y = player:centre()
     angle = math.atan(at_y - blighter.y, at_x - blighter.x)
   end
-  draw_eye(x, y, 6, angle)
+  draw_eye(x, y, 6, angle, 1, eye_color(blighter))
 end
 
 local HATCHING = 1.5 -- the last seconds of an egg, when it flashes red

@@ -190,8 +190,12 @@ The **Monster** that comes when you stay too long after the **Goal**. It moves o
 _Avoid_: Baron, reaper, timer
 
 **Carrier**:
-A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. It takes more shots to destroy than others of its kind, and always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
+A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
 _Avoid_: Piñata, loaded, golden, elite
+
+**Shell**:
+The gold edge around a **Carrier**. It gets thinner with each shot, and breaks before the **Carrier** itself can be hurt. A **Crush**, a **Drop** or a **Purge** ignores it.
+_Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
 
 **Mood**:
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
