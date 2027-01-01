@@ -353,20 +353,19 @@ end
 
 local MOOD_SIGNS = { curious = "?", angry = "!" }
 
-local SHELL_GAP = 2 -- pixels between a Carrier and its shell
-local DARK_EDGE = 2 -- around a Hunter or its shell, over a Boss
+local SHELL_GAP, SHELL_WIDTH = 1, 2 -- in pixels around a Carrier: the dark gap, and how far its shell reaches
+local WORN = gfx.COLOR_BROWN -- its shell after the first shot
+local DARK_EDGE = 1 -- around a Hunter or its shell, over a Boss
 
--- How far the shell of a Carrier reaches, in pixels. Each shot it takes makes it one thinner.
-local function shell_width(monster)
-  local left = monster.shell or 0
-  return left > 0 and SHELL_GAP + left or 0
-end
+-- How far the shell of a Monster reaches, in pixels, if it has one.
+local function shell_width(monster) return (monster.shell or 0) > 0 and SHELL_WIDTH or 0 end
 
 -- The shell, in the shape of its Carrier. Draw the Monster over it.
 local function draw_shell(monster, outline, x, y, angle)
   local width = shell_width(monster)
   if width == 0 then return end
-  Canvas.draw_edge(outline, x, y, angle, monster.flash > 0 and TEXT or LOOT, width)
+  local color = monster.flash > 0 and TEXT or monster.shell < Tuning.carrier_shell and WORN or LOOT
+  Canvas.draw_edge(outline, x, y, angle, color, width)
   Canvas.draw_edge(outline, x, y, angle, gfx.COLOR_BLACK, SHELL_GAP)
 end
 
@@ -488,8 +487,11 @@ local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its
 -- A hollow square. While it runs, its eye looks back at you.
 local function draw_blighter(blighter, outline, _, player)
   local x, y, angle = px(blighter.x), py(blighter.y), blighter.angle
-  draw_shell(blighter, outline, x, y, angle)
-  draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
+  if shell_width(blighter) > 0 then
+    draw_shell(blighter, outline, x, y, angle)
+  else
+    draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 0.7, BLIGHTER_EDGE)
+  end
   draw_outline(outline, x, y, angle, blighter.flash > 0 and TEXT or MONSTER_COLORS.blighter)
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 1, BLIGHTER_HOLE)
   if blighter.mood == "fleeing" and player then

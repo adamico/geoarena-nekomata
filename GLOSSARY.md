@@ -194,7 +194,7 @@ A **Monster** that holds a **Shard**, and shows it from the moment it arrives, n
 _Avoid_: Piñata, loaded, golden, elite
 
 **Shell**:
-The gold edge around a **Carrier**. It gets thinner with each shot, and breaks before the **Carrier** itself can be hurt. A **Crush**, a **Drop** or a **Purge** ignores it.
+The gold edge around a **Carrier**. It gets dull with the first shot, and breaks before the **Carrier** itself can be hurt. A **Crush**, a **Drop** or a **Purge** ignores it.
 _Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
 
 **Mood**:
