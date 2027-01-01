@@ -82,6 +82,11 @@ local function move_to(rival, x, y, rate)
   rival.x, rival.y, rival.glide, rival.rate = x, y, 0, rate
 end
 
+-- In cells per second.
+function Rival:walking_speed()
+  return self:by_damage(Tuning.rival_speed) * self.haste
+end
+
 -- How big it is once it has a Form back.
 function Rival:next_size()
   return FORMS[math.max(1, self.full_toughness - self.toughness)]
@@ -172,7 +177,7 @@ local function step(rival, round, dx, dy)
   if not rotation then return end
   rival.rotation = rotation
   rival.dx, rival.dy = dx, dy
-  move_to(rival, x, y, rival:by_damage(Tuning.rival_speed))
+  move_to(rival, x, y, rival:walking_speed())
   rival:make_way(round)
 end
 
@@ -222,7 +227,7 @@ end
 local function fire(rival, round)
   local player, cells = round.player, rival:line()
   local x, y = rival:centre()
-  rival.reload = Tuning.rival_reload
+  rival.reload = Tuning.rival_reload / rival.haste
   round:emit("rival_fired", x, y, { cells = cells, is_level = rival.aim[2] == 0 })
   if player.invulnerable > 0 or player:is_safe(round.board) then return end
   for _, cell in ipairs(cells) do
@@ -272,7 +277,7 @@ local function return_forms(rival, dt, round)
   rival:take_form()
   local spot = Way.nearest_room(rival, round)
   if spot and (spot.x ~= rival.x or spot.y ~= rival.y) then
-    move_to(rival, spot.x, spot.y, rival:by_damage(Tuning.rival_speed))
+    move_to(rival, spot.x, spot.y, rival:walking_speed())
   end
   if spot then rival.rotation = spot.rotation end
   rival:make_way(round)
@@ -373,7 +378,7 @@ moods = util.state_machine({
   capturing = {
     enter = function(rival)
       rival.heard = nil -- it answers what it hears from now on later
-      rival:set_wait(rival:by_damage(Tuning.rival_capture))
+      rival:set_wait(rival:by_damage(Tuning.rival_capture) / rival.haste)
     end,
     update = function(rival, dt, round)
       if #cells_to_take(rival, round) == 0 then return "walking" end
@@ -383,7 +388,7 @@ moods = util.state_machine({
       round:take_with_heart(cells, rival.x, rival.y)
       local x, y = rival:centre()
       round:emit("rival_captured", x, y, { cells = cells })
-      rival.calm = rival:by_damage(Tuning.rival_calm)
+      rival.calm = rival:by_damage(Tuning.rival_calm) / rival.haste
       return "resting"
     end,
   },
@@ -424,11 +429,14 @@ moods = util.state_machine({
 }, { field = "mood" })
 
 -- It starts in the corner that is farthest from yours.
-function Rival.new(board)
+function Rival.new(board, player)
+  local ranks = 0
+  for _, rank in pairs(player.ranks) do ranks = ranks + rank end
   local rival = setmetatable({
     board = board,
     rotation = 0,
     dx = -1, dy = 0, -- the way it walks or walked last
+    haste = 1 + Tuning.rival_haste * math.max(0, ranks - Tuning.rival_even_ranks), -- it grew as strong as you
     rate = 0, -- how fast it glides, in cells per second
     thrown = nil, -- { x, y, is_crush }, the way of the Shove that cost it a Form, and if that was at the edge
     passed = {}, -- mark -> true, for each that has cost it a Form

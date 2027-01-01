@@ -114,6 +114,8 @@ local Tuning = {
 
   -- The Rival. Lists by Form run from the Square to the Dot.
   rival_arrival = 8, -- before it sets off: your time to get going
+  rival_even_ranks = 5, -- it is as strong as these lists say if you arrive with as many Ranks in all...
+  rival_haste = 0.15, -- ...and for each one more, this much faster at all it does
   rival_speed = { 3, 3.5, 4 }, -- cells per second
   rival_capture = { 3.2, 2.6, 2 }, -- how long it holds still to take the cells under it
   rival_rest = 0.4, -- after a Capture, before it walks off its Heart...

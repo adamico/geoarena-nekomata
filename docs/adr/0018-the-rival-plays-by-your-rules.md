@@ -28,3 +28,11 @@ It has no armor, unlike the other bosses. Its size and its blight already protec
 - Five forms, one for each of yours. The other bosses take three blows, and more proved too long.
 
 Decided by Andrea on 2026-12-28.
+
+## Notes
+
+- 2027-01-01, not yet confirmed by Andrea: the Rival is as strong as the ranks you arrive with. Andrea
+  found it too easy with ranks 2, 2 and 3: it was tuned for 3, 1 and 1, before the secured ranks.
+  From more than five ranks on it walks, captures and aims 15% faster for each. Ranks you buy during
+  the fight don't count. Considered: no two lost forms within five seconds, which makes the fight
+  longer and not harder, and fewer shards, which hurts most who arrives weak.

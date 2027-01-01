@@ -5879,6 +5879,33 @@ tests["3-3: four Pits of four Cells, and the Rival is a Square at the far end"] 
   equal(round:is_boss_armored(), false, "Armor")
 end
 
+tests["rival: it is as strong as the Ranks you arrive with, from more than 5 on"] = function()
+  local Player = require("src.player")
+  local function first_capture(speed, capture, laser, bought)
+    local player = Player.new(1, 1)
+    player.ranks = { speed = speed, capture = capture, laser = laser }
+    local round = Round.new(World3[3], player)
+    round.spawn_wait = math.huge
+    if bought then player.ranks.speed = player.ranks.speed + bought end
+    while round.boss.mood == "arriving" do round:update(DT, intent()) end
+    put_rival(round.boss, 17, 9)
+    local time = 0
+    while count_events(round, "rival_captured") == 0 and time < 10 do
+      round:update(DT, intent())
+      time = time + DT
+    end
+    return time, round.boss.calm
+  end
+  local weak, weak_calm = first_capture(0, 0, 0)
+  local usual, usual_calm = first_capture(3, 1, 1)
+  local strong, strong_calm = first_capture(2, 2, 3)
+  equal(weak, usual, "its Capture, with no Ranks")
+  equal(weak_calm, usual_calm, "the pause after it, with no Ranks")
+  equal(math.abs(usual / strong - 1.3) < 0.03, true, "how much faster it Captures with 7 Ranks")
+  equal(math.abs(usual_calm / strong_calm - 1.3) < 0.01, true, "how much sooner it acts again")
+  equal(first_capture(2, 2, 2, 1), first_capture(2, 2, 2), "its Capture, when you buy a Rank during the fight")
+end
+
 tests["rival: it waits 8 s, then walks 3 Cells a second as a Square"] = function()
   local round = Round.new(World3[3])
   run(round, 7.9)

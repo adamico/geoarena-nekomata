@@ -241,7 +241,7 @@ What the **Gatekeeper**'s open gate does to everything within its reach: it drag
 _Avoid_: Suck, vacuum, wind, magnet
 
 **Rival**:
-The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
+The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. With more than five **Ranks** in all when you arrive, it is faster at everything it does. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
 _Avoid_: Clone, twin, double, enemy player
 
 **Shove**:

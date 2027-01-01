@@ -80,14 +80,18 @@ end
 function Round.new(definition, player)
   local start = definition and definition.start or TOP_LEFT
   local board = Board.new(start.x, start.y, definition)
-  if player then player:enter(start.x, start.y) end
+  if player then
+    player:enter(start.x, start.y)
+  else
+    player = Player.new(start.x, start.y)
+  end
   local round = setmetatable({
     board = board,
     start = start, -- the cell you start on, and again after each Life you lose
-    player = player or Player.new(start.x, start.y),
+    player = player,
     kinds = kinds_in(board.pressure),
     monsters = {},
-    boss = board.boss and BOSSES[board.boss].new(board),
+    boss = board.boss and BOSSES[board.boss].new(board, player),
     was_armored = board.armor ~= nil, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, start.x, start.y),
     blight = board.has_blight and Blight.new(board, start.x, start.y),
