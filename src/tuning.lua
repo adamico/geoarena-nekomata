@@ -24,7 +24,7 @@ local Tuning = {
 
   -- Loot
   max_rank = 3,
-  kept_rank = 1, -- the most a Power you don't choose keeps between two boards
+  secured_ranks = { 1, 2 }, -- by boards cleared in the Run, the last one from then on: see player.lua
   first_shards = 4, -- shards hidden near the start...
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = 6, -- captured cells that bring one more shard...

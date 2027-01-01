@@ -220,7 +220,10 @@ local scenes = util.state_machine({
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), "board_clear", board_jingles, leave_board),
   keeping = {
-    enter = function(game) game.keep = Keep.new(game.run.round.player.ranks) end,
+    enter = function(game)
+      local player = game.run.round.player
+      game.keep = Keep.new(player.ranks, player:next_secured_rank())
+    end,
     update = function(game, dt)
       if Controls.pressed(input.LEFT) then game.keep:move(-1) end
       if Controls.pressed(input.RIGHT) then game.keep:move(1) end

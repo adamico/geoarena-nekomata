@@ -141,8 +141,12 @@ One of the three lasting abilities you buy on the **Power Bar**: capture, speed 
 _Avoid_: Powerup, bonus
 
 **Rank**:
-How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to **Rank** one.
+How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to the **Secured Rank**. A lost **Life** takes one **Rank** of each **Power**, but none that is **Secured**.
 _Avoid_: Level
+
+**Secured Rank**:
+The **Rank** up to which nothing takes your **Powers** from you for the rest of the **Run**. It is one once you have cleared a **Board**, and two once you have cleared another.
+_Avoid_: Safe Rank, checkpoint
 
 **Rare Power**:
 An ability that is found whole and wears off: Triple, God mode or Quad damage.

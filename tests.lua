@@ -1270,12 +1270,13 @@ tests["beating the Stomper leads to World 2, with your Lives, your Score and one
   player = game.round.player
   equal(player.lives, 2, "Lives")
   equal(game:score(), score, "Score")
-  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "310", "Ranks")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "320", "Ranks")
 end
 
 tests["beating the Gatekeeper leads to World 3, with your Lives, your Score and one Power's Ranks"] = function()
   local game = Run.new()
   game.world, game.place, game.round = 2, #World2, Round.new(World2[#World2])
+  game.round.player.boards_cleared = #Boards + #World2 - 1
   local round = game.round
   round:destroy_boss()
   round:hide_door_under({ { x = 2, y = 2 } })
@@ -1290,7 +1291,7 @@ tests["beating the Gatekeeper leads to World 3, with your Lives, your Score and 
   equal(player.x .. "," .. player.y, "1,4", "the Cell you start on")
   equal(player.lives, 2, "Lives")
   equal(game:score(), 1230, "Score")
-  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "131", "Ranks")
+  equal(player:rank("speed") .. player:rank("capture") .. player:rank("laser"), "132", "Ranks")
   equal(game:outcome(), nil, "outcome on the new Board")
 end
 
@@ -1351,6 +1352,56 @@ tests["one Power's Ranks and your Lives come to the next Board, and little else 
   round.spawn_wait = math.huge
   run(round, 1)
   equal(player.x .. "," .. player.y, x .. "," .. y, "cell a second later")
+end
+
+local function ranks_of(player)
+  return player:rank("speed") .. player:rank("capture") .. player:rank("laser")
+end
+
+local function lose_a_life(round)
+  round.player.size, round.player.shields, round.player.invulnerable = Forms.DOT, 0, 0
+  round:hurt_player()
+end
+
+tests["a lost Life takes no Secured Rank: none on 1-1, one after it, two from then on"] = function()
+  local game, seen = Run.new(), {}
+  for place = 1, 9 do
+    local player = game.round.player
+    player.lives, player.ranks = 9, { speed = 3, capture = 1, laser = 0 }
+    for _ = 1, 4 do lose_a_life(game.round) end
+    table.insert(seen, ranks_of(player))
+    game.round.outcome = "cleared"
+    if place < 9 then game:advance() end
+  end
+  equal(table.concat(seen, " "), "000 110 210 210 210 210 210 210 210", "Ranks after four Lives, by Board")
+end
+
+tests["the Powers you don't choose drop to Rank 1 after the first Board and to Rank 2 after the second"] = function()
+  local game = Run.new()
+  for _, expected in ipairs({ "131", "232" }) do
+    game.round.player.ranks = { speed = 3, capture = 3, laser = 3 }
+    if expected == "232" then game.round.player.ranks.speed = 2 end
+    game.round.outcome = "cleared"
+    game:advance("capture")
+    equal(ranks_of(game.round.player), expected, "Ranks")
+  end
+  equal(game.round.player:has_choice(), true, "a choice with a Rank 3 left")
+  game.round.player.ranks.capture = 2
+  equal(game.round.player:has_choice(), false, "a choice when all you have is Secured")
+end
+
+tests["you only hear of lost Ranks if you lost one"] = function()
+  local game = Run.new()
+  game.round.outcome = "cleared"
+  game:advance()
+  for rank, is_lost in pairs({ false, true }) do
+    local round = game.round
+    round.player.ranks, round.events = { speed = rank, capture = 0, laser = 0 }, {}
+    lose_a_life(round)
+    local heard = false
+    for _, event in ipairs(round.events) do heard = heard or event.name == "lost_ranks" end
+    equal(heard, is_lost, "at Rank " .. rank)
+  end
 end
 
 tests["there is a Power to choose only if one is above Rank 1, and a Power you never bought stays at none"] = function()

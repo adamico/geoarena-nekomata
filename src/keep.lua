@@ -9,13 +9,13 @@ Keep.__index = Keep
 local POWERS = { "speed", "capture", "laser" }
 local PAUSE = 0.3 -- so that the press that opened the card doesn't also close it
 
--- It starts on the Power with the most Ranks.
-function Keep.new(ranks)
+-- It starts on the Power with the most Ranks. The others keep theirs up to `secured`.
+function Keep.new(ranks, secured)
   local place = 1
   for i, power in ipairs(POWERS) do
     if ranks[power] > ranks[POWERS[place]] then place = i end
   end
-  return setmetatable({ ranks = ranks, place = place, shown = 0 }, Keep)
+  return setmetatable({ ranks = ranks, secured = secured, place = place, shown = 0 }, Keep)
 end
 
 function Keep:power()
@@ -61,10 +61,11 @@ function Keep:draw(button)
     if chosen then gfx.rect(left + 1, top + 1, BOX_W - 2, BOX_H - 2, ink) end
     View.text_centred(power:sub(1, 1):upper(), left + BOX_W // 2, top + 2, ink, 2)
     View.text_centred(power:upper(), left + BOX_W // 2, top + 24, chosen and gfx.COLOR_WHITE or ink)
-    draw_ranks(rank, chosen and rank or math.min(rank, Tuning.kept_rank), left + 8, top + 42)
+    draw_ranks(rank, chosen and rank or math.min(rank, self.secured), left + 8, top + 42)
   end
-  View.text_centred(("The others drop to rank %d"):format(Tuning.kept_rank), MIDDLE, 126, gfx.COLOR_LIGHT_GRAY)
-  View.text_centred(("Left / right, then %s"):format(button), MIDDLE, 143, gfx.COLOR_YELLOW)
+  View.text_centred(("The others drop to rank %d"):format(self.secured), MIDDLE, 123, gfx.COLOR_LIGHT_GRAY)
+  View.text_centred(("No hit can take rank %d now"):format(self.secured), MIDDLE, 134, gfx.COLOR_WHITE)
+  View.text_centred(("Left / right, then %s"):format(button), MIDDLE, 147, gfx.COLOR_YELLOW)
 end
 
 return Keep
