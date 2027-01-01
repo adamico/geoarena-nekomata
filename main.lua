@@ -1,6 +1,6 @@
 -- Geoarena: capture 60% of the floor while Monsters come for the noise, find the Door
 -- and leave before the Ghost gets you, then use your ground to beat the Boss. After it,
--- in World 2, the floor itself falls.
+-- in World 2, the floor itself falls, and in World 3 your ground is attacked.
 
 local Controls = require("src.controls")
 local Feedback = require("src.feedback")
@@ -113,7 +113,9 @@ local function draw_result(game, title, color, prompt)
   View.draw(game.run, game.juice)
   gfx.rect_fill(60, 34, 200, 128, gfx.COLOR_BLACK)
   gfx.rect(60, 34, 200, 128, color)
-  View.text_centred(title, MIDDLE, 42, color, 2)
+  View.text_centred(title, MIDDLE, 40, color, 2)
+  local cause = round.outcome == "lost" and Feedback.cause_of(round)
+  if cause then View.text_centred(cause, MIDDLE, 60, gfx.COLOR_ORANGE) end
   local is_best = score > (game.best_before or 0)
   local lines = {
     ("Points %d"):format(round.points),
@@ -126,9 +128,9 @@ local function draw_result(game, title, color, prompt)
   for i, line in ipairs(lines) do
     local text, ink = line, gfx.COLOR_WHITE
     if type(line) == "table" then text, ink = line[1], line[2] end
-    View.text_centred(text, MIDDLE, 54 + i * 12, ink)
+    View.text_centred(text, MIDDLE, (cause and 64 or 54) + i * (cause and 11 or 12), ink)
   end
-  View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 144, gfx.COLOR_YELLOW)
+  View.text_centred("Press " .. key(input.BTN1) .. " to " .. prompt, MIDDLE, 146, gfx.COLOR_YELLOW)
 end
 
 local RESULT_PAUSE = 0.8 -- so a shot fired at the last moment doesn't skip the result
@@ -220,7 +222,10 @@ local scenes = util.state_machine({
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), "board_clear", board_jingles, leave_board),
   keeping = {
-    enter = function(game) game.keep = Keep.new(game.run.round.player.ranks) end,
+    enter = function(game)
+      local player = game.run.round.player
+      game.keep = Keep.new(player.ranks, player:next_secured_rank())
+    end,
     update = function(game, dt)
       if Controls.pressed(input.LEFT) then game.keep:move(-1) end
       if Controls.pressed(input.RIGHT) then game.keep:move(1) end

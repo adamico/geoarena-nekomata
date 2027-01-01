@@ -11,6 +11,8 @@ local blip, noise, hint = Juice.blip, Juice.noise, Juice.hint
 
 StomperFeedback.killers = { stomp = "STOMPED!", touch = "TOUCHED IT!", shockwave = "SHOCKWAVE!" }
 
+StomperFeedback.causes = { stomp = "The stomper landed on you", touch = "You touched the stomper", shockwave = "The shockwave hit you" }
+
 local HINTS = {
   armor = "CAPTURE %d%% TO OPEN THE STOMPER'S ARMOR!",
   cracks = "CRACKED CELLS CAN'T BE CAPTURED FOR A WHILE!",

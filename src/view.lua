@@ -444,7 +444,9 @@ local function draw_exploder(exploder, outline)
   local x, y = px(exploder.x), py(exploder.y)
   local is_swelling = exploder.mood == "swelling"
   local alpha = exploder.mood == "resting" and 0.5 or 1
-  local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, exploder.fall.left < 0.5 and 14 or 7)
+  local is_burning = exploder.mood == "coming"
+  local is_lit = exploder.flash > 0 or is_swelling and util.flash(exploder.fall.left, 14)
+    or is_burning and util.flash(exploder.wait, exploder.wait < 1 and 7 or 3.5)
   local bottom, walked = outline[3][2], (exploder.x + exploder.y) * FOOT_STEPS
   for side = -1, 1, 2 do
     local lift = not is_swelling and math.sin(walked * math.pi) * side > 0.3 and 1 or 0
@@ -452,7 +454,8 @@ local function draw_exploder(exploder, outline)
   end
   draw_outline(outline, x, y, 0, is_lit and TEXT or MONSTER_COLORS.exploder, alpha)
   draw_eye(x, y - 1, 6, exploder.angle, alpha)
-  local sign = exploder.mood == "coming" and "?" or is_swelling and "!"
+  -- While it burns, the seconds its fuse has left.
+  local sign = is_burning and tostring(math.max(1, math.ceil(exploder.wait))) or is_swelling and "!"
   if sign then gfx.text(sign, x - 2, y - (is_swelling and 25 or 21), is_swelling and DANGER or LOOT) end
 end
 

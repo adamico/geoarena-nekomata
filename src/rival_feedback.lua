@@ -14,6 +14,8 @@ local blip, noise, float, hint = Juice.blip, Juice.noise, Juice.float, Juice.hin
 
 RivalFeedback.killers = { shoved = "SHOVED OFF THE FLOOR!", crushed = "CRUSHED!" }
 
+RivalFeedback.causes = { shoved = "The rival shoved you off", crushed = "The rival crushed you", laser = "The rival's laser hit you" }
+
 local HINTS = {
   yours = "ON YOUR GROUND YOU CAN SHOVE IT OFF THE FLOOR!",
   blight = "ON BLIGHT IT CAN SHOVE YOU OFF THE FLOOR!",

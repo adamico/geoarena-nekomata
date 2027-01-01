@@ -25,3 +25,9 @@ no longer comes along. Players still reached the boss with everything maxed, bec
 after the goal is long enough to farm. Tried first: rank 1 in every power, which made the
 start of the boss slow once and deadly once. A choice makes the loss a plan instead of a
 punishment, and you reach the boss strong in one thing.
+
+Changed by Andrea on 2027-01-01: a life lost at the first boss hurt, and it was hard to get back.
+The boss's board has few shards, and a life took a rank of every power, so you could go on with
+almost nothing. Now clearing board 1 secures rank 1 in every power and clearing board 2 secures
+rank 2, for the rest of the run. Neither a lost life nor the choice between two boards takes you
+below it. A third rank is still only kept in the power you choose.

@@ -30,7 +30,8 @@ local SHOT_RADIUS = 0.2 -- wide enough that nothing fits between two shots side 
 -- Every kind of Monster has `kind`, `x`, `y`, `angle`, `toughness`, `flash` and
 -- `mood`, `on_grid` if it can't be pushed, `flies` if pits don't stop it, and the
 -- methods `update(dt, round)`, `bounce(nx, ny, round)` and `is_in_cell(x, y)`, and `struck(round)` if
--- a shot it survives tells it where you are. While a Boss
+-- a shot it survives tells it where you are, and `touched(round)` if your body may do more than
+-- throw it back. While a Boss
 -- has it `pulled` it does nothing by itself. One that `is_harmless` doesn't hurt you, and no
 -- extra ones come after the Goal. One that `is_fragile` dies as it touches you, and if it
 -- `is_squashable` that can't hurt you while you move. Shots pass over one that `is_shotproof`,
@@ -79,14 +80,18 @@ end
 function Round.new(definition, player)
   local start = definition and definition.start or TOP_LEFT
   local board = Board.new(start.x, start.y, definition)
-  if player then player:enter(start.x, start.y) end
+  if player then
+    player:enter(start.x, start.y)
+  else
+    player = Player.new(start.x, start.y)
+  end
   local round = setmetatable({
     board = board,
     start = start, -- the cell you start on, and again after each Life you lose
-    player = player or Player.new(start.x, start.y),
+    player = player,
     kinds = kinds_in(board.pressure),
     monsters = {},
-    boss = board.boss and BOSSES[board.boss].new(board),
+    boss = board.boss and BOSSES[board.boss].new(board, player),
     was_armored = board.armor ~= nil, -- was the Boss's armor closed a moment ago?
     collapse = board.collapse and Collapse.new(board, start.x, start.y),
     blight = board.has_blight and Blight.new(board, start.x, start.y),
@@ -106,6 +111,7 @@ function Round.new(definition, player)
     pauses = first_pauses(), -- seconds until one of that kind can come again
     points = 0, -- earned on this board
     spree = Spree.new(),
+    taken_by = nil, -- what took the last Life you lost: see `hurt_player`
     outcome = nil, -- "cleared" or "lost"
     stats = { time = 0, hits = 0 },
   }, Round)
@@ -466,8 +472,9 @@ function Round:end_spree()
 end
 
 -- A Hit by a `killer` costs a Life, whatever you have to lose before it: "ghost", or what
--- the Boss calls its own.
-function Round:hurt_player(killer)
+-- the Boss calls its own. Any other Hit says what it is `from`: the kind of a Monster, or
+-- "fall" or "laser". What took the last Life stays in `taken_by`.
+function Round:hurt_player(killer, from)
   local player, start = self.player, self.start
   local x, y = player:centre()
   self:end_spree()
@@ -480,6 +487,7 @@ function Round:hurt_player(killer)
   elseif cost == "piece" then
     self:emit("lost_piece", x, y)
   else
+    self.taken_by = killer or from
     self:emit("lost_life", x, y, killer)
     if lost_ranks then self:emit("lost_ranks", x, y) end
     -- A Boss may have taken the cell you start again on.
@@ -557,6 +565,7 @@ function Round:bounce(monster)
   local x, y = self:nearest_free_spot(monster)
   local away = util.vec_normalize({ x = x - monster.x, y = y - monster.y })
   monster.x, monster.y = x, y
+  if monster.touched and monster:touched(self) then return end
   monster:bounce(away.x, away.y, self)
 end
 
@@ -588,7 +597,7 @@ function Round:update_monsters(dt)
     end
     local is_squashed = monster.is_squashable and player:is_moving()
     if not monster.is_harmless and not is_squashed and player.invulnerable <= 0 and not player:is_safe(self.board) then
-      self:hurt_player()
+      self:hurt_player(nil, monster.kind)
     end
     ::continue::
   end
@@ -673,16 +682,21 @@ function Round:collapse_patch(cells, owner)
   end
   self:remove_dead()
   self:turn_back(cells)
-  self:fall_with_patch()
+  self:fall_with_patch(owner)
 end
 
--- If your Pivot was on the patch, being Safe doesn't help.
-function Round:fall_with_patch()
-  local player = self.player
-  if self.board:has_floor(player.x, player.y) then return end
+-- If your Pivot was on the patch, being Safe doesn't help. One that fell because of its
+-- `owner`, an Exploder, takes you by any part of your body.
+function Round:fall_with_patch(owner)
+  local player, board = self.player, self.board
+  local is_taken = not board:has_floor(player.x, player.y)
+  for _, cell in ipairs(owner and player:cells() or {}) do
+    is_taken = is_taken or board:is_fallen(cell.x, cell.y)
+  end
+  if not is_taken then return end
   if player.invulnerable <= 0 and not self.calm then
     self:emit("fell", player:centre())
-    self:hurt_player()
+    self:hurt_player(nil, owner and owner.kind or "fall")
   end
   player:keep_on_floor(self.board) -- unless the Hit has moved you already
 end
