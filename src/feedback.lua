@@ -64,7 +64,7 @@ local STEP_FREQ = { [2] = 554, [3] = 659, [4] = 740, [5] = 880 }
 local HINTS = {
   door = "THERE IS A HIDDEN DOOR, CAPTURE TO FIND IT!",
   shaking = "THE FLOOR WILL FALL, LEAVE THE RED FRAME!",
-  exploder = "AN EXPLODER HEARD YOU! SHOOT IT OR GET AWAY!",
+  exploder = "ITS FUSE IS LIT! SHOOT IT OR OUTRUN IT!",
   heart = "A HEART! CAPTURE IT BEFORE IT TAKES YOUR GROUND!",
   blighter = "A BLIGHTER! SHOOT IT OR TRAP IT AT AN EDGE!",
   egg = "IT LAID AN EGG! STEP ON IT BEFORE IT HATCHES!",
@@ -342,6 +342,17 @@ end
 local function hint_at_state(juice, round)
   local loses_shards = round.board:is_door_found() and not round.boss and round.player.bar:slot()
   if loses_shards then hint(juice, "spend") end
+end
+
+local CAUSES = {
+  hunter = "A hunter got you", dasher = "A dasher got you", exploder = "An exploder got you",
+  blighter = "A blighter got you", larva = "A larva got you", ghost = "The ghost got you", fall = "You fell with the floor",
+}
+
+-- What took the last Life you lost, as a sentence.
+function Feedback.cause_of(round)
+  local boss = of_boss(round)
+  return boss and boss.causes[round.taken_by] or CAUSES[round.taken_by]
 end
 
 -- Do you still see your body go after a Shove? Until it is gone the Run doesn't end, nor do you

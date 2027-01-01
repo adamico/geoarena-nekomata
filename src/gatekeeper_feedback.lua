@@ -18,6 +18,11 @@ GatekeeperFeedback.killers = {
   gate = "OUT THROUGH THE GATE!", gate_pit = "PULLED OFF THE FLOOR!", touch = "TOUCHED IT!",
 }
 
+-- The same on the last card.
+GatekeeperFeedback.causes = {
+  gate = "You went out through the gate", gate_pit = "The gate pulled you off", touch = "You touched the gatekeeper",
+}
+
 local HINTS = {
   hears = "IT HEARS EVERY CAPTURE AND COMES FOR YOU!",
   armor = "CAPTURE %d%% TO OPEN THE GATEKEEPER'S ARMOR!",

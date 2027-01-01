@@ -14,6 +14,7 @@ function Player.new(x, y)
     lives = Tuning.lives,
     ranks = { speed = 0, capture = 0, laser = 0 },
     bar = PowerBar.new(),
+    boards_cleared = 0,
   }, Player)
   player:calm_down()
   player:place(x, y)
@@ -27,18 +28,34 @@ function Player:place(x, y)
   self:stand_at(x, y)
 end
 
+local function secured_after(boards)
+  return Tuning.secured_ranks[math.min(boards, #Tuning.secured_ranks)] or 0
+end
+
+-- Up to this Rank nothing takes your Powers from you, also those you have yet to buy.
+function Player:secured_rank()
+  return secured_after(self.boards_cleared)
+end
+
+-- The same once you have cleared the board you are on.
+function Player:next_secured_rank()
+  return secured_after(self.boards_cleared + 1)
+end
+
 -- Is there a Rank to lose between two boards, and so a Power to choose?
 function Player:has_choice()
   for _, rank in pairs(self.ranks) do
-    if rank > Tuning.kept_rank then return true end
+    if rank > self:next_secured_rank() then return true end
   end
   return false
 end
 
--- Keep every Rank of that Power, one of `ranks`, and little of the others.
+-- You have cleared a board: keep every Rank of that Power, one of `ranks`, and the Secured
+-- ones of the others.
 function Player:keep(power)
+  self.boards_cleared = self.boards_cleared + 1
   for other, rank in pairs(self.ranks) do
-    if other ~= power then self.ranks[other] = math.min(rank, Tuning.kept_rank) end
+    if other ~= power then self.ranks[other] = math.min(rank, self:secured_rank()) end
   end
 end
 
@@ -296,7 +313,7 @@ function Player:buy(board)
 end
 
 -- Take a hit. A `deadly` one takes a Life at once. Returns what it cost: "shield",
--- "piece" or "life".
+-- "piece" or "life", and then whether you lost a Rank too.
 function Player:take_hit(board, start_x, start_y, deadly)
   self.invulnerable = Tuning.invulnerable
   self.capturing = false
@@ -309,13 +326,12 @@ function Player:take_hit(board, start_x, start_y, deadly)
     return "piece"
   end
   self.lives = self.lives - 1
-  local had_ranks = false
+  local lost_ranks = false
   for power, rank in pairs(self.ranks) do
-    had_ranks = had_ranks or rank > 0
-    self.ranks[power] = math.max(0, rank - 1)
+    if rank > self:secured_rank() then self.ranks[power], lost_ranks = rank - 1, true end
   end
   self:place(start_x, start_y)
-  return "life", had_ranks
+  return "life", lost_ranks
 end
 
 -- Where shots leave from when aiming at (aim_x, aim_y): one per body cell with

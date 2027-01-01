@@ -1,5 +1,5 @@
--- The Boards of World 3, where your Ground is attacked. No Run plays them yet: they are
--- for test pages, and join once Andrea has played the Rival. They are data like those in boards.lua, and have:
+-- The Boards of World 3, where your Ground is attacked, in the order a Run plays them after
+-- World 2. They are the last ones. They are data like those in boards.lua, and have:
 --
 --   start   the Cell you start on, { x, y }, where the first one is a Pit
 --   hearts  if true, Hearts come and spread Blight over your Ground: see blight.lua

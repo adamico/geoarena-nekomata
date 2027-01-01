@@ -141,8 +141,12 @@ One of the three lasting abilities you buy on the **Power Bar**: capture, speed 
 _Avoid_: Powerup, bonus
 
 **Rank**:
-How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to **Rank** one.
+How far a **Power** has been built up. One purchase is one **Rank**, up to three. Between two **Boards** you choose one **Power** that keeps its **Ranks**, and the others drop to the **Secured Rank**. A lost **Life** takes one **Rank** of each **Power**, but none that is **Secured**.
 _Avoid_: Level
+
+**Secured Rank**:
+The **Rank** up to which nothing takes your **Powers** from you for the rest of the **Run**. It is one once you have cleared a **Board**, and two once you have cleared another.
+_Avoid_: Safe Rank, checkpoint
 
 **Rare Power**:
 An ability that is found whole and wears off: Triple, God mode or Quad damage.
@@ -162,8 +166,12 @@ The triangular **Monster** that moves from **Cell** to **Cell**, lines up with y
 _Avoid_: Rusher, charger
 
 **Exploder**:
-The round, orange **Monster** that walks slowly to **Noise**, or to where you shoot it from, stops near it and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
+The round, orange **Monster** whose **Fuse** is lit by your **Noise**, or by your shot. It runs after you, also onto your **Ground**, until it is beside you or the **Fuse** has burnt down, stops and swells. Then a **Collapse** takes the **Cells** under and around it, and the **Exploder** too. That is a **Hit** if any part of your body is on them, not only your **Pivot**. Destroying it first saves the floor. It never cuts off a part of the **Board** and never takes any of the last bridge that is whole.
 _Avoid_: Bomb, bomber, blast, explosion
+
+**Fuse**:
+The three seconds, at most, that an **Exploder** runs after you. Only destroying it puts the **Fuse** out, and your body cuts it short: beside you it swells at once.
+_Avoid_: Countdown, timer
 
 **Blighter**:
 The **Monster** that walks over free floor and, when it is near, your **Ground**, leaves a trail of **Blight** and lays **Eggs** on it, and runs from you and your **Noise**. Its touch is harmless. Destroying it turns the part of its trail that is still fresh back into what it was, your **Ground** or free floor, and the **Eggs** there are gone.
@@ -225,7 +233,7 @@ A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it b
 _Avoid_: Broken, burnt, blocked
 
 **Gatekeeper**:
-The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, comes right beside you, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
 _Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
 
 **Pull**:
@@ -233,7 +241,7 @@ What the **Gatekeeper**'s open gate does to everything within its reach: it drag
 _Avoid_: Suck, vacuum, wind, magnet
 
 **Rival**:
-The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
+The **Boss** of the third **World**: a body like yours that leaves **Blight** where it **Captures**, with a **Heart** in the middle, and shoots once it has been hurt. With more than five **Ranks** in all when you arrive, it is faster at everything it does. It has three **Forms**, **Square**, **Angle** and **Dot**. It loses one when it is **Shoved** against the edge or into a **Pit**, and one for each mark your **Share** passes, until you fall back under the mark. Only a **Shove** can take the last. Its touch is harmless.
 _Avoid_: Clone, twin, double, enemy player
 
 **Shove**:

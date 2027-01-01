@@ -45,6 +45,8 @@
 --   feedback.lua  a module with
 --                   reactions      by event, for its own events and on top of the shared ones
 --                   killers        the text for each `killer` that costs a Life
+--                   causes         the same as a sentence for the last card, at most 31 letters,
+--                                  also for its Hits that don't always cost one
 --                   above(event)   where a text goes that shows over it
 --                   beside(event, round)   where the text of a lost Life goes, if not right
 --                                  where you were

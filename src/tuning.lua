@@ -24,7 +24,7 @@ local Tuning = {
 
   -- Loot
   max_rank = 3,
-  kept_rank = 1, -- the most a Power you don't choose keeps between two boards
+  secured_ranks = { 1, 2 }, -- by boards cleared in the Run, the last one from then on: see player.lua
   first_shards = 4, -- shards hidden near the start...
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = 6, -- captured cells that bring one more shard...
@@ -54,11 +54,13 @@ local Tuning = {
 
   -- Exploders
   exploder_toughness = 5,
-  exploder_speed = 1.5, -- from cell to cell
-  exploder_reach = 1, -- how close to your Noise it comes, and how many cells around it fall too
+  exploder_speed = 1.5, -- from cell to cell, until it hears you...
+  exploder_run_speed = 5.5, -- ...and after you. Keep it below your slowest speed
+  exploder_fuse = 3, -- how long it runs
+  exploder_reach = 1, -- how many cells around it fall too
   exploder_pause = 0.8, -- between steps, until it hears you
-  exploder_swell = 1, -- how long before the floor falls under it
-  exploder_patience = 2, -- how long it waits near you where the floor may not fall
+  exploder_swell = 0.5, -- how long before the floor falls under it
+  exploder_patience = 2, -- how long it runs on where the floor may not fall
   exploder_rest = 1.5, -- after a bounce, when it hears nothing
   exploder_bounce_speed = 6,
 
@@ -112,6 +114,8 @@ local Tuning = {
 
   -- The Rival. Lists by Form run from the Square to the Dot.
   rival_arrival = 8, -- before it sets off: your time to get going
+  rival_even_ranks = 5, -- it is as strong as these lists say if you arrive with as many Ranks in all...
+  rival_haste = 0.15, -- ...and for each one more, this much faster at all it does
   rival_speed = { 3, 3.5, 4 }, -- cells per second
   rival_capture = { 3.2, 2.6, 2 }, -- how long it holds still to take the cells under it
   rival_rest = 0.4, -- after a Capture, before it walks off its Heart...
