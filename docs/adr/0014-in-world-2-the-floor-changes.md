@@ -43,3 +43,5 @@ Decided by Andrea on 2026-12-27.
   noise lights a fuse, and for three seconds it runs after you, a little slower than you and also onto
   your ground, where no other monster follows. Considered: a crack that breaks the floor towards you,
   and floor that falls behind it as it walks.
+- 2027-01-01: it takes five shots again, not three. Andrea shot all six that came on 2-2 before they
+  hurt, and found them no danger with a laser at rank 2 or 3.

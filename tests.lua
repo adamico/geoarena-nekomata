@@ -2295,19 +2295,19 @@ tests["exploder: its Collapse keeps your Share and brings your Ground back"] = f
   equal(round.board:is_solid_ground(4, 5), true, "your Ground afterwards")
 end
 
-tests["exploder: three shots destroy it, and that saves the floor"] = function()
+tests["exploder: five shots destroy it, and that saves the floor"] = function()
   local round = exploder_round()
   stand(round, 3, 5)
   round.player.ranks.laser = 2
   local exploder = swelling(round, 6, 5)
-  exploder.fall.left = 5 -- time enough for all three
+  exploder.fall.left = 5 -- time enough for all five
   local struck = 0
   for _ = 1, 4 / DT do
     round:update(DT, intent({ aim_x = 1 }))
     struck = struck + count_events(round, "struck")
     if count_events(round, "killed") > 0 then break end
   end
-  equal(struck, 2, "shots before the last one")
+  equal(struck, 4, "shots before the last one")
   equal(#round.monsters, 0, "Monsters")
   equal(round.collapse:fall_at(6, 5, "shaking"), nil, "the shaking")
   run(round, 5)

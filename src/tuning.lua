@@ -53,7 +53,7 @@ local Tuning = {
   dasher_bounce_speed = 6,
 
   -- Exploders
-  exploder_toughness = 3,
+  exploder_toughness = 5,
   exploder_speed = 1.5, -- from cell to cell, until it hears you...
   exploder_run_speed = 5.5, -- ...and after you. Keep it below your slowest speed
   exploder_fuse = 3, -- how long it runs
