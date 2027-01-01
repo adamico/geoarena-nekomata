@@ -57,21 +57,31 @@ function Way.is_yours(round, bridge)
   return round.board:is_all_solid_ground(Patch.cells(bridge))
 end
 
+-- Would it stand on you there?
+local function is_on_you(keeper, round, x, y)
+  for _, cell in ipairs(round.player:cells()) do
+    if Patch.covers(body_at(keeper, x, y), cell.x, cell.y) then return true end
+  end
+  return false
+end
+
 -- The shortest way to where its middle is nearest to `target`, without the bridges in `closed`.
+-- It ends beside you, never on you, and with `around_you` it doesn't run into you on the way.
 -- It has to end in the hall of the target, or if that is on a bridge in any of them. Returns
 -- nil if it can't get there, else { dx, dy, bridge }: its first step, or no step if it is there,
 -- and the first bridge on the way.
-local function find(keeper, round, target, closed)
+local function find(keeper, round, target, closed, around_you)
   local board = round.board
   local hall = hall_at(board, math.floor(target.x) + 1, math.floor(target.y) + 1)
   local best, nearest = nil, math.huge
   Search.spread(keeper, function(x, y)
     return has_room(keeper, round, x, y) and not Patch.first_over(closed, body_at(keeper, x, y))
+      and not (around_you and is_on_you(keeper, round, x, y))
   end, function(spot)
     local touched = Way.bridge_at(keeper, board, spot.x, spot.y)
     if spot.before then spot.bridge = spot.before.bridge or touched end
     local here = not touched and hall_at(board, spot.x, spot.y)
-    if not here or hall and here ~= hall then return end
+    if not here or hall and here ~= hall or is_on_you(keeper, round, spot.x, spot.y) then return end
     local x, y = Patch.centre(body_at(keeper, spot.x, spot.y))
     local distance = util.vec_dist({ x = x, y = y }, target)
     if distance < nearest then nearest, best = distance, spot end
@@ -83,13 +93,13 @@ end
 
 -- It knows what hurts it: a bridge that is all yours is its last choice. As long as the one
 -- it fell through is gone it doesn't take that either, but waits: owning both bridges once
--- must not win the fight.
+-- must not win the fight. It only walks into you if you block its last way.
 function Way.choose(keeper, round, target)
   local yours = {}
   for _, bridge in ipairs(round.board.collapse.bridges) do
     if Way.is_yours(round, bridge) then table.insert(yours, bridge) end
   end
-  local way = find(keeper, round, target, yours)
+  local way = find(keeper, round, target, yours, true) or find(keeper, round, target, yours)
   if not way and #yours > 0 and not keeper.fall then way = find(keeper, round, target, {}) end
   return way
 end

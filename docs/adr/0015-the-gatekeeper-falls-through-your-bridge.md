@@ -38,3 +38,7 @@ Decided by Andrea on 2026-12-27.
 - Added 2026-12-28 while building, not yet confirmed by Andrea: until the bridge it fell through is
   back, the Gatekeeper doesn't step onto the other one if that is all yours, but waits in its hall.
   Otherwise owning both bridges once would give you two falls in a row.
+- Added 2027-01-01, not yet confirmed by Andrea: the Gatekeeper stops beside you and never walks onto
+  you, unless you block its last way. Before, it walked to the very cells where it heard you, so a
+  player who went on capturing was always touched and lost a life before its gate could open. Andrea
+  died that way twice and couldn't tell from what. The gate is its attack, and that one has a warning.

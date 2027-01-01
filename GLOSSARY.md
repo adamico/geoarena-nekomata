@@ -233,7 +233,7 @@ A **Cell** you can't **Capture** for a while, because a **Stomp** landed on it b
 _Avoid_: Broken, burnt, blocked
 
 **Gatekeeper**:
-The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, goes there, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
+The **Boss** of the second **World**: two guards who carry a gate from hall to hall. It hears your **Captures** anywhere, comes right beside you, trembles, and opens its gate for a **Pull**. A bridge that is all your **Ground** falls under it, as a **Collapse** that doesn't leave the bridge yours, and hurts it. While its **Armor** is closed the bridge holds. It takes such a bridge only if there is no other way, and never while the one it fell through is gone.
 _Avoid_: Guard, golem, and gate on its own (say the **Gatekeeper**'s gate; the way out is the **Door**). Texts for the player on its own **Board** may say just "the gate"
 
 **Pull**:
