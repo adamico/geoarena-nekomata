@@ -186,6 +186,7 @@ local Tuning = {
   cpu_reaction = 0.25, -- how old what it sees is
   cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
   cpu_headroom = 0.4, -- how much earlier than it must it leaves for Ground. More makes it safer, but of less use
+  cpu_stomp_headroom = 0.4, -- how much earlier than it must it goes from under a Stomp, or out of a red path
   cpu_turn_cost = 4, -- whole steps. It rather takes so many of them than a Turn, which would look restless
   cpu_still_capturing = 2, -- for so long after a Capture you count as Capturing: you are on your way to the next
   cpu_lure_time = 4, -- how long it lures at most...

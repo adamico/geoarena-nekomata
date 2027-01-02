@@ -1,6 +1,6 @@
 -- The job of the CPU Partner. It is there to raise the Share, so it Captures, or looks for the Door after the
 -- Goal. Only while you Capture and something could come for you, it lures: for a moment, and then it Captures
--- again for longer before the next time. This decides which of
+-- again for longer before the next time. It doesn't while the shadow of the Stomper shows. This decides which of
 -- cpu_lure.lua and cpu_capture.lua has its turn, in `cpu.job`: "lure" or "capture".
 
 local Lure = require("src.cpu_lure")
@@ -31,6 +31,12 @@ function Job.update(cpu)
     return
   end
   if partner.capturing then cpu.heard_you_at = now end
+  -- A shadow matters more, for both of you.
+  if cpu.view.boss and cpu.view.boss.place == "shadow" then
+    if cpu.job == "lure" then cpu.job_since = now end
+    cpu.job, cpu.lure, cpu.wished_at = "capture", nil, nil
+    return
+  end
   local is_capturing = now - (cpu.heard_you_at or -math.huge) <= Tuning.cpu_still_capturing
   local since = now - cpu.job_since
   local has_time = cpu.job == "lure" and since < Tuning.cpu_lure_time or cpu.job ~= "lure" and since >= Tuning.cpu_lure_rest
