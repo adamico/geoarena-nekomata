@@ -17,9 +17,9 @@ end
 -- All glint that are more than `from` and up to `to` steps from the top left cell.
 local function light_up(glints, board, from, to)
   for y = 1, board.rows do
-    for x = 1, board.cols do
-      local steps = x + y - 2
-      if steps > from and steps <= to and board:shows_shard(x, y) then
+    -- Only a few Cells of a row are so far away, and this runs in every update.
+    for x = math.max(1, math.floor(from) + 3 - y), math.min(board.cols, math.floor(to) + 2 - y) do
+      if board:shows_shard(x, y) then
         table.insert(glints.cells, { x = x, y = y, left = Tuning.glint_time })
         board:mark_glinted(x, y)
       end

@@ -3781,11 +3781,17 @@ tests["the Capture that reaches the Goal gives the first reading"] = function()
   equal(detail_of(round, 2, { capture = true }, "searched") ~= nil, true, "a reading")
 end
 
--- With everything captured and nothing else around, does a whole press there leave?
-local function can_leave_from(definition, size, spot, door_x, door_y)
+-- A Round with everything captured and nothing else around.
+local function empty_round(definition)
   local round = Round.new(definition)
   round.monsters, round.boss, round.spawn_wait = {}, nil, 1e9
   own_first(round, 180)
+  return round
+end
+
+-- Does a whole press there leave that Round? It can be asked again for other spots, as nothing else of it changes.
+local function can_leave_from(round, size, spot, door_x, door_y)
+  round.outcome = nil
   round.board.door = { x = door_x, y = door_y }
   stand(round, spot.x, spot.y, size)
   round.players[1].rotation = spot.rotation
@@ -3854,6 +3860,7 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
     for size = Forms.DOT, Forms.SQUARE do
       local round = Round.new(definition)
       local board, player = round.board, round.players[1]
+      local to_leave = empty_round(definition)
       -- Walk and turn everywhere, and note a spot from which each Cell is covered.
       local spots, seen, queue = {}, {}, {}
       local function arrive()
@@ -3884,7 +3891,7 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
             local what = Forms.name(size) .. " at " .. x .. "," .. y .. " of Board " .. place
             local spot = spots[board:index(x, y)]
             if not spot then error("out of reach: " .. what) end
-            equal(can_leave_from(definition, size, spot, x, y), true, what)
+            equal(can_leave_from(to_leave, size, spot, x, y), true, what)
           end
         end
       end
@@ -9941,6 +9948,7 @@ end
 local FRAME_TIME = 2 -- seconds
 
 function _init()
+  collectgarbage("incremental", 400) -- it may use more memory than a game, and is quicker for it
   local names = {}
   for name in pairs(tests) do table.insert(names, name) end
   table.sort(names)
