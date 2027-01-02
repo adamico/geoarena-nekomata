@@ -1,6 +1,9 @@
 -- Turns the player's input into an intent: what they want this frame, with no
 -- trace of which device asked. The rules only ever see intents, so tests can
 -- play the game by making their own.
+--
+-- `player` is 1 or 2 in a Run for two, and then only their own device counts. Leave it out
+-- to read any device, which is what someone who plays alone needs.
 
 local Controls = {}
 
@@ -32,15 +35,20 @@ local ACTIONS = {
   input.L1, input.L2, input.R1, input.R2, input.SELECT,
 }
 
-local function on_pad()
-  return input.last_source() == input.SOURCE_GAMEPAD
+local function on_pad(player)
+  return input.last_source(player) == input.SOURCE_GAMEPAD
+end
+
+-- The engine doesn't know whose the raw keys are: they belong to whoever has the keyboard.
+local function has_keys(player)
+  return not player or input.last_source(player) == input.SOURCE_KEYBOARD
 end
 
 local bound = {} -- the engine's key for each action, as last seen: a gamepad hides them
 
-local function see_bindings()
-  if on_pad() then return end
-  for _, action in ipairs(ACTIONS) do bound[action] = input.mapping_for(action) end
+local function see_bindings(player)
+  if on_pad(player) or not has_keys(player) then return end
+  for _, action in ipairs(ACTIONS) do bound[action] = input.mapping_for(action, player) end
 end
 
 local function engine_key(action)
@@ -60,34 +68,80 @@ local function our_key(action)
 end
 
 -- Reads an action with `read`, one of the engine's, and `read_key`, its twin for keys.
-local function check(action, read, read_key)
-  local ours = our_key(action)
+local function check(action, player, read, read_key)
+  local keys = has_keys(player)
+  local ours = keys and our_key(action)
   if ours and read_key(KEY_CODES[ours]) then return true end
-  local source = on_pad() and ON_PAD[action] or action
+  local source = on_pad(player) and ON_PAD[action] or action
   -- Where our key stands in, the engine's own means nothing, or something else.
-  if our_key(source) and read_key(KEY_CODES[OUR_KEYS[source].engine]) then return false end
-  return read(source)
+  if keys and our_key(source) and read_key(KEY_CODES[OUR_KEYS[source].engine]) then return false end
+  return read(source, player)
 end
 
-local function held(action)
-  return check(action, input.held, input.key_held)
+local function held(action, player)
+  return check(action, player, input.held, input.key_held)
 end
 
-local function pressed(action)
-  return check(action, input.pressed, input.key_pressed)
+local function pressed(action, player)
+  return check(action, player, input.pressed, input.key_pressed)
 end
 
 -- For menus: did that action just go down?
-function Controls.pressed(action)
-  see_bindings()
-  return pressed(action)
+function Controls.pressed(action, player)
+  see_bindings(player)
+  return pressed(action, player)
+end
+
+-- Take the numbers from all devices. Each gets one again, the lowest that is free, when it
+-- next presses an action.
+function Controls.free_players()
+  input.clear_players()
+end
+
+-- Does that player have a device?
+function Controls.has_joined(player)
+  return input.joined(player)
+end
+
+-- The numbers of those in a Run for `count` players who have no device, or no longer. Someone
+-- who plays alone can use any device, so they are never missing. Nor is the CPU, if the second of
+-- them `is_cpu`.
+function Controls.missing(count, is_cpu)
+  local numbers = {}
+  if count == 1 then return numbers end
+  if is_cpu then count = 1 end
+  for player = 1, count do
+    if not Controls.has_joined(player) then table.insert(numbers, player) end
+  end
+  return numbers
+end
+
+local MOST_PLAYERS = 4 -- as the engine counts them: a device that nobody plays with can have a number too
+
+-- Can someone still join with the keyboard?
+function Controls.is_keyboard_free()
+  for player = 1, MOST_PLAYERS do
+    if input.last_source(player) == input.SOURCE_KEYBOARD then return false end
+  end
+  return true
 end
 
 -- The name of the control on the device in use, for prompts.
-function Controls.label(action)
-  see_bindings()
-  if on_pad() then return input.mapping_for(ON_PAD[action] or action) or "?" end
-  return our_key(action) or input.mapping_for(action) or "?"
+function Controls.label(action, player)
+  see_bindings(player)
+  if on_pad(player) then return input.mapping_for(ON_PAD[action] or action, player) or "?" end
+  return our_key(action) or input.mapping_for(action, player) or "?"
+end
+
+-- The same for two players: its name on the device of each, or on the one in use while nobody
+-- has joined.
+function Controls.shared_label(action)
+  local names = {}
+  for player = 1, 2 do
+    local name = Controls.has_joined(player) and Controls.label(action, player)
+    if name and name ~= names[1] then table.insert(names, name) end
+  end
+  return #names > 0 and table.concat(names, " / ") or Controls.label(action)
 end
 
 -- What a gamepad calls these, as long as nobody has touched one.
@@ -104,6 +158,16 @@ function Controls.key_name(action)
   return our_key(action) or engine_key(action) or ENGINE_KEYS[action] or "?"
 end
 
+-- A key for the keyboard to join with: the one that confirms, if the engine knows it. Ours
+-- alone don't count for that.
+function Controls.join_key()
+  local key = Controls.key_name(input.BTN1)
+  for _, action in ipairs(ACTIONS) do
+    if engine_key(action) == key then return key end
+  end
+  return engine_key(input.BTN1)
+end
+
 -- The same for a gamepad: the name on yours once you have used it.
 function Controls.pad_name(action)
   return on_pad() and Controls.label(action) or PAD_NAMES[action]
@@ -111,8 +175,8 @@ end
 
 Controls.on_pad = on_pad
 
-local function axis(read, negative, positive)
-  return (read(positive) and 1 or 0) - (read(negative) and 1 or 0)
+local function axis(read, player, negative, positive)
+  return (read(positive, player) and 1 or 0) - (read(negative, player) and 1 or 0)
 end
 
 -- The four face buttons fire the way they sit on a gamepad.
@@ -123,46 +187,55 @@ local FIRE = {
   { action = input.BTN4, x = -1, y = 0 },
 }
 
-local latest -- the fire button in charge: the last one pressed, while it is held
+local ANYONE = 0 -- someone who plays alone
 
 local STICK_TILT = 0.3 -- how far the right stick must lean before it fires
 
 -- The right stick fires the way it leans most. On the keyboard Nekomata feeds
 -- it from the arrow keys, which don't fire here.
-local function read_stick()
-  if input.last_source() ~= input.SOURCE_GAMEPAD then return 0, 0 end
-  local x, y = input.stick(2)
+local function read_stick(player)
+  if not on_pad(player) then return 0, 0 end
+  local x, y = input.stick(2, player)
   if math.max(math.abs(x), math.abs(y)) < STICK_TILT then return 0, 0 end
   if math.abs(x) >= math.abs(y) then return x > 0 and 1 or -1, 0 end
   return 0, y > 0 and 1 or -1
 end
 
--- A fire button goes before the stick.
-local function read_aim()
-  for _, button in ipairs(FIRE) do
-    if pressed(button.action) then latest = button end
-  end
-  if latest and not held(latest.action) then
-    latest = nil
-    for _, button in ipairs(FIRE) do
-      if held(button.action) then latest = button end
-    end
-  end
-  if not latest then return read_stick() end
-  return latest.x, latest.y
+-- What to remember between two reads, for the caller to keep in `State`: the fire button in
+-- charge, which is the last one pressed, while it is held. By player, or ANYONE.
+function Controls.new()
+  return { fire = {} }
 end
 
-function Controls.read()
-  see_bindings()
+-- A fire button goes before the stick.
+local function read_aim(memory, player)
+  local fire = memory.fire[player or ANYONE]
+  for _, button in ipairs(FIRE) do
+    if pressed(button.action, player) then fire = button end
+  end
+  if fire and not held(fire.action, player) then
+    fire = nil
+    for _, button in ipairs(FIRE) do
+      if held(button.action, player) then fire = button end
+    end
+  end
+  memory.fire[player or ANYONE] = fire
+  if not fire then return read_stick(player) end
+  return fire.x, fire.y
+end
+
+-- `memory` is what Controls.new() returned.
+function Controls.read(memory, player)
+  see_bindings(player)
   local intent = Controls.idle()
-  intent.move_x = axis(held, input.LEFT, input.RIGHT)
-  intent.move_y = axis(held, input.UP, input.DOWN)
-  intent.tap_x = axis(pressed, input.LEFT, input.RIGHT)
-  intent.tap_y = axis(pressed, input.UP, input.DOWN)
-  intent.aim_x, intent.aim_y = read_aim()
-  intent.capture = held(input.L2)
-  intent.turn = axis(pressed, input.L1, input.R1)
-  intent.buy = pressed(input.R2)
+  intent.move_x = axis(held, player, input.LEFT, input.RIGHT)
+  intent.move_y = axis(held, player, input.UP, input.DOWN)
+  intent.tap_x = axis(pressed, player, input.LEFT, input.RIGHT)
+  intent.tap_y = axis(pressed, player, input.UP, input.DOWN)
+  intent.aim_x, intent.aim_y = read_aim(memory, player)
+  intent.capture = held(input.L2, player)
+  intent.turn = axis(pressed, player, input.L1, input.R1)
+  intent.buy = pressed(input.R2, player)
   return intent
 end
 

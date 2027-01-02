@@ -50,7 +50,7 @@ _Avoid_: Percent captured, territory
 The **Share** at which the **Door** can be found. A **Board** with a **Boss** has none: its **Door** can be found once the **Boss** is destroyed.
 
 **Door**:
-The way out of a **Board**, hidden under a **Cell** you don't own. Capturing that **Cell** reveals it, and leaving through it with any part of your body clears the **Board**, whenever you choose.
+The way out of a **Board**, hidden under a **Cell** you don't own. Capturing that **Cell** reveals it, and leaving through it with any part of your body clears the **Board**, whenever you choose. With a **Partner**, each of you leaves alone, and the **Board** is cleared when both are **Out**.
 _Avoid_: Gate, exit, portal
 
 **Round**:
@@ -110,6 +110,30 @@ _Avoid_: Hit for what your shots do to a **Monster**
 **Life**:
 One of the chances you have to go on, lost by a **Hit** as a **Dot**, or by any **Hit** from the **Ghost** or a **Boss** except the **Rival**'s laser. Your lives last the whole **Run**.
 
+**Partner**:
+The other player of a **Run** for two. You share your **Ground**, your lives and your **Score**, but each of you has a body and a **Power Bar** of your own.
+_Avoid_: Ally, teammate, opponent, and Player 2 for how one of you sees the other
+
+**CPU Partner**:
+A **Partner** that the game plays, for whoever has nobody beside them. It knows only what is on the screen and follows all the same rules. Where it doesn't matter who plays, say **Partner**.
+_Avoid_: Bot, AI, NPC, computer. The screen says "CPU"
+
+**Build**:
+The **Powers**, **Pieces** and **Shields** a player goes for, in order. The **CPU Partner** complements yours, or picks one of its own if you buy nothing: **Decoy** (speed, laser, a **Shield**) or **Builder** (capture, **Pieces**, speed).
+_Avoid_: Class, loadout, role
+
+**Lure**:
+To draw a **Monster** away from your **Partner**, by being nearer to it and **Capturing** where it hears you, so that you become its **Prey**. The **CPU Partner** does it while you **Capture**.
+_Avoid_: Bait, distract, and **Decoy**, which is a **Build**
+
+**Player 1**, **Player 2**:
+The two players of a **Run** for two, where neither is "you", such as while they join or on the result. Player 1 is blue and starts at the top left, player 2 is orange and starts at the bottom right.
+_Avoid_: First player, host, guest
+
+**Out**:
+Having left through the **Door** while your **Partner** is still on the **Board**. Nothing can see, hear, touch or hurt you any more, and you wait for them.
+_Avoid_: Gone, dead, finished, escaped
+
 ### Capturing
 
 **Capture**:
@@ -126,8 +150,11 @@ _Avoid_: Hearing range, earshot
 ### Powers
 
 **Shard**:
-What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**.
+What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**. Capturing hides new ones, but only a few are hidden at any time.
 _Avoid_: Powerup, capsule, star, point
+
+**Glint**:
+The shine that gives away a **Cell** where a **Shard** hides. Now and then it runs over the **Board** as a wave, from the top left to the bottom right, through all of them.
 
 **Power Bar**:
 The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**. Buying clears the bar, and so does leaving the **Board**.
@@ -186,11 +213,11 @@ The small **Monster** that hatches from an **Egg**. It comes at you from anywher
 _Avoid_: Baby, minion, spawn
 
 **Ghost**:
-The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
+The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**. Each **Life** it takes makes it come back sooner on that **Board**. For two there is one for each, in their color, and its touch costs a **Life** whoever it is after.
 _Avoid_: Baron, reaper, timer
 
 **Carrier**:
-A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
+A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one, and no more than two are on the **Board** at a time.
 _Avoid_: Piñata, loaded, golden, elite
 
 **Shell**:
@@ -200,12 +227,16 @@ _Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
 **Mood**:
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
 
+**Prey**:
+The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. That of an **Exploder** is whoever has lit its **Fuse**. A **Ghost** has one player it is after all the time.
+_Avoid_: Target, victim
+
 **Bounce**:
 A **Monster** being thrown back from your body when they touch, whether or not it is a **Hit**. It costs the **Monster** no **Toughness**, and your shots don't cause it.
 _Avoid_: Knockback, pushback, collision
 
 **Crush**:
-Destroying a **Monster** by stepping onto it at the edge of the **Board**, on your **Ground**, where it has nowhere to be pushed. Its **Toughness** doesn't matter.
+Destroying a **Monster** by stepping onto it on your **Ground**, with the edge of the **Board** or your **Partner** right behind it, so that it has nowhere to be pushed. Its **Toughness** doesn't matter.
 _Avoid_: Squash, smash
 
 **Drop**:
@@ -283,7 +314,7 @@ The time during which your **Multiplier** is above one. Kills and **Captures** t
 _Avoid_: Combo, chain, streak
 
 **Daring**:
-Said of a **Capture** you finish while a **Monster** is after you: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, a **Larva**, or the **Ghost** as soon as it is there.
+Said of a **Capture** you finish while a **Monster** is after you or your **Partner**: an angry **Hunter**, a **Dasher** that lines up, aims or dashes, a **Larva**, or the **Ghost** as soon as it is there.
 _Avoid_: Risky, brave
 
 **Full**:

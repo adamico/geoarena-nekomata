@@ -415,7 +415,7 @@ local function draw_streaks(boss, x, y, time, strength)
   end
 end
 
--- Three short lines behind you while it drags you.
+-- Three short lines behind a player while it drags them.
 local function draw_drag(player)
   if not player.dragged then return end
   local dx, dy = player.x - player.from_x, player.y - player.from_y
@@ -437,7 +437,7 @@ function GatekeeperView.under_player(round, juice)
   draw_target(round)
   draw_streaks(boss, px(mx), py(my), time, boss:is_on_floor() and (juice.gate or NO_GATE).open or 0)
   draw_reach(boss, px(mx), py(my), time)
-  draw_drag(round.player)
+  for _, player in ipairs(round:players_inside()) do draw_drag(player) end
 end
 
 -- What goes through it, and its end --------------------------------------------------------

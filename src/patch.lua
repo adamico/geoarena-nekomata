@@ -12,6 +12,13 @@ function Patch.covers(patch, x, y)
   return x >= patch.x and x < patch.x + patch.w and y >= patch.y and y < patch.y + patch.h
 end
 
+function Patch.covers_any(patch, cells)
+  for _, cell in ipairs(cells) do
+    if Patch.covers(patch, cell.x, cell.y) then return true end
+  end
+  return false
+end
+
 function Patch.overlaps(a, b)
   return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 end

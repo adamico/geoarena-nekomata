@@ -1,7 +1,11 @@
 -- Draws a round. The board fills the 320x180 screen under a score strip:
 -- 18 x 10 cells of 16 pixels. One hue means one thing: blue is you and your
--- ground, purple is Blight and what leaves it, red, pink and orange are monsters, yellow is loot. Whatever is about to hurt
--- you is red, whichever monster it comes from.
+-- ground, orange is your Partner, purple is Blight and what leaves it, red, pink and orange
+-- are monsters, yellow is loot. Whatever is about to hurt you is red, whichever monster it
+-- comes from.
+-- Orange has two more meanings. Your Partner never meets the Exploder, which isn't on the only
+-- Board for two. And next to yellow it is loot too: it outlines the Shards on the floor and
+-- fills what is left to buy in the lit Slot.
 
 local Board = require("src.board")
 local Canvas = require("src.canvas")
@@ -25,6 +29,7 @@ local FLOOR, GRID = gfx.COLOR_BLACK, gfx.COLOR_DARK_GRAY
 local PIT_RIM, PIT_SHADE = gfx.COLOR_LIGHT_GRAY, gfx.COLOR_DARK_GRAY
 local GROUND, GROUND_GRID = gfx.COLOR_DARK_BLUE, gfx.COLOR_BLUE
 local BODY, BODY_CORE = gfx.COLOR_BLUE, gfx.COLOR_WHITE
+local BODY_COLORS = { BODY, gfx.COLOR_ORANGE } -- of each player
 local MONSTER_COLORS = Canvas.MONSTER_COLORS
 local ARMOR, ARMOR_EDGE = Canvas.ARMOR, Canvas.ARMOR_EDGE
 local CRACKED = gfx.COLOR_RED
@@ -260,7 +265,6 @@ end
 local GLINT_WIDTH = 4
 
 local function draw_glint(glint)
-  if not glint then return end
   local left, top = px(glint.x - 1), py(glint.y - 1)
   local front = util.round((1 - glint.left / Tuning.glint_time) * (2 * CELL + GLINT_WIDTH))
   for row = 0, CELL - 1 do
@@ -275,7 +279,9 @@ local function draw_door(round)
   local door = round.board.door
   if not round.board:is_door_open() then return end
   local left, top = px(door.x - 1), py(door.y - 1)
-  local height = math.ceil((CELL - 4) * round.leaving)
+  local leaving = 0
+  for _, player in ipairs(round:players_inside()) do leaving = math.max(leaving, player.leaving) end
+  local height = math.ceil((CELL - 4) * leaving)
   gfx.rect_fill(left + 2, top + 2, CELL - 4, CELL - 4, gfx.COLOR_BLACK, 0.7)
   gfx.rect_fill(left + 2, top + CELL - 2 - height, CELL - 4, height, DOOR)
   gfx.rect(left, top, CELL, CELL, DOOR)
@@ -312,23 +318,24 @@ local function draw_warnings(warnings)
   end
 end
 
-local function draw_player(round)
-  local player, board = round.player, round.board
+local function draw_player(player, round)
+  local board = round.board
   if player.invulnerable > 0 and util.flash(player.invulnerable, 12) then return end
   local cells, body = player:cells(), {}
   for _, cell in ipairs(cells) do body[cell.x .. "," .. cell.y] = true end
   local tx, ty = player:trail()
+  local color = BODY_COLORS[player.number]
   -- A white outline means you can be hurt. Hidden, the body is see-through too.
   -- Red, a Boss may push you where you are.
-  local is_threatened = round.boss ~= nil and round.boss:threatens(round)
-  local outline = player:is_safe(board) and BODY or is_threatened and DANGER or BODY_CORE
+  local is_threatened = round.boss ~= nil and round.boss:threatens(round, player)
+  local outline = player:is_safe(board) and color or is_threatened and DANGER or BODY_CORE
   local alpha = player:is_hidden(board) and 0.3 or 1
   local shielded = {}
   for shield = 1, player.shields do
     shielded[player.size == Forms.SQUARE and SQUARE_SHIELDS[shield] or shield] = true
   end
   for i, cell in ipairs(cells) do
-    draw_body_cell(cell, body, tx, ty, BODY, outline, alpha, is_threatened and 2 or 1)
+    draw_body_cell(cell, body, tx, ty, color, outline, alpha, is_threatened and 2 or 1)
     if shielded[i] then
       -- Inside the outline, which still has to say whether you can be hurt.
       gfx.rect_fill(px(cell.x - 1 + tx) + 1, py(cell.y - 1 + ty) + 1, CELL - 2, CELL - 2, LOOT, SHIELD_ALPHA * alpha)
@@ -342,11 +349,11 @@ local function draw_player(round)
   gfx.rect_fill(x - 2, y - 2, 4, 4, BODY_CORE)
 end
 
-local function draw_noise(round)
-  local noise = round:noise()
+local function draw_noise(player, time)
+  local noise = player:noise()
   if noise == 0 then return end
-  local x, y = round.player:centre()
-  local wave = round.stats.time * 1.5 % 1
+  local x, y = player:centre()
+  local wave = time * 1.5 % 1
   gfx.circ(px(x), py(y), noise * CELL, LOOT, 0.35)
   gfx.circ(px(x), py(y), noise * CELL * wave, LOOT, 0.35 * (1 - wave))
 end
@@ -428,17 +435,20 @@ local function draw_echoes(ghost, x, y, time)
 end
 
 -- What is left of a lost Dot: a hollow square, unlike any Monster. Its eye looks at
--- you while it pauses.
-local function draw_ghost(ghost, player, time)
-  if not ghost then return end
+-- whom it is after while it pauses, and for two its inner edge has their color.
+local function draw_ghost(ghost, round)
+  local time = round.stats.time
   local x, y = px(ghost.x), py(ghost.y)
   local at_x, at_y = ghost.to_x, ghost.to_y
-  if ghost.mood == "pausing" then at_x, at_y = player.x - 0.5, player.y - 0.5 end
+  if ghost.mood == "pausing" then
+    at_x, at_y = ghost.player.x - 0.5, ghost.player.y - 0.5
+  end
   draw_echoes(ghost, x, y, time)
   local left, top = util.round(x - GHOST_SIDE / 2), util.round(y - GHOST_SIDE / 2)
   gfx.rect_fill(left - 1, top - 1, GHOST_SIDE + 2, GHOST_SIDE + 2, gfx.COLOR_BLACK, 0.7)
   gfx.rect(left, top, GHOST_SIDE, GHOST_SIDE, TEXT)
-  gfx.rect(left + 1, top + 1, GHOST_SIDE - 2, GHOST_SIDE - 2, TEXT)
+  local inner = #round.players > 1 and BODY_COLORS[ghost.player.number] or TEXT
+  gfx.rect(left + 1, top + 1, GHOST_SIDE - 2, GHOST_SIDE - 2, inner)
   local look = util.vec_from_angle(math.atan(at_y - ghost.y, at_x - ghost.x), 2)
   gfx.rect_fill(left + 5 + util.round(look.x), top + 5 + util.round(look.y), 4, 4, DANGER)
 end
@@ -484,8 +494,8 @@ end
 
 local BLIGHTER_EDGE, BLIGHTER_HOLE = 1.2, 0.68 -- how wide its dark edge and its inside are
 
--- A hollow square. While it runs, its eye looks back at you.
-local function draw_blighter(blighter, outline, _, player)
+-- A hollow square. While it runs, its eye looks back at the nearest of you.
+local function draw_blighter(blighter, outline, _, round)
   local x, y, angle = px(blighter.x), py(blighter.y), blighter.angle
   if shell_width(blighter) > 0 then
     draw_shell(blighter, outline, x, y, angle)
@@ -494,8 +504,8 @@ local function draw_blighter(blighter, outline, _, player)
   end
   draw_outline(outline, x, y, angle, blighter.flash > 0 and TEXT or MONSTER_COLORS.blighter)
   draw_outline(outline, x, y, angle, gfx.COLOR_BLACK, 1, BLIGHTER_HOLE)
-  if blighter.mood == "fleeing" and player then
-    local at_x, at_y = player:centre()
+  if blighter.mood == "fleeing" and round then
+    local at_x, at_y = round:nearest_player(blighter.x, blighter.y):centre()
     angle = math.atan(at_y - blighter.y, at_x - blighter.x)
   end
   draw_eye(x, y, 6, angle, 1, eye_color(blighter))
@@ -544,7 +554,7 @@ local PIVOT_MARK = { { -2, -2 }, { 2, -2 }, { 2, 2 }, { -2, 2 } }
 local FALL_TURNS = 1.25
 
 -- You, after a Shove into a Pit: around its middle and down, turning and shrinking to nothing.
-local function draw_your_fall(fall)
+local function draw_your_fall(fall, color)
   local gone = 1 - fall.left / fall.duration
   local angle, scale = 2 * math.pi * FALL_TURNS * gone, 1 - gone * gone
   local cos, sin = math.cos(angle), math.sin(angle)
@@ -558,12 +568,13 @@ local function draw_your_fall(fall)
     end
   end
   draw_cells(FALLING_EDGE, BODY_CORE)
-  draw_cells(FALLING_CELL, BODY)
+  draw_cells(FALLING_CELL, color)
   draw_outline(PIVOT_MARK, x, y, angle, BODY_CORE, 1, scale)
 end
 
 local function draw_lost_body(body)
-  if body.hole then draw_your_fall(body) else Canvas.draw_crush(body, 1 - body.left / body.duration, BODY, BODY_CORE) end
+  local color = BODY_COLORS[body.player]
+  if body.hole then draw_your_fall(body, color) else Canvas.draw_crush(body, 1 - body.left / body.duration, color, BODY_CORE) end
 end
 
 local DRAW_MONSTER = {
@@ -586,6 +597,12 @@ local function text_outlined(text, x, y, color)
     end
   end
   text_centred(text, x, y, color)
+end
+
+-- What the CPU Partner says, in the color of its body: see cpu_words.lua.
+local function draw_words(words)
+  if not words or not words.at then return end
+  text_outlined(words.text, words.at.x + words.at.w / 2, words.at.y - 1, BODY_COLORS[2])
 end
 
 -- The seconds the Heart has left, right above it and over every body. The last ones blink.
@@ -623,24 +640,49 @@ local function slot_fill(player, slot)
   return player:rank(slot), Tuning.max_rank
 end
 
-local BAR_X, SLOT_W, SLOT_H = 142, 24, 15
+-- The two shapes of a slot, in pixels: with its pips beside its sign for a bar that lies
+-- in the strip, or below it for one that stands in a margin.
+local LYING = { w = 24, h = 15, sign_y = 3, pip_x = 14, pip_w = 7 }
+local UPRIGHT = { w = 14, h = 30, sign_y = 4, pip_x = 3, pip_w = 8 }
 
 -- Each slot is a box with its sign and a pip for each thing bought. The lit one
 -- is filled, or only outlined when it is maxed and can't be bought.
+local function draw_slot(player, place, x, y, shape)
+  local slot = PowerBar.SLOTS[place]
+  local lit, maxed = player.bar.lit == place, player:is_maxed(slot)
+  local filled = lit and not maxed
+  if filled then gfx.rect_fill(x, y, shape.w, shape.h, LOOT) end
+  gfx.rect(x, y, shape.w, shape.h, lit and LOOT or gfx.COLOR_DARK_GRAY)
+  local have, most = slot_fill(player, slot)
+  local ink = filled and gfx.COLOR_BLACK or maxed and gfx.COLOR_DARK_GRAY or have > 0 and LOOT or DIM
+  draw_slot_sign(slot, x + 4, y + shape.sign_y, ink)
+  for pip = 1, most do
+    local pip_y = y + shape.h - 1 - pip * 3
+    local color = filled and (pip <= have and gfx.COLOR_BLACK or gfx.COLOR_ORANGE) or pip <= have and LOOT or DIM
+    gfx.rect_fill(x + shape.pip_x, pip_y, shape.pip_w, 2, color, pip <= have and 1 or 0.6)
+  end
+end
+
+local BAR_X = 142
+
+-- For someone who plays alone, in the strip.
 local function draw_power_bar(player)
-  for place, slot in ipairs(PowerBar.SLOTS) do
-    local x, y = BAR_X + (place - 1) * (SLOT_W + 1), 2
-    local lit, maxed = player.bar.lit == place, player:is_maxed(slot)
-    local filled = lit and not maxed
-    if filled then gfx.rect_fill(x, y, SLOT_W, SLOT_H, LOOT) end
-    gfx.rect(x, y, SLOT_W, SLOT_H, lit and LOOT or gfx.COLOR_DARK_GRAY)
-    local have, most = slot_fill(player, slot)
-    local ink = filled and gfx.COLOR_BLACK or maxed and gfx.COLOR_DARK_GRAY or have > 0 and LOOT or DIM
-    draw_slot_sign(slot, x + 4, y + 3, ink)
-    for pip = 1, most do
-      local pip_y = y + SLOT_H - 1 - pip * 3
-      local color = filled and (pip <= have and gfx.COLOR_BLACK or gfx.COLOR_ORANGE) or pip <= have and LOOT or DIM
-      gfx.rect_fill(x + 14, pip_y, 7, 2, color, pip <= have and 1 or 0.6)
+  for place in ipairs(PowerBar.SLOTS) do draw_slot(player, place, BAR_X + (place - 1) * (LYING.w + 1), 2, LYING) end
+end
+
+local MARGIN_W = BOARD_X - 1 -- up to the line around the board
+local MARGIN_BARS = { 0, neko.GAME_W - UPRIGHT.w } -- the left side of each player's bar
+
+-- For each of two players, in the margin on their side and under a line in their color.
+local function draw_margins(players)
+  local top = BOARD_Y - 1
+  for number, player in ipairs(players) do
+    local x = MARGIN_BARS[number]
+    -- Over the part of the noise ring that spills onto it.
+    gfx.rect_fill(number == 1 and 0 or neko.GAME_W - MARGIN_W, top, MARGIN_W, neko.GAME_H - top, gfx.COLOR_BLACK)
+    gfx.rect_fill(x, top, UPRIGHT.w, 3, BODY_COLORS[number])
+    for place in ipairs(PowerBar.SLOTS) do
+      draw_slot(player, place, x, top + 5 + (place - 1) * (UPRIGHT.h + 1), UPRIGHT)
     end
   end
 end
@@ -745,13 +787,32 @@ end
 
 local TYPING_SPEED = 30 -- letters per second
 
--- A line of the tutorial, typed out letter by letter. It keeps away from you.
+-- Where a line of the tutorial can go: at the edge of these rows, or between the two in
+-- the middle.
+local HINT_PLACES = {
+  { row = 1, y = BOARD_Y + 3 },
+  { row = Board.ROWS, y = BOARD_Y + BOARD_H - 15 },
+  { row = (1 + Board.ROWS) / 2, y = BOARD_Y + BOARD_H // 2 - 6 },
+}
+
+-- The place farthest from everybody. For one player that is never the middle.
+local function hint_y(players)
+  local farthest, best = -1, nil
+  for _, place in ipairs(HINT_PLACES) do
+    local nearest = math.huge
+    for _, player in ipairs(players) do nearest = math.min(nearest, math.abs(player.y - place.row)) end
+    if nearest > farthest then farthest, best = nearest, place.y end
+  end
+  return best
+end
+
+-- A line of the tutorial, typed out letter by letter. It keeps away from every body.
 local function draw_hint(hint, round)
   if not hint then return end
   local typed = math.floor((hint.duration - hint.left) * TYPING_SPEED)
   local width = neko.measure_text(hint.text) + 12
   local left = 160 - width // 2
-  local y = round.player.y > Board.ROWS / 2 and BOARD_Y + 3 or BOARD_Y + BOARD_H - 15
+  local y = hint_y(round:players_inside())
   gfx.rect_fill(left, y, width, 12, gfx.COLOR_BLACK, 0.65)
   gfx.text(hint.text:sub(1, typed), left + 4, y + 1, LOOT)
   if typed < #hint.text then gfx.rect_fill(left + 4 + neko.measure_text(hint.text:sub(1, typed)) + 1, y + 3, 4, 7, LOOT) end
@@ -774,7 +835,13 @@ local function draw_lives(lives)
   for life = 1, lives do gfx.rect_fill(4, BOARD_Y - 9 + life * 11, 8, 8, BODY) end
 end
 
--- World and Board, at the bottom of the same margin. The font's own dash is too wide for it.
+-- The Lives of two players, in the color of neither, where the Power Bar is for one.
+local function draw_shared_lives(lives)
+  for life = 1, lives do gfx.rect_fill(BAR_X + (life - 1) * 11, 5, 8, 8, TEXT) end
+end
+
+-- World and Board, at the bottom of the same margin as your Lives. The font's own dash is too
+-- wide for it.
 local function draw_place(run)
   local y = BOARD_Y + BOARD_H - 13
   gfx.text(tostring(run.world), 0, y, gfx.COLOR_LIGHT_GRAY)
@@ -790,7 +857,7 @@ local function draw_strip(round, score)
   else
     draw_share(round.board)
   end
-  draw_power_bar(round.player)
+  if #round.players == 1 then draw_power_bar(round.players[1]) else draw_shared_lives(round.lives) end
   draw_score(score, round.spree)
 end
 
@@ -799,7 +866,7 @@ local function draw_monsters(round, juice, flying)
   local edged = flying and round.boss ~= nil
   for _, monster in ipairs(round.monsters) do
     if (monster.flies or false) == flying then
-      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged, round.player)
+      DRAW_MONSTER[monster.kind](monster, juice.outlines[monster], edged, round)
     end
   end
 end
@@ -816,8 +883,8 @@ function View.draw(run, juice)
   draw_floor(round)
   draw_heart(round.blight)
   draw_boss(round, juice, "on_floor")
-  draw_glint(juice.glint)
-  draw_noise(round)
+  for _, glint in ipairs(round.glints.cells) do draw_glint(glint) end
+  for _, player in ipairs(round:players_inside()) do draw_noise(player, round.stats.time) end
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)
   draw_warnings(round.warnings)
@@ -826,7 +893,10 @@ function View.draw(run, juice)
     if monster.kind == "dasher" then draw_dash_line(monster, round) end
   end
   draw_boss(round, juice, "under_player")
-  if juice.lost_body then draw_lost_body(juice.lost_body) else draw_player(round) end
+  for _, player in ipairs(round:players_inside()) do
+    if not juice.lost_body or juice.lost_body.player ~= player.number then draw_player(player, round) end
+  end
+  if juice.lost_body then draw_lost_body(juice.lost_body) end
   draw_collapse(round.collapse)
   draw_door(round)
   draw_shots(round.shots)
@@ -834,18 +904,23 @@ function View.draw(run, juice)
   draw_monsters(round, juice, false)
   draw_boss(round, juice, "body")
   draw_monsters(round, juice, true)
-  draw_ghost(round.ghost, round.player, round.stats.time)
+  for _, ghost in ipairs(round.ghosts) do draw_ghost(ghost, round) end
   draw_boss(round, juice, "over_monsters")
   draw_heart_time(round)
   draw_hurry(juice.hurry)
   draw_announcement(run)
   draw_hint(juice.hint, round)
+  draw_words(juice.words)
   draw_floats(juice.floats)
   -- The strip goes last, over the part of the noise ring that spills onto it.
   gfx.rect_fill(0, 0, neko.GAME_W, BOARD_Y - 1, gfx.COLOR_BLACK)
   draw_strip(round, run:score())
-  draw_lives(round.player.lives)
-  draw_place(run)
+  if #round.players == 2 then
+    draw_margins(round.players)
+  else
+    draw_lives(round.lives)
+    draw_place(run)
+  end
 end
 
 -- A Monster with its middle at (x, y) in pixels, outside of any round.
@@ -885,6 +960,18 @@ function View.draw_body_at(player, left, middle_y, alpha)
       draw_body_cell(cell, body, tx, ty, BODY, BODY_CORE, 1)
     end
   end
+end
+
+-- A Dot of that player, `size` pixels wide, or only the place for one if there `is_empty`.
+function View.draw_dot(number, x, y, size, is_empty)
+  local color = BODY_COLORS[number]
+  if is_empty then
+    gfx.rect(x, y, size, size, color, 0.5)
+    return
+  end
+  gfx.rect_fill(x, y, size, size, color)
+  gfx.rect(x, y, size, size, BODY_CORE)
+  gfx.rect_fill(x + 3 * size // 8, y + 3 * size // 8, size // 4, size // 4, BODY_CORE)
 end
 
 -- A form on its own, for the page that explains the game: `x, y` is the top left of its pivot cell.

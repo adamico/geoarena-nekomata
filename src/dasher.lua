@@ -51,21 +51,26 @@ local function in_view(dasher, x, y)
   return dx * dasher.dx + dy * dasher.dy >= distance * math.cos(math.rad(Tuning.dasher_view / 2))
 end
 
-local function sees(dasher, round)
-  if round:is_given_away() then return true end
-  if round.player:is_hidden(round.board) then return false end
-  for _, cell in ipairs(round.player:cells()) do
+local function sees(dasher, player, board)
+  if player:is_given_away(board) then return true end
+  if player:is_hidden(board) then return false end
+  for _, cell in ipairs(player:cells()) do
     if in_view(dasher, cell.x - 0.5, cell.y - 0.5) then return true end
   end
   return false
 end
 
--- If it sees or hears you, remember the cell of your body that is easiest to
--- line up with.
+-- If it sees or hears the player it is after, remember the cell of their body that is
+-- easiest to line up with. Without one, it goes after the nearest it notices.
 local function notices(dasher, round)
-  if not Walker.hears(dasher, round) and not sees(dasher, round) then return false end
+  local player = round:nearest_player(dasher.x, dasher.y, function(player, distance)
+    return (not dasher.prey or player == dasher.prey)
+      and (player:is_heard_at(distance) or sees(dasher, player, round.board))
+  end)
+  if not player then return false end
+  dasher.prey = player
   local easiest = math.huge
-  for _, cell in ipairs(round.player:cells()) do
+  for _, cell in ipairs(player:cells()) do
     local dx, dy = math.abs(cell.x - 0.5 - dasher.goal_x), math.abs(cell.y - 0.5 - dasher.goal_y)
     if math.min(dx, dy) < easiest then
       easiest = math.min(dx, dy)
@@ -77,7 +82,7 @@ end
 
 local moods = util.state_machine({
   roaming = {
-    enter = function(dasher) dasher.wait = Tuning.dasher_pause end,
+    enter = function(dasher) dasher.prey, dasher.wait = nil, Tuning.dasher_pause end,
     update = function(dasher, dt, round)
       if notices(dasher, round) then return "lining_up" end
       if not Walker.advance(dasher, dt, Tuning.dasher_speed) then return end
@@ -90,6 +95,7 @@ local moods = util.state_machine({
   lining_up = {
     update = function(dasher, dt, round)
       notices(dasher, round)
+      if dasher.prey and dasher.prey.is_out then return "roaming" end
       if not Walker.advance(dasher, dt, Tuning.dasher_speed) then return end
       local dx, dy = dasher.target_x - dasher.x, dasher.target_y - dasher.y
       if dx == 0 and dy == 0 then return "roaming" end -- on the very spot, and nobody is there
@@ -144,8 +150,8 @@ end
 
 -- Thrown back from your body in the direction (nx, ny), a unit vector. It loses its
 -- dash, and has to rest.
-function Dasher:bounce(nx, ny, round)
-  Walker.throw_back(self, nx, ny, round)
+function Dasher:bounce(nx, ny, round, thrower)
+  Walker.throw_back(self, nx, ny, round, thrower)
   moods:change(self, "resting")
 end
 

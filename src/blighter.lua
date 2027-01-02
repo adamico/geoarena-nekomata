@@ -23,8 +23,10 @@ end
 
 local function is_scared(blighter, round)
   if blighter.flash > 0 or Walker.hears(blighter, round) then return true end -- or just shot
-  for _, cell in ipairs(round.player:cells()) do
-    if util.vec_dist(blighter, { x = cell.x - 0.5, y = cell.y - 0.5 }) <= Tuning.blighter_sight then return true end
+  for _, player in ipairs(round:players_inside()) do
+    for _, cell in ipairs(player:cells()) do
+      if util.vec_dist(blighter, { x = cell.x - 0.5, y = cell.y - 0.5 }) <= Tuning.blighter_sight then return true end
+    end
   end
   return false
 end
@@ -45,15 +47,18 @@ local function step_to_food(blighter, round)
   return step
 end
 
--- The step that takes it farthest from you, as you would have to walk, and over your Ground if
+-- The step that takes it farthest from the nearest of you, as you would have to walk, and over your Ground if
 -- it can choose. Nil in a corner, where every step brings it closer.
 local function step_away(blighter, round)
-  local steps_to = {} -- from you to each cell
+  local steps_to = {} -- each cell, from the nearest of you
   local function key(x, y) return y * 1000 + x end
-  local start = { x = round.player.x - 0.5, y = round.player.y - 0.5 }
-  Search.spread(start, function(x, y) return round:is_open_at(x, y) end, function(spot)
-    steps_to[key(spot.x, spot.y)] = spot.steps
-  end)
+  for _, player in ipairs(round:players_inside()) do
+    local start = { x = player.x - 0.5, y = player.y - 0.5 }
+    Search.spread(start, function(x, y) return round:is_open_at(x, y) end, function(spot)
+      local place = key(spot.x, spot.y)
+      steps_to[place] = math.min(spot.steps, steps_to[place] or math.huge)
+    end)
+  end
   local function worth(x, y)
     local steps = steps_to[key(x, y)] or 0
     return steps + (round:is_ground_at(x, y) and 0.5 or 0)
@@ -136,8 +141,8 @@ function Blighter.new(x, y)
   return blighter
 end
 
-function Blighter:bounce(nx, ny, round)
-  Walker.throw_back(self, nx, ny, round)
+function Blighter:bounce(nx, ny, round, thrower)
+  Walker.throw_back(self, nx, ny, round, thrower)
 end
 
 function Blighter:update(dt, round)

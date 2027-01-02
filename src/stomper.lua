@@ -36,10 +36,10 @@ end
 
 -- It remembers the last Noise that reached any of its plates.
 local function listen(stomper, round)
-  local noise = round:noise()
-  if noise == 0 then return end
-  local x, y = round.player:centre()
   local mx, my = stomper:centre()
+  local player = round:nearest_player(mx, my, function(player) return player:noise() > 0 end)
+  if not player then return end
+  local noise, x, y = player:noise(), player:centre()
   local dx, dy = math.max(0, math.abs(x - mx) - HALF), math.max(0, math.abs(y - my) - HALF)
   if dx * dx + dy * dy <= noise * noise then stomper.heard = { x = x, y = y } end
 end
@@ -66,7 +66,7 @@ end
 -- goes for the last Noise it heard, where it takes most from you, else for any part of
 -- your ground, else for you.
 local function choose_target(stomper, round)
-  local px, py = round.player:centre()
+  local px, py = round:nearest_player(stomper:centre()):centre()
   local from = stomper.heard or { x = px, y = py }
   local best, nearby, on_ground, anywhere = -math.huge, nil, {}, {}
   for y = 1, Board.ROWS - SIDE + 1 do
@@ -94,9 +94,7 @@ local function is_free(stomper, round, side)
     for _, monster in ipairs(round.monsters) do
       if monster:is_in_cell(cell.x, cell.y) then return false end
     end
-  end
-  for _, cell in ipairs(round.player:cells()) do
-    if Patch.covers(Patch.square(x, y, SIDE), cell.x, cell.y) then return false end
+    if round:is_body_on(cell.x, cell.y) then return false end
   end
   return true
 end
@@ -204,18 +202,18 @@ function Stomper.new()
   return stomper
 end
 
--- A shot has hit it. Once between two Stomps that Stuns it, for longer with a better
--- laser. All other shots do nothing.
-function Stomper:struck(round)
+-- A shot of `shooter` has hit it. Once between two Stomps that Stuns it, for longer with a
+-- better laser. All other shots do nothing.
+function Stomper:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned then
-    round:emit("deflected", x, y)
+    round:emit("deflected", x, y, shooter)
     return
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  self:set_wait(Tuning.by_rank(Tuning.stomper_stun, round.player:rank("laser")))
-  round:emit("stunned", x, y)
+  self:set_wait(Tuning.by_rank(Tuning.stomper_stun, shooter:rank("laser")))
+  round:emit("stunned", x, y, shooter)
 end
 
 -- It comes down and destroys the Monsters below. If you had all the cells
@@ -224,7 +222,9 @@ end
 -- a Shockwave runs out from it, which is `round.wave` for as long as it runs.
 function Stomper:stomp(round)
   local board, cells = round.board, self:cells()
-  local safe, filled, armored = round.player:is_safe(board), board:owns_all(cells), round:is_boss_armored()
+  local filled, armored = board:owns_all(cells), round:is_boss_armored()
+  local inside, safe = round:players_inside(), {}
+  for i, player in ipairs(inside) do safe[i] = player:is_safe(board) end -- before they lose any Ground
   local hurts, blocked = filled and not armored, filled and armored
   local missing = {}
   for _, cell in ipairs(cells) do
@@ -235,7 +235,7 @@ function Stomper:stomp(round)
     self.toughness = self.toughness - 1
     round:earn(Tuning.stomp_points, x, y, { boss = true })
   end
-  round:emit("stomped", x, y, {
+  round:emit("stomped", x, y, nil, {
     hurts = hurts, blocked = blocked, cracks = not filled, lost = blocked and {} or board:erase(cells),
   })
   if self.toughness <= 0 then
@@ -251,7 +251,9 @@ function Stomper:stomp(round)
   end
   round:remove_dead()
   round:turn_back(cells)
-  if round:is_under_boss() then self:push_out(round, safe, "stomp") end
+  for i, player in ipairs(inside) do
+    if round:is_under_boss(player) then self:push_out(round, player, safe[i], "stomp") end
+  end
 end
 
 -- The Door is where it came down.
@@ -268,22 +270,26 @@ local function update_wave(round, dt)
   local wave = round.wave
   if not wave then return end
   wave:update(dt)
-  if not wave.spent and round.player.invulnerable <= 0 and wave:hits(round.player) then
-    round:hurt_player("shockwave")
+  for _, player in ipairs(round:players_inside()) do
+    if not wave.spared[player] and player.invulnerable <= 0 and wave:hits(player) then
+      round:hurt_player(player, "shockwave")
+    end
   end
   if wave:is_over() then round.wave = nil end
 end
 
--- The Shockwave could still reach the cell you start again on.
-function Stomper:life_lost(round)
-  if round.wave then round.wave.spent = true end
+-- The Shockwave could still reach the cell they start again on.
+function Stomper:life_lost(round, player)
+  if round.wave then round.wave.spared[player] = true end
 end
 
 function Stomper:update(dt, round)
   if self:is_on_floor() then listen(self, round) end
   moods:update(self, dt, round)
-  if self:is_on_floor() and round:is_under_boss() then
-    self:push_out(round, round.player:is_safe(round.board), "touch")
+  for _, player in ipairs(round:players_inside()) do
+    if self:is_on_floor() and round:is_under_boss(player) then
+      self:push_out(round, player, player:is_safe(round.board), "touch")
+    end
   end
   update_wave(round, dt)
 end

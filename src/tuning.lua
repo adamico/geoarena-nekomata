@@ -12,7 +12,7 @@ local Tuning = {
 
   -- Player
   speed = { 6, 7.5, 9, 10.5 }, -- cells per second, by S rank
-  lives = 3,
+  lives = { 3, 5 }, -- of a Run, by number of players, who share them
   max_shields = 4, -- fewer on a body with fewer cells
   invulnerable = 1.5,
   exposed_by_firing = 1.5, -- your ground stops hiding you for this long after a shot
@@ -25,13 +25,16 @@ local Tuning = {
   -- Loot
   max_rank = 3,
   secured_ranks = { 1, 2 }, -- by boards cleared in the Run, the last one from then on: see player.lua
-  first_shards = 4, -- shards hidden near the start...
+  first_shards = { 4, 3 }, -- shards hidden near each player's start, by number of players...
   first_shard_reach = 3, -- ...within this many steps of it
-  cells_per_shard = 6, -- captured cells that bring one more shard...
-  shard_distance = 4, -- ...at least this far from you
-  glint_interval = 2.5, -- between two glints of cells that hide a shard
-  glint_time = 0.5,
-  carrier_chance = 0.25, -- that a Monster arrives with a shard
+  cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
+  shard_distance = 4, -- ...at least this far from everybody...
+  most_shards = { 4, 6 }, -- ...unless this many are hidden already, by number of players
+  glint_interval = 2.5, -- between two waves of glints over the cells that hide a shard
+  glint_speed = 20, -- of such a wave, in steps per second from the top left cell
+  glint_time = 0.5, -- of each cell
+  carrier_chance = 0.25, -- that a Monster arrives with a shard...
+  most_carriers = 2, -- ...unless this many on the board hold one
   carrier_shell = 2, -- shots that its shell takes before the Monster does
 
   -- Hunters
@@ -163,7 +166,7 @@ local Tuning = {
   blight_set = 10, -- how long a cell of it is fresh: a Purge brings only those back
 
   -- The Door, and what comes for you if you stay after the Goal
-  door_distance = 4, -- it hides at least this far from you, if it can
+  door_distance = 4, -- it hides at least this far from everybody, if it can
   door_hot = 3, -- a Capture within this many cells of it is hot...
   door_warm = 6, -- ...or warm, and cold beyond
   leave_time = 1, -- how long to hold on the Door
@@ -171,13 +174,35 @@ local Tuning = {
   most_extra = 4, -- ...up to this many
   layer_shares = { 0.2, 0.4, 0.5 }, -- where a Layer joins the music of a Board
 
-  hurry_time = 50, -- after the Goal: the warning...
-  ghost_time = 60, -- ...and the Ghost
+  ghost_times = { 60, 30, 15 }, -- from the Goal until the Ghost comes, then from each Life it takes on that Board...
+  hurry_lead = 10, -- ...and how long before it the warning is
   ghost_speed = 3, -- on its first slide...
   ghost_speed_up = 0.5, -- ...and what each slide adds, without end
   ghost_pause = 0.6, -- before its first slide...
   ghost_pause_cut = 0.05, -- ...and what each slide takes off...
   ghost_shortest_pause = 0.2, -- ...down to this
+
+  -- The CPU Partner
+  cpu_reaction = 0.25, -- how old what it sees is
+  cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
+  cpu_headroom = 0.4, -- how much earlier than it must it leaves for Ground. More makes it safer, but of less use
+  cpu_turn_cost = 4, -- whole steps. It rather takes so many of them than a Turn, which would look restless
+  cpu_still_capturing = 2, -- for so long after a Capture you count as Capturing: you are on your way to the next
+  cpu_lure_time = 4, -- how long it lures at most...
+  cpu_lure_rest = 8, -- ...and how long it Captures at least before it lures again. Raising the Share comes first
+  cpu_lure_end = 1, -- how long something has to speak for the end of a lure before that
+  cpu_own_build = 0.15, -- once you have Captured this part of the Board without buying, it picks a Build of its own
+  cpu_spare_hits = 2, -- whatever its Build, it buys Pieces first until it can take so many Hits without losing a Life
+  cpu_near_you = 4, -- steps. So close to you, a Shard left to you stays yours
+  cpu_shard_lead = 1, -- once it has had so many Shards more than you, the next are yours...
+  cpu_shard_wait = 30, -- ...for so long, and then for whoever is closer
+  cpu_lane_time = 0.7, -- how long it keeps your lane clear after your last push
+  cpu_leave_patience = 12, -- after so long it goes for the Door, whatever comes
+  cpu_words_pause = 10, -- it says something at most this often...
+  cpu_words_time = 1.8, -- ...and for so long
+  cpu_careful_lives = 2, -- with so many Lives or fewer it only lures with a way back to Ground
+  cpu_crush_time = 1, -- how long it stands behind a Monster for you to Crush it...
+  cpu_crush_rest = 3, -- ...and how long until it tries again
 
   -- The voice
   voice_delay = 0.1, -- after the sound of what it speaks about
@@ -196,10 +221,16 @@ local Tuning = {
   shove_points = 160, -- of each Shove that costs the Rival a Form
   stomp_points = 160, -- of a Stomp that hurts the Stomper: as much as 16 cells
 
+  -- What touches what. The CPU Partner reckons with these too
+  monster_radius = 0.3,
+  body_inset = 0.15, -- a body's hit area is a little smaller than its cells
+  shot_radius = 0.2, -- wide enough that nothing fits between two shots side by side
+
   -- All Monsters
   bounce_distance = 1, -- how far touching your body throws one back
   spawn_distance = 6,
   spawn_warning = 1,
+  more_for_two = 1, -- Monsters of each kind that can come, with two players
   respite = 3, -- no new warning for this long after you destroy a Monster
 }
 

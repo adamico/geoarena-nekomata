@@ -104,21 +104,27 @@ local function pace(keeper, round)
   if side then step(keeper, round, side[1], side[2]) end
 end
 
-local function has_captured(round)
+-- Whoever has just finished a Capture, or nil.
+local function last_to_capture(round)
+  local number
   for _, event in ipairs(round.events) do
-    if event.name == "captured" then return true end
+    if event.name == "captured" then number = event.player end
   end
-  return false
+  return round.players[number]
 end
 
 -- It hears a Capture anywhere on the Board, and remembers the last one.
 local function listen(keeper, round)
   local hears = HEARS[keeper.mood]
   if keeper.deaf > 0 or not hears then return end
-  if has_captured(round) or (hears == "noise" and round:noise() > 0) then
-    local x, y = round.player:centre()
-    keeper.heard = { x = x, y = y }
+  local player = last_to_capture(round)
+  if not player and hears == "noise" then
+    local x, y = keeper:centre()
+    player = round:nearest_player(x, y, function(other) return other:noise() > 0 end)
   end
+  if not player then return end
+  local x, y = player:centre()
+  keeper.heard = { x = x, y = y }
 end
 
 -- The gate ------------------------------------------------------------------------------------
@@ -128,7 +134,7 @@ local function shut(keeper, round, early)
   keeper.was_stunned = false
   keeper.quiet = 0
   local x, y = keeper:cells_centre()
-  round:emit("gate_shut", x, y, { early = early })
+  round:emit("gate_shut", x, y, nil, { early = early })
 end
 
 -- Its falls -----------------------------------------------------------------------------------
@@ -146,7 +152,7 @@ local function fall_through(keeper, round)
   keeper.crossing, keeper.was_held = false, false
   keeper.heard, keeper.target = nil, nil
   round:earn(Tuning.fall_points, x, y, { boss = true })
-  round:emit("gatekeeper_fell", x, y, { bridge = bridge })
+  round:emit("gatekeeper_fell", x, y, nil, { bridge = bridge })
   board:erase(cells)
   if keeper.toughness <= 0 then
     moods:change(keeper, "destroyed")
@@ -204,7 +210,7 @@ moods = util.state_machine({
       head_for(keeper, way and way.bridge)
       if not way then return "pacing" end
       if way.dx == 0 and way.dy == 0 then
-        if Pull.traps_player(keeper, round) then
+        if Pull.traps_anyone(keeper, round) then
           keeper.must_pace = true -- then it tries again
           return "pacing"
         end
@@ -215,7 +221,7 @@ moods = util.state_machine({
       if way.bridge and not keeper.has_chosen and keeper.y == way.bridge.y and way.dy == 0 then
         keeper.has_chosen = true
         local x, y = keeper:centre()
-        round:emit("chose_bridge", x, y, { bridge = way.bridge })
+        round:emit("chose_bridge", x, y, nil, { bridge = way.bridge })
       end
       keeper.crossing = way.bridge ~= nil and Way.bridge_at(keeper, round.board, keeper.x + way.dx, keeper.y + way.dy) ~= nil
       step(keeper, round, way.dx, way.dy)
@@ -289,18 +295,18 @@ function Gatekeeper.new(board)
   return keeper
 end
 
--- A shot has hit it. Once between two openings of the gate that Stuns it, for longer with a
--- better laser. All other shots do nothing.
-function Gatekeeper:struck(round)
+-- A shot of `shooter` has hit it. Once between two openings of the gate that Stuns it, for
+-- longer with a better laser. All other shots do nothing.
+function Gatekeeper:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned or self.mood == "pulling" then
-    round:emit("deflected", x, y)
+    round:emit("deflected", x, y, shooter)
     return
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  self:set_wait(Tuning.by_rank(Tuning.gatekeeper_stun, round.player:rank("laser")))
-  round:emit("stunned", x, y)
+  self:set_wait(Tuning.by_rank(Tuning.gatekeeper_stun, shooter:rank("laser")))
+  round:emit("stunned", x, y, shooter)
 end
 
 -- The gate shuts, and it forgets where it heard you and hears nothing for a moment, so that you
@@ -314,15 +320,14 @@ end
 
 -- Being dragged over a Pit or a fallen patch costs a Life, and so does the open gate. The
 -- guards' touch is as the Stomper's: your ground saves you from it.
-local function test_player(keeper, round)
-  local player = round.player
+local function test_player(keeper, round, player)
   if not round.board:has_floor(player.x, player.y) then
-    if player.invulnerable <= 0 then round:hurt_player("gate_pit") end
+    if player.invulnerable <= 0 then round:hurt_player(player, "gate_pit") end
     player:keep_on_floor(round.board)
   end
-  if keeper:is_on_floor() and round:is_under_boss() then
+  if keeper:is_on_floor() and round:is_under_boss(player) then
     local open = keeper.mood == "pulling"
-    keeper:push_out(round, not open and player:is_safe(round.board), open and "gate" or "touch")
+    keeper:push_out(round, player, not open and player:is_safe(round.board), open and "gate" or "touch")
   end
 end
 
@@ -331,7 +336,9 @@ function Gatekeeper:update(dt, round)
   listen(self, round)
   moods:update(self, dt, round)
   test_bridge(self, round)
-  if not round.calm then test_player(self, round) end
+  if not round.calm then
+    for _, player in ipairs(round:players_inside()) do test_player(self, round, player) end
+  end
   if self.fall and self.fall.mood == "still" then
     self.fall = nil
     round:emit("bridge_returned", Patch.centre(self.fallen_bridge))

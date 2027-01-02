@@ -49,7 +49,7 @@ function GatekeeperFeedback.beside(event, round)
 end
 
 local function gate_of(juice)
-  juice.gate = juice.gate or { open = 0, bolt = 0, gone = {}, time = 0 }
+  juice.gate = juice.gate or { open = 0, bolt = 0, gone = {}, bodies = {}, time = 0 }
   return juice.gate
 end
 
@@ -114,9 +114,9 @@ GatekeeperFeedback.reactions = {
     synth.sfx(blip(880, 420, -31, 0.4))
   end,
   lost_life = function(juice, event, round)
-    local gate = gate_of(juice)
-    if event.detail ~= "gate" and event.detail ~= "gate_pit" or not gate.body then return end
-    swallow(juice, round, { cells = gate.body, x = event.x, y = event.y, through = event.detail == "gate" })
+    local body = gate_of(juice).bodies[event.player]
+    if event.detail ~= "gate" and event.detail ~= "gate_pit" or not body then return end
+    swallow(juice, round, { cells = body, x = event.x, y = event.y, through = event.detail == "gate" })
     synth.sfx(blip(659, 600, -31, 0.5))
   end,
   gatekeeper_held = function(juice, event, round)
@@ -181,7 +181,8 @@ function GatekeeperFeedback.update(juice, round)
   move_gate(gate, boss, dt)
   if gate.was_arriving and boss.mood ~= "arriving" then climb_up() end
   gate.was_arriving = boss.mood == "arriving"
-  gate.body = round.player:cells() -- where you were, for the frame that takes you
+  -- Where each of you was, for the frame that takes you.
+  for number, player in ipairs(round.players) do gate.bodies[number] = player:cells() end
   if round.calm then return end
   if boss.mood == "walking" and boss.heard then hint(juice, "hears", HINTS.hears) end
   if round:is_boss_armored() and juice.hinted.hears and not juice.hint then

@@ -21,22 +21,26 @@ local function time_to_next(share)
   end
 end
 
-function Blight.new(board, start_x, start_y)
+-- `starts` has the cell { x, y } each player starts on: it never takes those.
+function Blight.new(board, starts)
   return setmetatable({
     board = board,
-    start_x = start_x, start_y = start_y,
+    starts = starts,
     wait = 0, -- until the next Heart, once you own enough. Nil just after one is gone
     heart = nil,
   }, Blight)
 end
 
--- May that cell become Blight, whether it is free or yours? `is_held(x, y)` says if your body
+-- May that cell become Blight, whether it is free or yours? `is_held(x, y)` says if a body
 -- or a Blighter is on it.
 function Blight:may_cover(x, y, is_held)
   local board = self.board
+  for _, start in ipairs(self.starts) do
+    if start.x == x and start.y == y then return false end
+  end
   local is_found_door = board:is_door_found() and board.door.x == x and board.door.y == y
   return board:has_floor(x, y) and not board:is_blight(x, y) and not is_found_door
-    and not (x == self.start_x and y == self.start_y) and not is_held(x, y)
+    and not is_held(x, y)
 end
 
 -- May a Heart take that cell of your ground?

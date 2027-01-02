@@ -29,7 +29,7 @@ end
 local function has_room(keeper, round, x, y)
   local board, collapse = round.board, round.collapse
   local body = body_at(keeper, x, y)
-  if Patch.covers(body, collapse.start_x, collapse.start_y) then return false end
+  if Patch.covers_any(body, collapse.starts) then return false end
   for _, cell in ipairs(Patch.cells(body)) do
     if not board:has_floor(cell.x, cell.y) then return false end
   end
@@ -45,7 +45,7 @@ function Way.is_free(keeper, round, x, y)
   local board = round.board
   if not has_room(keeper, round, x, y) or Way.bridge_at(keeper, board, x, y) then return false end
   for _, cell in ipairs(Patch.cells(body_at(keeper, x, y))) do
-    if round.player:covers(cell.x, cell.y) then return false end
+    if round:is_body_on(cell.x, cell.y) then return false end
     for _, monster in ipairs(round.monsters) do
       if monster:is_in_cell(cell.x, cell.y) and not keeper:blocks(cell.x, cell.y) then return false end
     end
@@ -59,8 +59,8 @@ end
 
 -- Would it stand on you there?
 local function is_on_you(keeper, round, x, y)
-  for _, cell in ipairs(round.player:cells()) do
-    if Patch.covers(body_at(keeper, x, y), cell.x, cell.y) then return true end
+  for _, cell in ipairs(Patch.cells(body_at(keeper, x, y))) do
+    if round:is_body_on(cell.x, cell.y) then return true end
   end
   return false
 end
@@ -133,29 +133,40 @@ function Way.pick_target(keeper, round)
   return places[math.random(#places)]
 end
 
--- The hall you aren't in. From a bridge that is the one farther from you.
-local function hall_away_from(player, halls)
+-- The hall you aren't in. From a bridge that is the one farther from you, and with two of you
+-- the one farther from the nearest.
+local function hall_away_from(players, halls)
   local farthest, best = -1, nil
   for _, hall in ipairs(halls) do
-    local distance = math.abs(player.x - 0.5 - Patch.centre(hall))
+    local distance = math.huge
+    for _, player in ipairs(players) do
+      distance = math.min(distance, math.abs(player.x - 0.5 - Patch.centre(hall)))
+    end
     if distance > farthest then farthest, best = distance, hall end
   end
   return best
 end
 
+-- Is that spot out of the reach of its gate for all of them?
+local function is_out_of_reach(keeper, players, x, y)
+  for _, player in ipairs(players) do
+    if util.vec_dist({ x = x, y = y }, { x = player.x - 0.5, y = player.y - 0.5 }) <= keeper.reach then return false end
+  end
+  return true
+end
+
 -- Where it comes back up: on floor that stays, on nobody, and out of your reach if it can.
 -- Returns nil if there is no such place right now.
 function Way.pick_landing(keeper, round)
-  local player = round.player
-  local far_hall = hall_away_from(player, round.board.collapse.halls)
+  local players = round:players_inside()
+  local far_hall = hall_away_from(players, round.board.collapse.halls)
   local best, places = 0, {}
   for y = 1, Board.ROWS - keeper.side + 1 do
     for x = 1, Board.COLS - keeper.side + 1 do
       local hall = hall_at(round.board, x, y)
       if hall and Way.is_free(keeper, round, x, y) then
         local mx, my = Patch.centre(body_at(keeper, x, y))
-        local distance = util.vec_dist({ x = mx, y = my }, { x = player.x - 0.5, y = player.y - 0.5 })
-        local worth = (hall == far_hall and 2 or 0) + (distance > keeper.reach and 1 or 0)
+        local worth = (hall == far_hall and 2 or 0) + (is_out_of_reach(keeper, players, mx, my) and 1 or 0)
         if worth > best then best, places = worth, {} end
         if worth == best then table.insert(places, { x = x, y = y }) end
       end

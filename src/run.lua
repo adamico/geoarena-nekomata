@@ -1,6 +1,6 @@
 -- One playthrough: World after World, Board after Board, until the last one is cleared
--- or your last Life is lost. It only decides which Round comes next. The rules of play
--- are all in round.lua.
+-- or your last Life is lost. For two it is a test, with only the first two Boards. It only
+-- decides which Round comes next. The rules of play are all in round.lua.
 
 local Round = require("src.round")
 
@@ -9,14 +9,17 @@ local WORLDS = { require("src.boards"), require("src.world_2"), require("src.wor
 local Run = {}
 Run.__index = Run
 
--- Each World is a list like boards.lua. Given none, it plays those of the game.
-function Run.new(...)
-  local worlds = ... and { ... } or WORLDS
+-- `player_count` is one or two. `worlds` is a list of Worlds, each a list like boards.lua:
+-- those of the game if it is left out. Two players only play the first two Boards of the
+-- first: the CPU Partner knows nothing of a Boss yet.
+function Run.new(player_count, worlds)
+  worlds = worlds or WORLDS
+  if player_count == 2 then worlds = { { worlds[1][1], worlds[1][2] } } end
   return setmetatable({
     worlds = worlds,
     world = 1,
     place = 1, -- of the Board in its World
-    round = Round.new(worlds[1][1]),
+    round = Round.new(worlds[1][1], player_count),
     banked = 0, -- Points of the Boards before this one...
     earlier = { time = 0, hits = 0 }, -- ...and their stats
   }, Run)
@@ -41,14 +44,16 @@ function Run:outcome()
   return self.world < #self.worlds and "world_cleared" or "run_cleared"
 end
 
--- Go on to the next Board, with the same player, who keeps all Ranks of one Power:
--- `kept`, or nil if there was nothing to choose. The rest of what they keep is in player.lua.
-function Run:advance(kept)
-  self.round.player:keep(kept)
+-- Go on to the next Board, with what is left of your Lives and all Ranks of one Power:
+-- the one given for each player, in order, or nil if there was nothing to choose. The rest of
+-- what you keep is in player.lua.
+function Run:advance(...)
+  local kept = { ... }
+  for number, player in ipairs(self.round.players) do player:keep(kept[number]) end
   self.place = self.place + 1
   if self.place > #self.worlds[self.world] then self.world, self.place = self.world + 1, 1 end
   self.banked, self.earlier = self:score(), self:totals()
-  self.round = Round.new(self.worlds[self.world][self.place], self.round.player)
+  self.round = Round.after(self.worlds[self.world][self.place], self.round)
 end
 
 return Run

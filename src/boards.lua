@@ -12,10 +12,11 @@
 --             the most of each kind of Monster at once, and the seconds between
 --             two arrivals while there is room for more. `hunter_speed` is how much of
 --             their full speed Hunters move at, all of it if left out. After the Goal,
---             time adds to the last step
+--             time adds to the last step. Two players meet more: see tuning.lua
 --
 --   collapse  the patches of floor that can Collapse, if any: see world_2.lua
---   start     the Cell you start on, the top left one if left out: see world_3.lua
+--   start     the Cell you start on, the top left one if left out: see world_3.lua. The second of
+--             two players always starts at the bottom right
 --   hearts    if true, Hearts come and spread Blight: see world_3.lua
 --   blight    if true, only the Boss brings Hearts: see world_3.lua
 --

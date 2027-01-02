@@ -101,15 +101,16 @@ local function interrupt(rival)
   rival:set_wait(Tuning.rival_reel) -- also if it was reeling already
 end
 
-local function fall(rival, round, dx, dy)
+-- That player has Shoved it off the floor.
+local function fall(rival, round, player, dx, dy)
   local x, y = rival:centre()
   rival.shoved = rival.shoved + 1
   rival:update_toughness()
   local hole = round.board:pit_middle(rival.x + dx, rival.y + dy)
   rival.thrown = { x = dx, y = dy, is_crush = not hole }
   rival.tremble = nil -- what it is owed takes a whole tremble once it is back
-  round:earn(Tuning.shove_points, x, y, { boss = true })
-  round:emit(hole and "rival_fell" or "rival_crushed", x, y)
+  round:earn(Tuning.shove_points, x, y, { boss = true }, player)
+  round:emit(hole and "rival_fell" or "rival_crushed", x, y, player)
   if rival.toughness <= 0 then
     moods:change(rival, "destroyed")
     round:destroy_boss()
@@ -118,37 +119,43 @@ local function fall(rival, round, dx, dy)
   end
 end
 
--- You step onto `cells`, some of which are the Rival's. Returns true if it has made room.
-local function give_way(rival, round, cells, dx, dy)
+-- That player steps onto `cells`, some of which are the Rival's. Returns true if it has made room.
+local function give_way(rival, round, player, cells, dx, dy)
   if not rival:is_on_floor() then return false end
   local board = round.board
   local is_yours = Shove.is_on_own_floor(board, cells, function(x, y) return rival:covers(x, y) end,
     function(x, y) return board:owns(x, y) end)
   if not is_yours then return false end
-  if round.player.size < rival.size then
-    round:emit("too_small", rival:centre())
+  if player.size < rival.size then
+    local x, y = rival:centre()
+    round:emit("too_small", x, y, player)
     return false
   end
   local x, y = rival.x + dx, rival.y + dy
-  if Shove.falls(board, Forms.cells(rival.size, rival.rotation, x, y), x, y) then
-    fall(rival, round, dx, dy)
+  local onto = Forms.cells(rival.size, rival.rotation, x, y)
+  if player:meets_partner(onto) then return false end -- nobody is ever moved by their Partner
+  if Shove.falls(board, onto, x, y) then
+    fall(rival, round, player, dx, dy)
     return true
   end
-  move_to(rival, x, y, round.player:step_speed())
+  move_to(rival, x, y, player:step_speed())
   rival:make_way(round)
   interrupt(rival)
-  round:emit("shoved", rival:centre())
+  local at_x, at_y = rival:centre()
+  round:emit("shoved", at_x, at_y, player)
   return true
 end
 
--- Can you Shove it from at least one side, wherever you meet it there?
+-- Can one of you Shove it from at least one side, wherever you meet it there?
 function Rival:can_be_shoved(round)
-  if not self:is_on_floor() or round.player.size < self.size then return false end
+  local is_big_enough = false
+  for _, player in ipairs(round:players_inside()) do is_big_enough = is_big_enough or player.size >= self.size end
+  if not self:is_on_floor() or not is_big_enough then return false end
   return Shove.has_open_side(round.board, self:cells(), function(x, y) return round.board:owns(x, y) end)
 end
 
-function Rival:threatens(round)
-  return self:is_on_floor() and self.calm <= 0 and Way.can_shove_you(self, round)
+function Rival:threatens(round, player)
+  return self:is_on_floor() and self.calm <= 0 and Way.can_shove(self, round, player)
 end
 
 -- Known only once it Captures.
@@ -156,10 +163,10 @@ function Rival:time_to_heart()
   return self.mood == "capturing" and self.wait or math.huge
 end
 
-function Rival:obstacle(round)
+function Rival:obstacle(round, player)
   return {
     covers = function(x, y) return self:blocks(x, y) end,
-    give_way = function(cells, dx, dy) return give_way(self, round, cells, dx, dy) end,
+    give_way = function(cells, dx, dy) return give_way(self, round, player, cells, dx, dy) end,
   }
 end
 
@@ -181,30 +188,27 @@ local function step(rival, round, dx, dy)
   rival:make_way(round)
 end
 
--- You fall into the Pit, or it Crushes you at the edge. You start again once that is over.
-local function take_life(round, dx, dy)
-  local player = round.player
+-- That player falls into the Pit, or it Crushes them at the edge. They start again once that is over.
+local function take_life(round, player, dx, dy)
   local tx, ty = player:trail()
   local hole = round.board:pit_middle(player.x + dx, player.y + dy)
-  round:emit(hole and "you_fell" or "you_were_crushed", player.x - 0.5 + tx, player.y - 0.5 + ty, {
+  round:emit(hole and "you_fell" or "you_were_crushed", player.x - 0.5 + tx, player.y - 0.5 + ty, player, {
     dx = dx, dy = dy, hole = hole,
-    cells = Forms.cells(player.size, player.rotation, 0, 0), -- around your Pivot
+    cells = Forms.cells(player.size, player.rotation, 0, 0), -- around their Pivot
   })
-  round:hurt_player(hole and "shoved" or "crushed")
+  round:hurt_player(player, hole and "shoved" or "crushed")
   local time = hole and Tuning.your_fall or Tuning.shove_crush
   player.stunned = time
   player.invulnerable = player.invulnerable + time
 end
 
--- Its step pushes you. After a fall you are gone from there, and it stands where you were.
-local function shove_you(rival, round, dx, dy)
-  local player = round.player
+-- Its step pushes that player. After a fall they are gone from there, and it stands where they were.
+local function shove_player(rival, round, player, dx, dy)
   local cells = Forms.cells(player.size, player.rotation, player.x + dx, player.y + dy)
   local falls = Shove.falls(round.board, cells, player.x + dx, player.y + dy)
-  local x, y = player:centre()
-  round:emit("shoved_you", x, y)
+  round:emit_at(player, "shoved_you")
   if falls then
-    take_life(round, dx, dy)
+    take_life(round, player, dx, dy)
   else
     player:shove(dx, dy)
   end
@@ -224,21 +228,25 @@ function Rival:line()
 end
 
 -- An ordinary Hit, and a moment in which you can do nothing. While you are Safe it does neither.
-local function fire(rival, round)
-  local player, cells = round.player, rival:line()
-  local x, y = rival:centre()
-  rival.reload = Tuning.rival_reload / rival.haste
-  round:emit("rival_fired", x, y, { cells = cells, is_level = rival.aim[2] == 0 })
+local function hit_with_laser(round, player, cells)
   if player.invulnerable > 0 or player:is_safe(round.board) then return end
   for _, cell in ipairs(cells) do
     if player:covers(cell.x, cell.y) then
-      round:emit("lasered", player:centre())
-      round:hurt_player(nil, "laser")
+      round:emit_at(player, "lasered")
+      round:hurt_player(player, nil, "laser")
       player.stunned = Tuning.rival_stuns_you
       player.queued = nil -- a tap from before doesn't count either
       return
     end
   end
+end
+
+local function fire(rival, round)
+  local cells = rival:line()
+  local x, y = rival:centre()
+  rival.reload = Tuning.rival_reload / rival.haste
+  round:emit("rival_fired", x, y, nil, { cells = cells, is_level = rival.aim[2] == 0 })
+  for _, player in ipairs(round:players_inside()) do hit_with_laser(round, player, cells) end
 end
 
 -- The marks on your Share ----------------------------------------------------------------------
@@ -287,13 +295,13 @@ end
 
 -- Its end --------------------------------------------------------------------------------------
 
--- The Door hides under one cell of Blight, where it fell but not under you.
+-- The Door hides under one cell of Blight, where it fell but not under anybody.
 local function hide_door(rival, round)
   local nearest, best = math.huge, nil
   for y = 1, round.board.rows do
     for x = 1, round.board.cols do
       local distance = util.vec_dist(rival, { x = x, y = y })
-      if distance < nearest and round.board:has_floor(x, y) and not round.player:covers(x, y) then
+      if distance < nearest and round.board:has_floor(x, y) and not round:is_body_on(x, y) then
         nearest, best = distance, { x = x, y = y }
       end
     end
@@ -320,15 +328,18 @@ local function win_back(rival, dt, round)
       end
     end
   end
-  if #won > 0 then round:emit("won_back", rival.x - 0.5, rival.y - 0.5, { cells = won }) end
+  if #won > 0 then round:emit("won_back", rival.x - 0.5, rival.y - 0.5, nil, { cells = won }) end
 end
 
 -- What it is up to -----------------------------------------------------------------------------
 
 -- It hears a Capture anywhere on the Board, and remembers the last one.
 local function listen(rival, round)
-  if rival.deaf > 0 or round:noise() == 0 then return end
-  local x, y = round.player:centre()
+  if rival.deaf > 0 then return end
+  local from_x, from_y = rival:centre()
+  local player = round:nearest_player(from_x, from_y, function(other) return other:noise() > 0 end)
+  if not player then return end
+  local x, y = player:centre()
   rival.heard = { x = x, y = y }
 end
 
@@ -360,7 +371,7 @@ moods = util.state_machine({
       local hunt = not is_calm and Way.to_shove(rival, round) or nil
       if hunt and hunt.shove then
         rival.rotation = hunt.rotation
-        shove_you(rival, round, hunt.shove[1], hunt.shove[2])
+        shove_player(rival, round, hunt.player, hunt.shove[1], hunt.shove[2])
         return
       end
       local way = hunt or Way.to_capture(rival, round)
@@ -387,7 +398,7 @@ moods = util.state_machine({
       rival.was_stunned = false
       round:take_with_heart(cells, rival.x, rival.y)
       local x, y = rival:centre()
-      round:emit("rival_captured", x, y, { cells = cells })
+      round:emit("rival_captured", x, y, nil, { cells = cells })
       rival.calm = rival:by_damage(Tuning.rival_calm) / rival.haste
       return "resting"
     end,
@@ -428,10 +439,15 @@ moods = util.state_machine({
   destroyed = { update = win_back },
 }, { field = "mood" })
 
--- It starts in the corner that is farthest from yours.
-function Rival.new(board, player)
+-- It starts in the corner that is farthest from that of the first player, and is as strong as the
+-- strongest of the `players`.
+function Rival.new(board, players)
   local ranks = 0
-  for _, rank in pairs(player.ranks) do ranks = ranks + rank end
+  for _, player in ipairs(players) do
+    local sum = 0
+    for _, rank in pairs(player.ranks) do sum = sum + rank end
+    ranks = math.max(ranks, sum)
+  end
   local rival = setmetatable({
     board = board,
     rotation = 0,
@@ -458,23 +474,23 @@ end
 
 -- A shot has hit it. Once between two of its Captures that Stuns it, for longer with a better
 -- laser. All other shots do nothing.
-function Rival:struck(round)
+function Rival:struck(round, shooter)
   local x, y = self:centre()
   if self.was_stunned then
-    round:emit("deflected", x, y)
+    round:emit("deflected", x, y, shooter)
     return
   end
   self.was_stunned = true
   moods:change(self, "stunned")
-  self:set_wait(Tuning.by_rank(Tuning.rival_stun, round.player:rank("laser")))
-  round:emit("stunned", x, y)
+  self:set_wait(Tuning.by_rank(Tuning.rival_stun, shooter:rank("laser")))
+  round:emit("stunned", x, y, shooter)
 end
 
--- It forgets where it heard you. If it is where you start again, it leaves.
-function Rival:life_lost(round)
+-- It forgets where it heard you. If it is where that player starts again, it leaves.
+function Rival:life_lost(_, player)
   self.heard, self.deaf = nil, Tuning.rival_respite
   if self.mood == "aiming" then moods:change(self, "walking") end
-  if self:is_on_floor() and round.player:is_blocked(round.player:cells()) then moods:change(self, "gone") end
+  if self:is_on_floor() and player:is_blocked(player:cells()) then moods:change(self, "gone") end
 end
 
 function Rival:update(dt, round)

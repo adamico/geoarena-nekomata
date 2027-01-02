@@ -39,7 +39,7 @@ function Shockwave.new(boss)
     age = 0,
     front = 0, -- how many cells out it is...
     last_front = 0, -- ...and was before the last update
-    spent = false, -- have you lost a Life since it started? Then it can't hurt you any more
+    spared = {}, -- player -> true, once they have lost a Life since it started: it can't hurt them any more
   }, Shockwave)
   for _, lane in ipairs(wave.lanes) do wave.longest = math.max(wave.longest, lane.length) end
   return wave

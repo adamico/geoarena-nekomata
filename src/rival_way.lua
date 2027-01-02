@@ -12,9 +12,12 @@ local Way = {}
 local OFF_HEART = 100 -- how many steps farther it goes for a place where its body isn't on its Heart
 local NEARER = 0.1 -- what a step counts for when it goes by what it heard: only to choose between equals
 
--- The cells its body can be on: inside the edge, and never the one where you start.
+-- The cells its body can be on: inside the edge, and never one where a player starts.
 local function is_open(round, x, y)
-  return round.board:has(x, y) and not (x == round.start.x and y == round.start.y)
+  for _, player in ipairs(round.players) do
+    if x == player.start_x and y == player.start_y then return false end
+  end
+  return round.board:has(x, y)
 end
 
 -- Is there room for its body with its Pivot on (x, y)? `is_free(x, y)` says which cells it can be on.
@@ -32,7 +35,9 @@ local function survey(round)
   for y = 1, board.rows do
     for x = 1, board.cols do free[board:index(x, y)] = is_open(round, x, y) end
   end
-  for _, cell in ipairs(round.player:cells()) do free[board:index(cell.x, cell.y)] = false end
+  for _, player in ipairs(round:players_inside()) do
+    for _, cell in ipairs(player:cells()) do free[board:index(cell.x, cell.y)] = false end
+  end
   return function(x, y) return board:has(x, y) and free[board:index(x, y)] end
 end
 
@@ -99,10 +104,10 @@ function Way.to_capture(rival, round)
   return best
 end
 
--- With your Pivot on (x, y), does your body only touch floor there that is Blight, where the
--- Rival's `cells` meet it?
-local function meets_on_blight(round, cells, x, y)
-  local yours = Forms.cells(round.player.size, round.player.rotation, x, y)
+-- With that player's Pivot on (x, y), does their body only touch floor there that is Blight, where
+-- the Rival's `cells` meet it?
+local function meets_on_blight(round, player, cells, x, y)
+  local yours = Forms.cells(player.size, player.rotation, x, y)
   return Shove.is_on_own_floor(round.board, cells, function(cx, cy)
     for _, cell in ipairs(yours) do
       if cell.x == cx and cell.y == cy then return true end
@@ -111,55 +116,66 @@ local function meets_on_blight(round, cells, x, y)
   end, function(cx, cy) return round.board:is_blight(cx, cy) end)
 end
 
--- Can its step from there to the side (dx, dy) Shove you? Returns how many such steps in a row it
--- would take to push you over the edge or into a Pit, or math.huge if they never do. Nil if it can't.
-local function shoves_to_fall(rival, round, x, y, rotation, dx, dy)
-  local player = round.player
-  local fall_is_off = player.invulnerable > 0 -- then you stop at the rim
+-- Can its step from there to the side (dx, dy) Shove that player? Returns how many such steps in a
+-- row it would take to push them over the edge or into a Pit, or math.huge if they never do. Nil if
+-- it can't, also if their Partner is right behind them.
+local function shoves_to_fall(rival, round, player, x, y, rotation, dx, dy)
+  local fall_is_off = player.invulnerable > 0 -- then they stop at the rim
   for count = 1, math.huge do
     local rx, ry = x + dx * count, y + dy * count
     local px, py = player.x + dx * (count - 1), player.y + dy * (count - 1)
-    local can = meets_on_blight(round, Forms.cells(rival.size, rotation, rx, ry), px, py)
+    local onto = Forms.cells(player.size, player.rotation, px + dx, py + dy)
+    local can = meets_on_blight(round, player, Forms.cells(rival.size, rotation, rx, ry), px, py)
+      and not player:meets_partner(onto)
       and has_room(rival, round, rx, ry, rotation, function(cx, cy) return is_open(round, cx, cy) end)
-    local falls = can and Shove.falls(round.board, Forms.cells(player.size, player.rotation, px + dx, py + dy), px + dx, py + dy)
+    local falls = can and Shove.falls(round.board, onto, px + dx, py + dy)
     if falls and not fall_is_off then return count end
     if falls or not can then return count > 1 and math.huge or nil end
   end
 end
 
--- Can it Shove you where you are: on Blight, and no bigger than it is?
-function Way.can_shove_you(rival, round)
-  return rival.size >= round.player.size and round:is_given_away()
+-- Can it Shove that player where they are: on Blight, and no bigger than it is?
+function Way.can_shove(rival, round, player)
+  return rival.size >= player.size and player:is_given_away(round.board)
 end
 
--- The way to Shove you while you are on Blight, the shortest to your fall if there is one. Returns
+-- The way to Shove a `player` who is on Blight, the shortest to a fall if there is one. Returns
 -- the `first` step there, or if it is there already the side to `shove` to. Nil if it can't.
 function Way.to_shove(rival, round)
-  if not Way.can_shove_you(rival, round) then return nil end
+  local origin_x, origin_y = rival:centre()
+  local player = round:nearest_player(origin_x, origin_y, function(other) return Way.can_shove(rival, round, other) end)
+  if not player then return nil end
   local least, best = math.huge, nil
   local is_free = survey(round)
   spread(rival, round, is_free, function(spot)
     local rotation = rotation_at(rival, round, spot.x, spot.y, is_free) or rival.rotation
     for _, side in ipairs(Walker.SIDES) do
-      local count = shoves_to_fall(rival, round, spot.x, spot.y, rotation, side[1], side[2])
+      local count = shoves_to_fall(rival, round, player, spot.x, spot.y, rotation, side[1], side[2])
       local cost = count and spot.steps + math.min(count, Tuning.rival_no_fall)
       if cost and cost < least then
-        least, best = cost, { first = spot.first, rotation = rotation, shove = not spot.first and side or nil }
+        least, best = cost, { player = player, first = spot.first, rotation = rotation, shove = not spot.first and side or nil }
       end
     end
   end)
   return best
 end
 
--- The side to fire to: you are in the row or the column of its Pivot, and could be hurt. Nil if not.
-function Way.to_aim(rival, round)
-  local player = round.player
+-- The side to fire to, to hit that player: they are in the row or the column of its Pivot, and could
+-- be hurt. Nil if not.
+local function side_of(rival, round, player)
   if player.invulnerable > 0 or player:is_safe(round.board) then return nil end
   for _, cell in ipairs(player:cells()) do
     local dx, dy = cell.x - rival.x, cell.y - rival.y
     if dx == 0 then return { 0, dy > 0 and 1 or -1 } end
     if dy == 0 then return { dx > 0 and 1 or -1, 0 } end
   end
+end
+
+-- The same for the nearest player it can hit.
+function Way.to_aim(rival, round)
+  local x, y = rival:centre()
+  local player = round:nearest_player(x, y, function(other) return side_of(rival, round, other) ~= nil end)
+  return player and side_of(rival, round, player)
 end
 
 -- The nearest spot with room for its body, as it has just grown. Nil if there is none.
@@ -178,7 +194,6 @@ end
 
 -- Where it comes back after a fall: a spot away from you, or the farthest there is.
 function Way.pick_landing(rival, round)
-  local px, py = round.player:centre()
   local is_free = survey(round)
   local far, farthest, best = {}, -1, nil
   for y = 1, round.board.rows do
@@ -186,7 +201,7 @@ function Way.pick_landing(rival, round)
       local rotation = rotation_at(rival, round, x, y, is_free)
       if rotation then
         local spot = { x = x, y = y, rotation = rotation }
-        local distance = util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py })
+        local _, distance = round:nearest_player(x - 0.5, y - 0.5)
         if distance >= Tuning.rival_landing then table.insert(far, spot) end
         if distance > farthest then farthest, best = distance, spot end
       end

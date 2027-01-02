@@ -49,15 +49,20 @@ function Forms.cells(size, rotation, x, y)
 end
 
 -- The placement nearest to (x, y, rotation) where the form is on the board:
--- another rotation first, then a step aside.
-function Forms.fit(board, size, rotation, x, y)
+-- another rotation first, then a step aside. No cell of it may be one that
+-- `is_taken(x, y)`, if that is given. Returns nil if there is no such place, which
+-- never happens with nothing taken.
+function Forms.fit(board, size, rotation, x, y, is_taken)
   for _, nudge in ipairs(NUDGES) do
     for turn = 0, 3 do
       local r, px, py = (rotation + turn) % 4, x + nudge[1], y + nudge[2]
-      if board:has_all(Forms.cells(size, r, px, py)) then return px, py, r end
+      local cells = Forms.cells(size, r, px, py)
+      local free = board:has_all(cells)
+      for _, cell in ipairs(cells) do free = free and not (is_taken and is_taken(cell.x, cell.y)) end
+      if free then return px, py, r end
     end
   end
-  error("no room for a " .. Forms.name(size) .. " at " .. x .. "," .. y)
+  return nil
 end
 
 return Forms

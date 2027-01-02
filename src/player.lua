@@ -1,4 +1,4 @@
--- You: a body of one to five pieces, and its shields, that moves cell by cell.
+-- One player: a body of one to five pieces, and its shields, that moves cell by cell.
 -- The pivot's cell (x, y) changes at once when a step starts; `glide` slides the
 -- body there from (from_x, from_y).
 
@@ -9,15 +9,16 @@ local Tuning = require("src.tuning")
 local Player = {}
 Player.__index = Player
 
-function Player.new(x, y)
+-- `number` is their place in the Round's list, which also sets the `partner` of each of two.
+-- (x, y) is the cell they start on.
+function Player.new(number, x, y)
   local player = setmetatable({
-    lives = Tuning.lives,
+    number = number,
     ranks = { speed = 0, capture = 0, laser = 0 },
     bar = PowerBar.new(),
     boards_cleared = 0,
   }, Player)
-  player:calm_down()
-  player:place(x, y)
+  player:enter(x, y)
   return player
 end
 
@@ -59,9 +60,12 @@ function Player:keep(power)
   end
 end
 
--- Start on another board, as a Dot at (x, y). Your Ranks and your Lives come along; your
--- Form, your shields and the shards you haven't spent don't.
+-- Start on a board, as a Dot at (x, y), and again there after each lost Life. Your Ranks come
+-- along from the one before; your Form, your shields and the shards you haven't spent don't.
 function Player:enter(x, y)
+  self.start_x, self.start_y = x, y
+  self.captured = 0 -- how many Cells, on this board
+  self.is_out = false -- have you left through the Door, before your Partner?
   self.bar:clear()
   self:calm_down()
   self:place(x, y)
@@ -72,6 +76,9 @@ function Player:calm_down()
   self.invulnerable = 0
   self.reload = 0
   self.capturing = false
+  self.leaving = 0 -- how far along you are, from 0 to 1
+  self.has_let_go = true -- of the capture button, since your last capture or Hit?
+  self.was_given_away = false -- by Blight, a moment ago?
   self.stunned = 0 -- seconds until you can move, capture and fire again
   self.obstacle = nil -- a body as solid as yours: see `Boss:obstacle` in boss.lua
   self.pull = nil -- { x, y, rate, due } while a Boss draws you to the point (x, y): see pull.lua
@@ -86,6 +93,7 @@ function Player:stand_at(x, y)
   self.resists = false -- is it making one away from where a pull comes from?
   self.next_axis = "x"
   self.queued = nil
+  self.blocked = nil -- { dx, dy }, the step just refused because of your Partner
 end
 
 function Player:rank(power)
@@ -96,6 +104,16 @@ function Player:cells()
   return Forms.cells(self.size, self.rotation, self.x, self.y)
 end
 
+-- How far you can be heard right now, in cells. Zero is silent.
+function Player:noise()
+  return self.capturing and Tuning.noise[self.size] or 0
+end
+
+function Player:is_heard_at(distance)
+  local noise = self:noise()
+  return noise > 0 and distance <= noise
+end
+
 -- Is any part of your body on that cell?
 function Player:covers(x, y)
   for _, cell in ipairs(self:cells()) do
@@ -104,13 +122,18 @@ function Player:covers(x, y)
   return false
 end
 
--- Is any of these cells taken by a body as solid as yours?
+-- Is any of these cells taken by a body as solid as yours that is none of a player's?
 function Player:is_blocked(cells)
   if not self.obstacle then return false end
   for _, cell in ipairs(cells) do
     if self.obstacle.covers(cell.x, cell.y) then return true end
   end
   return false
+end
+
+-- Is your Partner's body on that cell? Not once they are out.
+function Player:is_partner_on(x, y)
+  return self.partner ~= nil and not self.partner.is_out and self.partner:covers(x, y)
 end
 
 -- One for each cell of the body, up to a limit.
@@ -144,11 +167,34 @@ function Player:is_safe(board)
   return board:is_all_solid_ground(self:cells())
 end
 
--- Safe and also unseen: not just after firing, nor halfway through a step.
+-- Safe and also unseen: not just after firing, nor halfway through a step. Nothing sees
+-- whoever is out.
 function Player:is_hidden(board)
+  if self.is_out then return true end
   if self.exposed > 0 or not self:is_safe(board) then return false end
   return not self:is_moving()
     or board:is_all_solid_ground(Forms.cells(self.size, self.rotation, self.from_x, self.from_y))
+end
+
+-- Is any part of your body on Blight? Then every Monster knows where you are.
+function Player:is_given_away(board)
+  for _, cell in ipairs(self:cells()) do
+    if board:is_blight(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+function Player:meets_partner(cells)
+  for _, cell in ipairs(cells) do
+    if self:is_partner_on(cell.x, cell.y) then return true end
+  end
+  return false
+end
+
+-- Is there room for your body on those cells? Your Partner's is as solid as the edge of
+-- the board, as is an `obstacle`, and a step frees the cells it leaves as soon as it starts.
+function Player:has_room(board, cells)
+  return board:has_all(cells) and not self:meets_partner(cells) and not self:is_blocked(cells)
 end
 
 -- Only the pivot needs floor under it: the rest of the body can lean over a pit.
@@ -156,8 +202,13 @@ function Player:start_step(board, dx, dy)
   if dx == 0 and dy == 0 then return false end
   local cells = Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)
   if not board:has_all(cells) or not board:has_floor(self.x + dx, self.y + dy) then return false end
+  if self:meets_partner(cells) then
+    self.blocked = self.blocked or { dx = dx, dy = dy }
+    return false
+  end
   if self:is_blocked(cells) and not self.obstacle.give_way(cells, dx, dy) then return false end
   self:take_step(dx, dy)
+  self.blocked = nil
   self.pushed, self.dragged = false, false
   self.next_axis = dx ~= 0 and "y" or "x"
   return true
@@ -179,7 +230,7 @@ end
 
 -- One step that you don't choose, also over a pit. Returns false if there is no room for it.
 function Player:drag(board, dx, dy)
-  if not board:has_all(Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)) then return false end
+  if not self:has_room(board, Forms.cells(self.size, self.rotation, self.x + dx, self.y + dy)) then return false end
   self:take_step(dx, dy)
   self.pushed, self.dragged = true, true
   self.queued = nil
@@ -206,7 +257,8 @@ function Player:step_speed()
   return self.resists and speed - self.pull.rate or speed
 end
 
--- Slide to the nearest place where no cell of the body is one that `is_taken(x, y)`.
+-- Slide to the nearest place with room for your body where no cell of it is one that
+-- `is_taken(x, y)`.
 function Player:push_out(board, is_taken)
   local tx, ty = self:trail()
   local from = { x = self.x + tx, y = self.y + ty }
@@ -216,7 +268,7 @@ function Player:push_out(board, is_taken)
       local distance = util.vec_dist(from, { x = x, y = y })
       if distance < nearest and board:has_floor(x, y) then
         local cells = Forms.cells(self.size, self.rotation, x, y)
-        local free = board:has_all(cells) and not self:is_blocked(cells)
+        local free = self:has_room(board, cells)
         for _, cell in ipairs(cells) do free = free and not is_taken(cell.x, cell.y) end
         if free then nearest, best_x, best_y = distance, x, y end
       end
@@ -246,6 +298,7 @@ function Player:choose_step(board, dx, dy)
 end
 
 function Player:move(dt, board, intent)
+  self.blocked = nil
   if self:is_moving() and (intent.tap_x ~= 0 or intent.tap_y ~= 0) then
     self.queued = { x = intent.tap_x, y = intent.tap_y } -- a tap mid-step isn't lost
   end
@@ -270,23 +323,28 @@ function Player:move(dt, board, intent)
   if stepped then self.glide = left end
 end
 
--- A quarter turn, right (1) or left (-1), refused if it would leave the board or meet another body.
+-- A quarter turn, right (1) or left (-1), refused if there is no room for it.
 function Player:turn(board, direction)
   if not Forms.can_turn(self.size) then return false end
   local rotation = (self.rotation + direction) % 4
-  local cells = Forms.cells(self.size, rotation, self.x, self.y)
-  if not board:has_all(cells) or self:is_blocked(cells) then return false end
+  if not self:has_room(board, Forms.cells(self.size, rotation, self.x, self.y)) then return false end
   self.rotation = rotation
   return true
 end
 
+-- Take the Form of that size, shifted if it doesn't fit here. Returns false, with nothing
+-- changed, if your Partner leaves no room for it. A smaller one always fits.
 function Player:resize(board, size)
+  local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y, function(cell_x, cell_y)
+    return self:is_partner_on(cell_x, cell_y)
+  end)
+  if not x then return false end
   self.size = size
-  local x, y, rotation = Forms.fit(board, size, self.rotation, self.x, self.y)
   self.from_x, self.from_y = self.from_x + x - self.x, self.from_y + y - self.y
   self.x, self.y, self.rotation = x, y, rotation
   self:keep_on_floor(board)
   if self:is_blocked(self:cells()) then self:push_out(board, function() return false end) end
+  return true
 end
 
 -- Is there nothing left to buy in this slot of the Power Bar?
@@ -297,26 +355,28 @@ function Player:is_maxed(slot)
 end
 
 -- Buy what the Power Bar has lit and clear the bar. Returns the slot, or nil,
--- with the bar as it was, if nothing is lit or the slot is maxed.
+-- with the bar as it was, if nothing is lit, the slot is maxed or there is no room
+-- for one more Piece.
 function Player:buy(board)
   local slot = self.bar:slot()
   if not slot or self:is_maxed(slot) then return nil end
-  self.bar:clear()
   if slot == "piece" then
-    self:resize(board, self.size + 1)
+    if not self:resize(board, self.size + 1) then return nil end
   elseif slot == "shield" then
     self.shields = self.shields + 1
   else
     self.ranks[slot] = self.ranks[slot] + 1
   end
+  self.bar:clear()
   return slot
 end
 
 -- Take a hit. A `deadly` one takes a Life at once. Returns what it cost: "shield",
--- "piece" or "life", and then whether you lost a Rank too.
-function Player:take_hit(board, start_x, start_y, deadly)
+-- "piece" or "life", which is for the Round to count, and then whether you lost a Rank too.
+function Player:take_hit(board, deadly)
   self.invulnerable = Tuning.invulnerable
   self.capturing = false
+  self.leaving, self.has_let_go = 0, false
   if self.shields > 0 and not deadly then
     self.shields = self.shields - 1
     return "shield"
@@ -325,12 +385,13 @@ function Player:take_hit(board, start_x, start_y, deadly)
     self:resize(board, self.size - 1)
     return "piece"
   end
-  self.lives = self.lives - 1
   local lost_ranks = false
   for power, rank in pairs(self.ranks) do
     if rank > self:secured_rank() then self.ranks[power], lost_ranks = rank - 1, true end
   end
-  self:place(start_x, start_y)
+  self:place(board:nearest_cell(self.start_x - 0.5, self.start_y - 0.5, function(x, y)
+    return not self:is_partner_on(x, y) -- they may be in your corner
+  end))
   return "life", lost_ranks
 end
 

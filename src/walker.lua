@@ -66,10 +66,11 @@ function Walker.wander(monster, round)
   Walker.step_towards(monster, side[1], side[2])
 end
 
+-- Whoever it hears, the nearest if there are two, or nil.
 function Walker.hears(monster, round)
-  local x, y = round.player:centre()
-  local noise = round:noise()
-  return noise > 0 and util.vec_dist(monster, { x = x, y = y }) <= noise
+  return (round:nearest_player(monster.x, monster.y, function(player, distance)
+    return player:is_heard_at(distance)
+  end))
 end
 
 -- Is there floor all the way between two spots, going straight? It looks at the
@@ -83,21 +84,48 @@ local function is_floor_between(round, x1, y1, x2, y2)
   return true
 end
 
--- Thrown back from your body in the direction (nx, ny), a unit vector, to the
--- nearest cell your body leaves free, on this side of any pit.
-function Walker.throw_back(monster, nx, ny, round)
-  local landing = { x = monster.x + nx * Tuning.bounce_distance, y = monster.y + ny * Tuning.bounce_distance }
-  local nearest = math.huge
-  monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
-  for y = 0.5, Board.ROWS do
-    for x = 0.5, Board.COLS do
-      local distance = util.vec_dist(landing, { x = x, y = y })
-      if distance < nearest and not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
-        and is_floor_between(round, monster.x, monster.y, x, y) then
-        nearest, monster.goal_x, monster.goal_y = distance, x, y
-      end
+local WAY_STEP = 0.1 -- cells between the spots where its way back is checked
+
+-- Would it run into one of two players between two spots, going straight? `thrower` doesn't
+-- count: it leaves them. Alone, there is nobody else to run into.
+local function is_body_between(round, thrower, x1, y1, x2, y2)
+  if #round.players == 1 then return false end
+  local steps = math.ceil(util.vec_dist({ x = x1, y = y1 }, { x = x2, y = y2 }) / WAY_STEP)
+  for i = 1, steps do
+    local part = i / steps
+    for _, player in ipairs(round:touched_players(x1 + (x2 - x1) * part, y1 + (y2 - y1) * part)) do
+      if player ~= thrower then return true end
     end
   end
+  return false
+end
+
+-- Thrown back from your body in the direction (nx, ny), a unit vector, to the
+-- nearest cell that no body is on, on this side of any pit and of your Partner. With no such
+-- cell it stays in its own. `thrower` is the player who threw it, if it was one alone.
+function Walker.throw_back(monster, nx, ny, round, thrower)
+  local landing = { x = monster.x + nx * Tuning.bounce_distance, y = monster.y + ny * Tuning.bounce_distance }
+  local cells = {}
+  for y = 0.5, Board.ROWS do
+    for x = 0.5, Board.COLS do
+      table.insert(cells, { x = x, y = y, distance = util.vec_dist(landing, { x = x, y = y }), place = #cells })
+    end
+  end
+  table.sort(cells, function(a, b)
+    if a.distance ~= b.distance then return a.distance < b.distance end
+    return a.place < b.place
+  end)
+  -- The nearest first: to look at the whole way to each of them takes longer than a frame.
+  for _, cell in ipairs(cells) do
+    local x, y = cell.x, cell.y
+    if not round:touches_body(x, y) and not Walker.is_taken(monster, round, x, y)
+      and is_floor_between(round, monster.x, monster.y, x, y)
+      and not is_body_between(round, thrower, monster.x, monster.y, x, y) then
+      monster.goal_x, monster.goal_y = x, y
+      return
+    end
+  end
+  monster.goal_x, monster.goal_y = Walker.centre_of(monster.x), Walker.centre_of(monster.y)
 end
 
 return Walker

@@ -17,15 +17,17 @@ local function shuffle(list)
   return list
 end
 
--- `definition` is an entry of boards.lua, the first one if it is left out.
-function Board.new(start_x, start_y, definition)
+-- `starts` has the cell { x, y } each player starts on. `definition` is an entry of
+-- boards.lua, the first one if it is left out.
+function Board.new(starts, definition)
   definition = definition or Boards[1]
   local board = setmetatable({
     goal = definition.goal, -- nil on a board with a Boss
     boss = definition.boss,
     armor = definition.armor,
     scarce = definition.scarce,
-    cells_per_shard = definition.cells_per_shard or Tuning.cells_per_shard,
+    cells_per_shard = definition.cells_per_shard or Tuning.cells_per_shard[#starts],
+    most_shards = Tuning.most_shards[#starts],
     pressure = definition.pressure,
     collapse = definition.collapse,
     hearts = definition.hearts,
@@ -42,12 +44,16 @@ function Board.new(start_x, start_y, definition)
     linger = {}, -- cell index -> seconds until that progress is lost
     cracks = {}, -- cell index -> seconds until that cell can be captured again
     shards = {}, -- cell index -> true, where one is hidden
+    glinted = {}, -- cell index -> true, where that one has glinted since it was hidden
     door = nil, -- { x, y }, once it can be found
     paid = {}, -- cell index -> true, once it was yours: it gives no more Points
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
-  board:claim(start_x, start_y)
-  if not board.scarce then board:hide_first_shards(start_x, start_y, definition.first_shards or Tuning.first_shards) end
+  local first_shards = definition.first_shards or Tuning.first_shards[#starts]
+  for _, start in ipairs(starts) do
+    board:claim(start.x, start.y)
+    if not board.scarce then board:hide_first_shards(start.x, start.y, first_shards) end
+  end
   return board
 end
 
@@ -113,13 +119,16 @@ function Board:has_all(cells)
   return true
 end
 
--- The cell nearest to the point (px, py), which may be over a pit.
-function Board:nearest_cell(px, py)
+-- The cell nearest to the point (px, py), which may be over a pit. With a `test(x, y)`,
+-- only among those it accepts.
+function Board:nearest_cell(px, py, test)
   local nearest, best_x, best_y = math.huge, nil, nil
   for y = 1, self.rows do
     for x = 1, self.cols do
       local distance = util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py })
-      if distance < nearest and self:has_floor(x, y) then nearest, best_x, best_y = distance, x, y end
+      if distance < nearest and self:has_floor(x, y) and (not test or test(x, y)) then
+        nearest, best_x, best_y = distance, x, y
+      end
     end
   end
   return best_x, best_y
@@ -192,9 +201,26 @@ function Board:hide_first_shards(start_x, start_y, count)
   for i = 1, math.min(count, #near) do self.shards[near[i]] = true end
 end
 
+-- Are so many shards hidden that no more may come?
+function Board:is_full_of_shards()
+  local hidden = 0
+  for _ in pairs(self.shards) do hidden = hidden + 1 end
+  return hidden >= self.most_shards
+end
+
 -- Is a shard hidden there that can glint? Not while its cell has fallen.
 function Board:shows_shard(x, y)
   return self.shards[self:index(x, y)] == true and self:has_floor(x, y)
+end
+
+-- The shard hidden there glints: from now on you can know of it.
+function Board:mark_glinted(x, y)
+  self.glinted[self:index(x, y)] = true
+end
+
+-- Has the shard hidden there glinted since it was hidden? False if there is none.
+function Board:has_glinted(x, y)
+  return self.glinted[self:index(x, y)] == true
 end
 
 -- Hide the Door under a cell that isn't yours and that `test(x, y)` accepts. There may
@@ -221,11 +247,14 @@ function Board:is_door_open()
   return self:is_door_found() and self:has_floor(self.door.x, self.door.y)
 end
 
--- Hide one more shard, away from the point (px, py) if there is such a cell
+-- Hide one more shard, away from all these `points` if there is such a cell
 -- left, else in any other. With none at all it is lost.
-function Board:hide_shard(px, py)
+function Board:hide_shard(points)
   local places = self:hiding_places(function(x, y)
-    return util.vec_dist({ x = x - 0.5, y = y - 0.5 }, { x = px, y = py }) >= Tuning.shard_distance
+    for _, point in ipairs(points) do
+      if util.vec_dist({ x = x - 0.5, y = y - 0.5 }, point) < Tuning.shard_distance then return false end
+    end
+    return true
   end)
   if #places == 0 then places = self:hiding_places(function() return true end) end
   if #places > 0 then self.shards[places[math.random(#places)]] = true end
@@ -239,7 +268,7 @@ function Board:claim(x, y)
   self.owned_count = self.owned_count + 1
   self.progress[i], self.linger[i], self.cracks[i], self.blighted[i] = nil, nil, nil, nil
   local shard = self.shards[i] == true
-  self.shards[i] = nil
+  self.shards[i], self.glinted[i] = nil, nil
   return shard
 end
 

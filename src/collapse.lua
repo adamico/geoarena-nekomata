@@ -19,14 +19,14 @@ Collapse.__index = Collapse
 
 local RETRY = 1 -- seconds until it looks again, when no patch may fall
 
--- Every patch inside a hall, except those with the cell you start on.
-local function hall_patches(halls, start_x, start_y)
+-- Every patch inside a hall, except those with a cell that a player starts on.
+local function hall_patches(halls, starts)
   local patches, w, h = {}, Tuning.collapse_columns, Tuning.collapse_rows
   for _, hall in ipairs(halls) do
     for y = hall.y, hall.y + hall.h - h do
       for x = hall.x, hall.x + hall.w - w do
         local patch = { x = x, y = y, w = w, h = h }
-        if not Patch.covers(patch, start_x, start_y) then table.insert(patches, patch) end
+        if not Patch.covers_any(patch, starts) then table.insert(patches, patch) end
       end
     end
   end
@@ -37,13 +37,14 @@ local function time_to_next()
   return util.lerp(Tuning.collapse_interval[1], Tuning.collapse_interval[2], math.random())
 end
 
--- What can fall is the `collapse` of the Board: see world_2.lua.
-function Collapse.new(board, start_x, start_y)
+-- What can fall is the `collapse` of the Board: see world_2.lua. `starts` has the cell { x, y }
+-- each player starts on.
+function Collapse.new(board, starts)
   return setmetatable({
     board = board,
-    start_x = start_x, start_y = start_y,
+    starts = starts,
     bridges = board.collapse.bridges,
-    halls = hall_patches(board.collapse.halls, start_x, start_y),
+    halls = hall_patches(board.collapse.halls, starts),
     wait = time_to_next(), -- until the next ordinary patch shakes
     patch = nil, -- these three are the ordinary fall
     mood = "still", -- when there is none
@@ -129,11 +130,11 @@ function Collapse:spares_a_bridge(patch)
   return stands or not takes_one
 end
 
--- May this patch fall too, whatever makes it? Not with the cell you start on, and only if one
+-- May this patch fall too, whatever makes it? Not with a cell a player starts on, and only if one
 -- bridge stays all there and you can still get everywhere: no gap closes off a corner, nor a
 -- patch that shakes before you could leave it.
 function Collapse:may_take(patch)
-  return not Patch.covers(patch, self.start_x, self.start_y) and self:spares_a_bridge(patch)
+  return not Patch.covers_any(patch, self.starts) and self:spares_a_bridge(patch)
     and stays_whole(self.board, { patch }, self:falls(), 1)
 end
 

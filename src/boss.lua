@@ -12,25 +12,26 @@
 --   update(dt, round)  everything it does, also what it does to you and to the Monsters. It
 --                      still runs in the calm after the last blow, where it can't hurt you
 --   is_on_floor()      can it be touched and shot?
---   struck(round)      a shot of yours has hit it
+--   struck(round, shooter)   a shot of that player has hit it
 --   marks, passed      the shares of yours that cost it a Form, if any do, and by their place
 --                      which of them do so now
---   life_lost(round)   you have just lost a Life, to whatever it was, and start again
+--   life_lost(round, player)   that player has just lost a Life, to whatever it was, and starts again
 -- and from here, where it doesn't need its own:
 --   cells(), covers(x, y), cells_centre(), trail(), centre()   where it is, also while it
 --                      isn't on the floor
 --   blocks(x, y)       is it in the way of Monsters on that cell?
 --   is_touched_by(point, radius)   for your shots
---   threatens(round)   are you where it may push you?
+--   threatens(round, player)   is that player where it may push them?
 --   time_to_heart()    seconds until it leaves a Heart, which ends the one there is
 --   holds(patch)       must that patch wait before it falls?
---   obstacle(round)    what it puts in the way of your body: a table with `covers(x, y)`, and
---                      `give_way(cells, dx, dy)` for a step of yours onto those cells, which
---                      returns true if there is room now. Nil if you can walk under it
+--   obstacle(round, player)   what it puts in the way of that player's body: a table with
+--                      `covers(x, y)`, and `give_way(cells, dx, dy)` for a step of theirs onto
+--                      those cells, which returns true if there is room now. Nil if they can
+--                      walk under it
 --   timed(time, after), set_wait(time), wait_over(dt)   how long it stays in its mood
 -- When it is hurt it lowers its `toughness`. After the last blow it calls
 -- `round:destroy_boss()`, and `round:hide_door_under(cells)` at once or later. A new one gets
--- the `board`.
+-- the `board` and the `players`.
 --
 -- How it looks and sounds is listed by kind in three other places:
 --   view.lua      a module that draws it, with a function for each layer it needs. They all
@@ -166,12 +167,11 @@ function Boss:make_way(round)
   end
 end
 
--- Push you out from under it. That costs a Life unless you are `safe`, and `killer` says
--- what took it.
-function Boss:push_out(round, safe, killer)
-  local player = round.player
-  if player.invulnerable <= 0 and not safe then round:hurt_player(killer) end
-  if round:is_under_boss() then -- a lost Life may have moved you already
+-- Push that player out from under it. That costs a Life unless they are `safe`, and `killer`
+-- says what took it.
+function Boss:push_out(round, player, safe, killer)
+  if player.invulnerable <= 0 and not safe then round:hurt_player(player, killer) end
+  if round:is_under_boss(player) then -- a lost Life may have moved them already
     player:push_out(round.board, function(x, y) return self:covers(x, y) end)
   end
 end

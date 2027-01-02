@@ -138,8 +138,9 @@ local function draw_noise(moment, time)
   gfx.circ(x, y, NOISE * wave, gfx.COLOR_YELLOW, 0.4 * (1 - wave))
 end
 
--- `start` and `help` name the buttons that start the game and explain it.
-function Title.draw(title, start, help, best)
+-- `start`, `pair` and `help` name the buttons that start the game, let two people join, and
+-- explain it.
+function Title.draw(title, start, pair, help, best)
   local moment = Title.moment(title.time)
   gfx.clear(gfx.COLOR_BLACK)
   draw_grid()
@@ -149,10 +150,13 @@ function Title.draw(title, start, help, best)
     View.draw_monster_at(monster, title.outlines[monster] or Outlines.at_rest(monster.kind), monster.at, MONSTERS[i].row)
   end
   local middle = neko.GAME_W / 2
-  if util.flash(title.time, 1.5) then View.text_centred(("Press %s to start"):format(start), middle, 142, gfx.COLOR_YELLOW) end
+  if util.flash(title.time, 1.5) then
+    View.text_centred(("Press %s to start"):format(start), middle, 137, gfx.COLOR_YELLOW)
+  end
+  View.text_centred(pair .. ": 2 players", middle, 151, gfx.COLOR_INDIGO)
   local line = help .. ": how to play"
   if best > 0 then line = line .. "     Best " .. best end
-  View.text_centred(line, middle, 157, gfx.COLOR_INDIGO)
+  View.text_centred(line, middle, 164, gfx.COLOR_INDIGO)
 end
 
 return Title

@@ -2,8 +2,8 @@
 -- Boss in feedback.lua. boss.lua says what it needs to have.
 --
 -- `juice.beam` is its last shot, for rival_view.lua: the `cells` it went through, whether
--- those are in a row (`is_level`) or a column, and when. `juice.lost_body` is your body
--- after its last Shove, for view.lua: it falls into the `hole`, or without one is Crushed.
+-- those are in a row (`is_level`) or a column, and when. `juice.lost_body` is the body of a
+-- `player`, by their number, after its last Shove, for view.lua: it falls into the `hole`, or without one is Crushed.
 
 local Juice = require("src.juice")
 local Tuning = require("src.tuning")
@@ -58,6 +58,7 @@ end
 local function lose_body(juice, event, time)
   local how = event.detail
   juice.lost_body = {
+    player = event.player,
     x = event.x, y = event.y, dx = how.dx, dy = how.dy, cells = how.cells, hole = how.hole, left = time, duration = time,
   }
 end
@@ -127,7 +128,9 @@ RivalFeedback.reactions = {
 function RivalFeedback.update(juice, round)
   local boss = round.boss
   if not boss:is_on_floor() then return end
-  if boss:threatens(round) then hint(juice, "blight", HINTS.blight) end
+  for _, player in ipairs(round:players_inside()) do
+    if boss:threatens(round, player) then hint(juice, "blight", HINTS.blight) end
+  end
   if boss:can_be_shoved(round) then hint(juice, "yours", HINTS.yours) end
 end
 
