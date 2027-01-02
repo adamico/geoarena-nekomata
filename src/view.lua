@@ -7,7 +7,6 @@
 -- Board for two. And next to yellow it is loot too: it outlines the Shards on the floor and
 -- fills what is left to buy in the lit Slot.
 
-local Board = require("src.board")
 local Canvas = require("src.canvas")
 local Forms = require("src.forms")
 local Outlines = require("src.outlines")
@@ -787,33 +786,14 @@ end
 
 local TYPING_SPEED = 30 -- letters per second
 
--- Where a line of the tutorial can go: at the edge of these rows, or between the two in
--- the middle.
-local HINT_PLACES = {
-  { row = 1, y = BOARD_Y + 3 },
-  { row = Board.ROWS, y = BOARD_Y + BOARD_H - 15 },
-  { row = (1 + Board.ROWS) / 2, y = BOARD_Y + BOARD_H // 2 - 6 },
-}
-
--- The place farthest from everybody. For one player that is never the middle.
-local function hint_y(players)
-  local farthest, best = -1, nil
-  for _, place in ipairs(HINT_PLACES) do
-    local nearest = math.huge
-    for _, player in ipairs(players) do nearest = math.min(nearest, math.abs(player.y - place.row)) end
-    if nearest > farthest then farthest, best = nearest, place.y end
-  end
-  return best
-end
-
 -- A line of the tutorial, typed out letter by letter. It keeps away from every body.
 local function draw_hint(hint, round)
   if not hint then return end
   local typed = math.floor((hint.duration - hint.left) * TYPING_SPEED)
   local width = neko.measure_text(hint.text) + 12
   local left = 160 - width // 2
-  local y = hint_y(round:players_inside())
-  gfx.rect_fill(left, y, width, 12, gfx.COLOR_BLACK, 0.65)
+  local y = Canvas.hint_y(round:players_inside())
+  gfx.rect_fill(left, y, width, Canvas.HINT_H, gfx.COLOR_BLACK, 0.65)
   gfx.text(hint.text:sub(1, typed), left + 4, y + 1, LOOT)
   if typed < #hint.text then gfx.rect_fill(left + 4 + neko.measure_text(hint.text:sub(1, typed)) + 1, y + 3, 4, 7, LOOT) end
 end

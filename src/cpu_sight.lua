@@ -197,6 +197,8 @@ local function take_view(sight, round, dt)
     shards = known_shards(board), -- cell index -> true
     drops = {}, -- the Shards on the floor, as { x, y }
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
+    foe = round.boss and round.boss.kind, -- the Boss of this Board: its name and its Armor show from the start
+    is_armored = round.boss ~= nil and round:is_boss_armored(),
     boss = boss_of(sight, round), wave = wave_of(sight, round.wave),
     lives = round.lives,
     has_door = round.overtime ~= nil or round.calm, -- does one hide, or is it found?
