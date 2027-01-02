@@ -217,7 +217,7 @@ The **Monster** that comes when you stay too long after the **Goal**. It moves o
 _Avoid_: Baron, reaper, timer
 
 **Carrier**:
-A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one.
+A **Monster** that holds a **Shard**, and shows it from the moment it arrives, not in the warning before. Its **Shell** takes some of your shots before its **Toughness** does, and it always leaves its **Shard** when it is destroyed, whatever does it. Only an **Exploder** that bursts takes its **Shard** with it. **Hunters**, **Dashers**, **Exploders** and **Blighters** can be one, and no more than two are on the **Board** at a time.
 _Avoid_: Piñata, loaded, golden, elite
 
 **Shell**:

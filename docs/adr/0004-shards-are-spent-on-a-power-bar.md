@@ -37,3 +37,6 @@ is destroyed. One in four comes as a Carrier, with a gold shell that takes two e
 shots, and always leaves its shard. A roll at death was a surprise you couldn't play for.
 Now you see which Monster to go after, and pay for it. If you leave the others alone they
 fill the board's limit, so fewer Carriers come: that is on purpose.
+
+Changed by Andrea on 2027-01-02: too many Carriers. They outlive the others, so they
+piled up until every Monster was one. Now no more than two are on the board at a time.

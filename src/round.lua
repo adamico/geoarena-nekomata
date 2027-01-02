@@ -928,10 +928,19 @@ function Round:warn_of_monster(kind)
   self:emit("warning", spot.x, spot.y)
 end
 
--- Some bring a shard, which shows at once.
+function Round:carrier_count()
+  local count = 0
+  for _, monster in ipairs(self.monsters) do
+    if monster.has_shard then count = count + 1 end
+  end
+  return count
+end
+
+-- Some bring a shard, which shows at once. The others die sooner, so without a limit
+-- those that do would pile up.
 function Round:arrive(kind, x, y)
   local monster = kind.new(x, y)
-  if math.random() < Tuning.carrier_chance then
+  if self:carrier_count() < Tuning.most_carriers and math.random() < Tuning.carrier_chance then
     monster.has_shard, monster.shell = true, Tuning.carrier_shell
     self:emit("carrier_came", x, y)
   end

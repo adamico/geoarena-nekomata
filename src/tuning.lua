@@ -33,7 +33,8 @@ local Tuning = {
   glint_interval = 2.5, -- between two waves of glints over the cells that hide a shard
   glint_speed = 20, -- of such a wave, in steps per second from the top left cell
   glint_time = 0.5, -- of each cell
-  carrier_chance = 0.25, -- that a Monster arrives with a shard
+  carrier_chance = 0.25, -- that a Monster arrives with a shard...
+  most_carriers = 2, -- ...unless this many on the board hold one
   carrier_shell = 2, -- shots that its shell takes before the Monster does
 
   -- Hunters

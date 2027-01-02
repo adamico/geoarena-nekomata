@@ -1077,12 +1077,29 @@ end
 tests["about one Monster in four arrives as a Carrier, whatever its kind"] = function()
   for _, kind in ipairs({ Hunter, Dasher, Exploder, Blighter }) do
     local round, carriers = quiet_round(), 0
-    for _ = 1, 4000 do round:arrive(kind, 8.5, 4.5) end
-    for _, monster in ipairs(round.monsters) do
+    for _ = 1, 4000 do
+      round.monsters = {}
+      round:arrive(kind, 8.5, 4.5)
+      local monster = round.monsters[1]
       equal(monster.shell, monster.has_shard and Tuning.carrier_shell or nil, "shell")
       if monster.has_shard then carriers = carriers + 1 end
     end
     equal(carriers > 880 and carriers < 1120, true, "a quarter of each " .. kind.kind .. ", got " .. carriers)
+  end
+end
+
+tests["no more than two Carriers are on the Board, and another can come once one is destroyed"] = function()
+  for player_count = 1, 2 do
+    local round = quiet_round(player_count)
+    for _ = 1, 200 do round:arrive(Hunter, 8.5, 4.5) end
+    equal(#round.monsters, 200, "Monsters")
+    equal(round:carrier_count(), 2, "Carriers")
+    for i, monster in ipairs(round.monsters) do
+      if monster.has_shard then table.remove(round.monsters, i) break end
+    end
+    equal(round:carrier_count(), 1, "Carriers once one is gone")
+    for _ = 1, 200 do round:arrive(Dasher, 8.5, 4.5) end
+    equal(round:carrier_count(), 2, "Carriers after more arrivals")
   end
 end
 
