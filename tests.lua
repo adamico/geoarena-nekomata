@@ -4631,21 +4631,52 @@ tests["two players capture in different places at once, and either's Ground make
   equal(first:is_safe(round.board) and second:is_safe(round.board), true, "each is Safe on the other's Ground")
 end
 
-tests["a Run for two goes on to Board 2, where each keeps a Power of their own, and ends there"] = function()
+tests["a Run for two plays all of World 1, where each keeps a Power of their own twice, and ends there"] = function()
   local game = Run.new(2)
   local first, second = game.round.players[1], game.round.players[2]
-  for _, player in ipairs({ first, second }) do
-    for power in pairs(player.ranks) do player.ranks[power] = Tuning.max_rank end
-    equal(player:has_choice(), true, "Ranks to lose")
+  local function buy_all()
+    for _, player in ipairs({ first, second }) do
+      for power in pairs(player.ranks) do player.ranks[power] = Tuning.max_rank end
+      equal(player:has_choice(), true, "Ranks to lose")
+    end
   end
+  buy_all()
+  game.round.lives = 4
   game.round.outcome = "cleared"
   equal(game:outcome(), "board_cleared", "after Board 1")
   game:advance("speed", "laser")
   equal(#game.round.players, 2, "players")
-  equal(first.ranks.speed .. first.ranks.capture .. first.ranks.laser, "311", "Ranks of the first")
-  equal(second.ranks.speed .. second.ranks.capture .. second.ranks.laser, "113", "Ranks of the second")
+  equal(ranks_of(first) .. " " .. ranks_of(second), "311 113", "Ranks on Board 2")
+  buy_all()
+  game.round.lives = 3
   game.round.outcome = "cleared"
-  equal(game:outcome(), "run_cleared", "after Board 2")
+  equal(game:outcome(), "board_cleared", "after Board 2")
+  game:advance("capture", "speed")
+  equal(game.round.boss.kind, "stomper", "the Boss of Board 3")
+  equal(ranks_of(first) .. " " .. ranks_of(second), "232 322", "Ranks on Board 3")
+  equal(game.round.lives, 3, "Lives on Board 3")
+  game.round.outcome = "cleared"
+  equal(game:outcome(), "run_cleared", "after Board 3")
+end
+
+tests["for two, no Life lost to the Stomper takes a Secured Rank from either"] = function()
+  local game = Run.new(2)
+  for _, player in ipairs(game.round.players) do player.ranks = { speed = 2, capture = 3, laser = 1 } end
+  for _ = 1, 2 do
+    game.round.outcome = "cleared"
+    game:advance("capture", "capture")
+  end
+  local round = game.round
+  for _, player in ipairs(round.players) do player.ranks = { speed = 2, capture = 3, laser = 1 } end
+  for _ = 1, 2 do
+    for number, player in ipairs(round.players) do
+      player:place(7 + number, 5)
+      player.invulnerable = 0
+    end
+    round:stomp()
+  end
+  equal(round.lives, 1, "Lives")
+  equal(ranks_of(round.players[1]) .. " " .. ranks_of(round.players[2]), "221 221", "Ranks")
 end
 
 tests["a Capture silences only the laser of whoever makes it"] = function()
@@ -8513,6 +8544,30 @@ tests["the CPU finds the Door, waits for you, and leaves after you, also with th
     equal(you.is_out, true, "are you Out")
     equal(round.outcome, "cleared", "the Board")
     equal(round.lives, lives, ("Lives after %.1f seconds"):format(time))
+  end
+end
+
+tests["the CPU finds the Door in the crater of the Stomper, waits for you, and leaves after you"] = function()
+  for seed = 1, 4 do
+    math.randomseed(seed)
+    local round = Round.new(Boards[3], 2)
+    local you, cpu_body, boss, cpu = round.players[1], round.players[2], round.boss, Cpu.new()
+    play_with_cpu(round, 1, {}, nil, cpu)
+    round.board.armor = 0
+    boss.x, boss.y, boss.from_x, boss.from_y, boss.toughness = 3, 4, 3, 4, 1
+    own(round, boss:cells())
+    round:stomp()
+    equal(round.calm, true, "the last blow")
+    local time = play_with_cpu(round, 30, {}, function() return round.board:is_door_found() end, cpu)
+    equal(time < 20, true, ("it found the Door within 20 seconds, not %.1f"):format(time))
+    play_with_cpu(round, 5, {}, nil, cpu)
+    equal(cpu_body.is_out, false, "is it Out before you")
+    local door = round.board.door
+    if cpu_body:covers(door.x, door.y) then cpu_body:place(door.x + 5, door.y) end
+    you:place(door.x, door.y)
+    play_with_cpu(round, 15, { capture = true }, function() return round.outcome end, cpu)
+    equal(you.is_out, true, "are you Out")
+    equal(round.outcome, "cleared", "the Board")
   end
 end
 

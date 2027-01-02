@@ -42,7 +42,7 @@ engines are not maintained.
 - **Numbers** to playtest with are in `src/tuning.lua`.
 - **Default keys and pad buttons** are in `src/controls.lua`, over the engine's own. Read input and name
   buttons through it, never through `input`. For two players, say which one: each has a device.
-- **Two players** (ADR 0013) are a test, on Boards 1 and 2 only. `Run.new(player_count, worlds)` starts a Run for one or two, and a
+- **Two players** (ADR 0013) are a test, in World 1 only. `Run.new(player_count, worlds)` starts a Run for one or two, and a
   Round has a list of `players`: rules go over `round:players_inside()` or ask for `round:nearest_player(x, y, test)`.
   An event says whose it is: `round:emit(name, x, y, player, detail)`, with nil for nobody's.
 - **The CPU Partner** (ADR 0019) is `src/cpu.lua` and the `src/cpu_*.lua` it lists. It gives an intent like a device's, and the
@@ -56,7 +56,7 @@ engines are not maintained.
   score strip. Never PICO-8's 128x128.
 - Colour: blue is you and your ground, orange is your Partner, red (Hunter, Stomper, Gatekeeper), pink (Dasher)
   and orange (Exploder) are monsters, yellow is loot, also around a Carrier, green is the way out, the Spree and your best Score, purple is Blight, the Blighter and the Rival. What is about to hurt you is red for any monster, red stripes are Cracked Cells, and a red frame is a patch about to Collapse, also under an Exploder. A blue outline on the Rival means you can Shove it, a red one on you that it may Shove you.
-  Orange has two meanings that never meet: the Partner is only on Boards 1 and 2, which have no Exploders. Settle that before two
+  Orange has two meanings that never meet: the Partner is only in World 1, which has no Exploders. Settle that before two
   play a Board of World 2. And orange next to yellow is loot too, outlining the Shards on the floor and filling the pips
   left to buy in the lit Slot.
 
