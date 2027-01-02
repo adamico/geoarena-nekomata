@@ -4,7 +4,7 @@
 --   update(cpu)   if it has one, runs before every decision, also while another choice gets its way
 
 local PARTS = { -- by the kind of the Boss
-  stomper = { require("src.cpu_fill") },
+  stomper = { require("src.cpu_fill"), require("src.cpu_call") },
 }
 
 local Boss = {}
@@ -14,7 +14,7 @@ local function parts_of(cpu)
 end
 
 function Boss.update(cpu)
-  cpu.fill, cpu.fill_news = nil, nil
+  cpu.fill, cpu.fill_news, cpu.gaps = nil, nil, nil
   for _, part in ipairs(parts_of(cpu)) do
     if part.update then part.update(cpu) end
   end

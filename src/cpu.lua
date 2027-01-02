@@ -15,6 +15,7 @@
 --   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_crush.lua, cpu_boss.lua, cpu_lure.lua, cpu_capture.lua,
 --   cpu_evade.lua    what it can do: see CHOICES
 --   cpu_fill.lua     how it fills the shadow of the Stomper, for cpu_boss.lua
+--   cpu_call.lua     how it leaves gaps to you and calls the Stomper to them, for cpu_boss.lua
 --
 -- Of these, only cpu_sight.lua touches the Round. (cpu_words.lua does too, but that is drawing, for view.lua.)
 -- All others get what they know from the `cpu`:
@@ -29,6 +30,8 @@
 --   lure     the plan to lure a Monster now, or nil if there is none: see cpu_job.lua
 --   leads    the Monster it lures, by its `id` in the view, or nil. See cpu_lure.lua
 --   fill, fill_news  the plan to fill the Stomper's shadow with you, and when that begins and ends: see cpu_fill.lua
+--   gaps, areas, called_at       the Cells it leaves to you for the Stomper, and when it last began to call that there:
+--                                see cpu_call.lua
 --   you_captured_at  when it last saw you Capture, or nil. See Cpu:do_you_play
 --   build, wants     what it buys, and the Slot to buy next: see cpu_build.lua
 --   shards, shard_room, shuns    whose the Shards are: see cpu_shards.lua

@@ -10,6 +10,7 @@ local ON_THE_MOVE = 0.6 -- how many seconds ahead it looks while it doesn't hold
 local WITH_A_HUNTER = 0.3 -- ...and for a Hunter while it lures, which is to stay close
 local FROM_GHOST = 0.8 -- ...and for the Ghost, which follows it
 local SPARE = 0.2 -- how sure it wants to be to finish a Capture first
+local DONE = 0.25 -- seconds it wants to have left once it has Captured where it goes
 local QUIET = 0.7 -- how long it wants to be left alone where it goes
 local AHEAD = 0.35 -- how much sooner than a Monster it wants to be where it only passes
 local RESPITE = 1 -- the same where it flees to
@@ -74,6 +75,17 @@ function Escape.can_pass(cpu, spot, care)
     place = place.before
   end
   return true
+end
+
+-- Is there time to go to that `spot` and Capture there for so many seconds of `time`? `care` is as above.
+function Escape.has_time(cpu, spot, time, care)
+  local needed = spot.seconds + time + DONE
+  if cpu.dangers:seconds_to_stomp(spot) < needed then return false end
+  local quiet = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
+  if quiet < needed * care or not Escape.can_pass(cpu, spot, care) then return false end
+  -- It knows better what the Ghost does, so it never dares more. Looking takes long, so this comes last.
+  local ghost = cpu.dangers.ghost:seconds_to(spot, needed)
+  return ghost >= needed or ghost > quiet
 end
 
 -- Has it started for the Door, and is it faster than what comes? Then it doesn't turn back.
