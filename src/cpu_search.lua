@@ -1,6 +1,7 @@
 -- Where the Door may still be, as far as the CPU Partner can tell. All it goes by is the "searched" of each
--- Capture after the Goal, its own or yours: how hot it was, and which Cells it took.
+-- Capture once it hides, its own or yours: how hot it was, and which Cells it took. The Stomper hides it in its crater.
 
+local Cells = require("src.cells")
 local Tuning = require("src.tuning")
 
 local Search = {}
@@ -30,8 +31,8 @@ end
 
 -- Learn from the events in `news`, which the CPU has noticed since the last time.
 function Search:hear(view, news)
-  if not view.overtime then
-    self.ruled_out = {} -- before the Goal, there is no Door yet
+  if not view.has_door then
+    self.ruled_out = {} -- before the Goal or the last blow, there is no Door yet
     return
   end
   for _, event in ipairs(news) do
@@ -41,12 +42,13 @@ end
 
 -- May the Door be under the free Cell (x, y)?
 function Search:may_hide(view, x, y)
+  if view.crater and not Cells.has(view.crater, x, y) then return false end
   return not self.ruled_out[view:index(x, y)]
 end
 
 -- Is there a Door to look for?
 function Search.is_on(view)
-  return view.overtime ~= nil and view.door == nil
+  return view.has_door and view.door == nil
 end
 
 return Search

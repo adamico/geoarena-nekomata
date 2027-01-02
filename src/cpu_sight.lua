@@ -158,7 +158,9 @@ local function take_view(sight, round, dt)
     shards = known_shards(board), -- cell index -> true
     drops = {}, -- the Shards on the floor, as { x, y }
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
-    lives = round.lives, overtime = round.overtime,
+    lives = round.lives,
+    has_door = round.overtime ~= nil or round.calm, -- does one hide, or is it found?
+    crater = round.boss and round.boss.crater and deep_copy(round.boss.crater), -- it glows, with the Door under it
     partner = body_of(partner, board),
     monsters = {}, warnings = {}, ghosts = {},
     hunter_speed = Tuning.hunter_chase_speed * round:hunter_speed(),
