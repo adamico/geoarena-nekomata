@@ -1,6 +1,6 @@
 -- The CPU Partner, who plays the second seat of a Run for two. It gives the same kind of intent as
 -- a device, so the rules don't know that it is there. It reads the Round and never writes to it, and
--- draws nothing, plays nothing and never reads `input`. One of these lasts for one Run.
+-- draws nothing, plays nothing and never reads `input`. One of these lasts for one Board: see Cpu.after.
 --
 --   cpu_sight.lua    what it knows: the screen as it was a moment ago, and its own body as it is now
 --   cpu_dangers.lua  how soon something could hurt a body in some place
@@ -22,7 +22,7 @@
 --   dangers  those in the view
 --   search   where the Door may still be, once it hides
 --   news     the events of the Round it has noticed since its last decision
---   now      seconds since the Run began
+--   now      seconds since the Board began
 --   job      "lure" or "capture", from cpu_job.lua
 --   lure     the plan to lure a Monster now, or nil if there is none: see cpu_job.lua
 --   leads    the Monster it lures, by its `id` in the view, or nil. See cpu_lure.lua
@@ -76,6 +76,13 @@ function Cpu.new()
     sight = Sight.new(), search = Search.new(), now = 0, plan = {}, news = {}, heard = {}, thought_at = -math.huge,
     job = "capture", job_since = -math.huge, told = "capture", said_at = -math.huge,
   }, Cpu)
+end
+
+-- The one for the next Board of a Run: it knows nothing of it yet, and goes on with its Build.
+function Cpu.after(before)
+  local cpu = Cpu.new()
+  for _, name in ipairs({ "build", "last_answer", "has_begun_build", "has_told_build" }) do cpu[name] = before[name] end
+  return cpu
 end
 
 -- Goes over all spots its body can get to, the easiest to reach first: see cpu_way.lua. Several look at them for

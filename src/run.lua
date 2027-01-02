@@ -1,5 +1,5 @@
 -- One playthrough: World after World, Board after Board, until the last one is cleared
--- or your last Life is lost. For two it is a test, with only the first Board. It only
+-- or your last Life is lost. For two it is a test, with only the first two Boards. It only
 -- decides which Round comes next. The rules of play are all in round.lua.
 
 local Round = require("src.round")
@@ -10,10 +10,11 @@ local Run = {}
 Run.__index = Run
 
 -- `player_count` is one or two. `worlds` is a list of Worlds, each a list like boards.lua:
--- those of the game if it is left out. Two players only play the first Board of the first.
+-- those of the game if it is left out. Two players only play the first two Boards of the
+-- first: the CPU Partner knows nothing of a Boss yet.
 function Run.new(player_count, worlds)
   worlds = worlds or WORLDS
-  if player_count == 2 then worlds = { { worlds[1][1] } } end
+  if player_count == 2 then worlds = { { worlds[1][1], worlds[1][2] } } end
   return setmetatable({
     worlds = worlds,
     world = 1,
@@ -44,10 +45,11 @@ function Run:outcome()
 end
 
 -- Go on to the next Board, with what is left of your Lives and all Ranks of one Power:
--- `kept`, or nil if there was nothing to choose. The rest of what you keep is in player.lua.
--- A Run for two has no such choice, because it ends after its first Board.
-function Run:advance(kept)
-  self.round.players[1]:keep(kept)
+-- the one given for each player, in order, or nil if there was nothing to choose. The rest of
+-- what you keep is in player.lua.
+function Run:advance(...)
+  local kept = { ... }
+  for number, player in ipairs(self.round.players) do player:keep(kept[number]) end
   self.place = self.place + 1
   if self.place > #self.worlds[self.world] then self.world, self.place = self.world + 1, 1 end
   self.banked, self.earlier = self:score(), self:totals()

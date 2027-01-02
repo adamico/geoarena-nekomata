@@ -151,7 +151,7 @@ local function draw_result(game, title, color, prompt)
     ("Time %d:%02d"):format(stats.time // 60, stats.time % 60 // 1),
     ("Hits taken %d"):format(stats.hits),
   }
-  if count == 2 then table.remove(lines, 1) end -- with a single Board, they are the Score
+  if count == 2 then table.remove(lines, 1) end -- there is no room for them
   for i, line in ipairs(lines) do
     local text, ink = line, gfx.COLOR_WHITE
     if type(line) == "table" then text, ink = line[1], line[2] end
@@ -182,9 +182,14 @@ end
 -- With the same players.
 local function play_again(game) return start_run(game, game.kind) end
 
--- `kept` is the Power whose Ranks you chose to keep, if there was a choice.
+-- `kept` has the Power whose Ranks each player keeps, by their number, if there was a choice. The CPU
+-- keeps the one it has the most of.
 local function continue_run(game, kept)
-  game.run:advance(kept)
+  if game.cpu then
+    kept[Seats.CPU] = Keep.new(game.run.round.players[Seats.CPU]):power()
+    game.cpu = Cpu.after(game.cpu)
+  end
+  game.run:advance(kept[1], kept[2])
   Music.play(game.music, { Music.ROUND })
   if game.run.round.boss then Voice.say(game.voice, "warning") end
   return "playing"
@@ -227,10 +232,18 @@ local function lost_jingles(is_best)
   return is_best and { "jingle_over", "jingle_record" } or { "jingle_over" }
 end
 
--- Only someone who plays alone goes on to another Board.
+-- The card for the next person after player `number` who has a Power to choose, or nil.
+local function next_card(game, number)
+  for i = number + 1, game.cpu and 1 or player_count(game) do
+    local player = game.run.round.players[i]
+    if player:has_choice() then return Keep.new(player, game.kind == "two" and i or nil) end
+  end
+  return nil
+end
+
 local function leave_board(game)
-  if game.run.round.players[1]:has_choice() then return "keeping" end
-  return continue_run(game)
+  game.keep, game.kept = next_card(game, 0), {}
+  return game.keep and "keeping" or continue_run(game, game.kept)
 end
 
 -- An intent for each player. Someone alone can use any device.
@@ -306,25 +319,26 @@ local scenes = util.state_machine({
   },
   board_cleared = result_scene(card("BOARD CLEARED", gfx.COLOR_GREEN, "continue"), "board_clear", board_jingles, leave_board),
   keeping = {
-    enter = function(game)
-      local player = game.run.round.players[1]
-      game.keep = Keep.new(player.ranks, player:next_secured_rank())
-    end,
     update = function(game, dt)
-      if Controls.pressed(input.LEFT) then game.keep:move(-1) end
-      if Controls.pressed(input.RIGHT) then game.keep:move(1) end
-      if game.keep:update(dt) and Controls.pressed(input.BTN1) then return continue_run(game, game.keep:power()) end
+      local keep = game.keep
+      if Controls.pressed(input.LEFT, keep.number) then keep:move(-1) end
+      if Controls.pressed(input.RIGHT, keep.number) then keep:move(1) end
+      if not keep:update(dt) or not Controls.pressed(input.BTN1, keep.number) then return end
+      local number = keep.number or 1
+      game.kept[number] = keep:power()
+      game.keep = next_card(game, number) or keep
+      if game.keep == keep then return continue_run(game, game.kept) end
     end,
     draw = function(game)
       View.draw(game.run, game.juice)
-      game.keep:draw(key(input.BTN1))
+      game.keep:draw(key(input.BTN1, game.keep.number))
     end,
   },
   world_cleared = result_scene(draw_world_cleared, "board_clear", world_jingles, leave_board),
   run_cleared = result_scene(draw_run_cleared, "you_win", victory_jingles, play_again),
   -- For two:
   test_cleared = result_scene(
-    card("BOARD CLEARED", gfx.COLOR_GREEN, "play again"), "board_clear", test_jingles, play_again
+    card("TEST COMPLETE", gfx.COLOR_GREEN, "play again"), "board_clear", test_jingles, play_again
   ),
   lost = result_scene(card("GAME OVER", gfx.COLOR_RED, "play again"), "game_over", lost_jingles, play_again),
 }, { field = "scene" })

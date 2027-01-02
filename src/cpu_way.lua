@@ -3,13 +3,15 @@
 -- which are the same seconds with more for every danger on the way.
 
 local Forms = require("src.forms")
+local Tuning = require("src.tuning")
 
 local Way = {}
 
 local Spot = {}
 Spot.__index = Spot
 
-local STEP, TURN = 6, 1 -- what they cost
+local STEP = 6 -- what it costs
+local TURN = STEP * Tuning.cpu_turn_cost
 local TURN_TIME = 1 / 60 -- one update
 local LANE_COST = 30 -- of a spot in the way of your Partner, or where it would pick up a Shard of theirs
 local STEPS = { { dx = 1, dy = 0 }, { dx = -1, dy = 0 }, { dx = 0, dy = 1 }, { dx = 0, dy = -1 } }

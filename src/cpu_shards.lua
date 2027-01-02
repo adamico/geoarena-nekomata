@@ -24,7 +24,7 @@ local function shards_to_wish(cpu)
   return (place_of(wish) - place_of(cpu.me.slot)) % #PowerBar.SLOTS
 end
 
--- How many steps from the nearest of these `cells` to (x, y). Board 1 has no Pits to walk around.
+-- How many steps from the nearest of these `cells` to (x, y). World 1 has no Pits to walk around.
 local function steps_to(cells, x, y)
   local fewest = math.huge
   for _, cell in ipairs(cells) do fewest = math.min(fewest, math.abs(cell.x - x) + math.abs(cell.y - y)) end

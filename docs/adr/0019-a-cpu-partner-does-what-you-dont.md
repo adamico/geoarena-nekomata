@@ -37,6 +37,8 @@ The moment decides what it does, your powers what it buys.
 - It puts its own safety before its share of the work: it only leaves the ground when it can take every
   step before a monster gets there, and the longer it gets nothing done, the more it dares. Andrea
   found it too careless before, and never cleared the first board with it.
+- It rather takes a few steps more than a turn, and never turns to lure. Andrea found it distracting
+  when it turned all the time.
 - With two lives or fewer it only lures with a clear way back to your ground.
 - It steps aside when you push into it, unless it is about to finish a capture.
 - It takes a chance to crush a monster with you, as the wall behind it or by stepping in. It does so
@@ -48,7 +50,7 @@ The moment decides what it does, your powers what it buys.
 There is one level, which reacts in about a quarter of a second. If you do nothing, it should last
 for minutes but rarely clear the board. A run with it has its own best score.
 
-It is first tried on the first board, and replaces the test of ADR 0013: what decides whether runs
+It is first tried on the first two boards, where it keeps the power it has the most of in between, and replaces the test of ADR 0013: what decides whether runs
 for two join the game is whether having a partner makes you play differently than alone. Playing
 with a person comes later, for tuning. So we may ship it before we know whether two people plan
 together.

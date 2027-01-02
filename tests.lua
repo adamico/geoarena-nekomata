@@ -1755,7 +1755,7 @@ tests["there is a Power to choose only if one is above Rank 1, and a Power you n
 end
 
 tests["the card starts on your best Power, goes round, and waits a moment"] = function()
-  local card = Keep.new({ speed = 1, capture = 2, laser = 3 })
+  local card = Keep.new({ ranks = { speed = 1, capture = 2, laser = 3 }, next_secured_rank = function() return 1 end })
   equal(card:power(), "laser", "at first")
   card:move(1)
   equal(card:power(), "speed", "after the last one")
@@ -4555,14 +4555,21 @@ tests["two players capture in different places at once, and either's Ground make
   equal(first:is_safe(round.board) and second:is_safe(round.board), true, "each is Safe on the other's Ground")
 end
 
-tests["a Run for two ends after Board 1, also with a Power that someone alone could keep"] = function()
-  for count, outcome in ipairs({ "board_cleared", "run_cleared" }) do
-    local game = Run.new(count)
-    game.round.players[count].ranks.laser = Tuning.max_rank
-    equal(game.round.players[count]:has_choice(), true, "Ranks to lose")
-    game.round.outcome = "cleared"
-    equal(game:outcome(), outcome, "outcome for " .. count)
+tests["a Run for two goes on to Board 2, where each keeps a Power of their own, and ends there"] = function()
+  local game = Run.new(2)
+  local first, second = game.round.players[1], game.round.players[2]
+  for _, player in ipairs({ first, second }) do
+    for power in pairs(player.ranks) do player.ranks[power] = Tuning.max_rank end
+    equal(player:has_choice(), true, "Ranks to lose")
   end
+  game.round.outcome = "cleared"
+  equal(game:outcome(), "board_cleared", "after Board 1")
+  game:advance("speed", "laser")
+  equal(#game.round.players, 2, "players")
+  equal(first.ranks.speed .. first.ranks.capture .. first.ranks.laser, "311", "Ranks of the first")
+  equal(second.ranks.speed .. second.ranks.capture .. second.ranks.laser, "113", "Ranks of the second")
+  game.round.outcome = "cleared"
+  equal(game:outcome(), "run_cleared", "after Board 2")
 end
 
 tests["a Capture silences only the laser of whoever makes it"] = function()
@@ -8138,6 +8145,23 @@ local function round_with_cpu_at(x, y, ground)
   round.players[2]:place(x, y)
   own(round, ground or {})
   return round, round.players[2]
+end
+
+tests["the CPU plays on the next Board too, with the Build it had"] = function()
+  local game, cpu = Run.new(2), Cpu.new()
+  play_with_cpu(game.round, 5, {}, nil, cpu)
+  game.round.players[1].ranks.capture = 1
+  play_with_cpu(game.round, 1, {}, nil, cpu)
+  local build = cpu.build
+  equal(build.says, "fast", "what it builds")
+  game.round.outcome = "cleared"
+  game:advance()
+  game.round.spawn_wait = math.huge
+  game.round.players[1].ranks.capture = 0
+  local next_cpu = Cpu.after(cpu)
+  play_with_cpu(game.round, 10, {}, nil, next_cpu)
+  equal(next_cpu.build, build, "its Build")
+  equal(game.round.players[2].captured > 2, true, "it Captures")
 end
 
 tests["the CPU leaves the line of an aiming Dasher, but not before it can have seen it"] = function()

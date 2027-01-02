@@ -132,11 +132,11 @@ end
 function Lure.find(cpu)
   local targets = targets_of(cpu)
   if #targets == 0 then return nil end
-  local open, shelters = {}, {} -- spots where it is seen, and where it is Safe
+  local open, shelters = {}, {} -- spots where it is seen, without a Turn, and where it is Safe
   cpu:spread(function(spot)
     if spot:free_count() == 0 then
       table.insert(shelters, spot)
-    elseif not spot:is_in_lane() and Shards.count(cpu, spot:indices()) then
+    elseif spot.rotation == cpu.me.rotation and not spot:is_in_lane() and Shards.count(cpu, spot:indices()) then
       table.insert(open, spot)
     end
     return spot.effort > REACH_TIME
