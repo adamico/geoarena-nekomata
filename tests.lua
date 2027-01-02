@@ -9850,6 +9850,91 @@ tests["the CPU doesn't fill a shadow where a Hunter would get it first"] = funct
   end
 end
 
+-- How often the CPU shoots and Stuns in the next 2 seconds, with the Stomper on the floor beside it, that waits there.
+-- Both have that laser Rank. `change(round)`, if given, comes once the CPU has seen the Board.
+local function stuns(yours, its, change, changes)
+  local round, cpu = shadow_round(8, 4, 17, 5), Cpu.new()
+  local you, cpu_body = round.players[1], round.players[2]
+  you.ranks.laser, cpu_body.ranks.laser = yours, its
+  round.boss.mood, round.boss.wait, round.boss.roam_left = "landing", math.huge, 3
+  if change then change(round, cpu) end
+  local shots, stunned = 0, 0
+  play_with_cpu(round, 2, changes, function()
+    you.invulnerable = 1
+    shots, stunned = shots + count_events(round, "fired"), stunned + count_events(round, "stunned")
+  end, cpu)
+  return shots, stunned
+end
+
+tests["the CPU Stuns the Stomper with one shot, unless your laser is better"] = function()
+  for _, ranks in ipairs({ { 0, 1 }, { 1, 1 }, { 2, 3 }, { 3, 3 }, { 2, 1 }, { 3, 2 } }) do
+    local yours, its = ranks[1], ranks[2]
+    local shots, stunned = stuns(yours, its)
+    local wanted = yours <= its and 1 or 0
+    equal(shots .. "," .. stunned, wanted .. "," .. wanted, ("shots and Stuns at Ranks %d and %d"):format(yours, its))
+  end
+end
+
+tests["the CPU doesn't shoot at a Stomper that is in the air or has been Stunned"] = function()
+  local cases = {
+    leaping = function(round) round.boss.mood = "leaping" end,
+    ["a shadow"] = function(round) round.boss.mood = "aloft" end,
+    Stunned = function(round) round.boss.was_stunned = true end,
+  }
+  for name, change in pairs(cases) do
+    equal(stuns(0, 1, change), 0, "shots at one that is " .. name)
+  end
+end
+
+tests["the CPU shoots what is after you before the Stomper, and doesn't Stun while that is out of its reach"] = function()
+  local round, cpu, hunter = shadow_round(8, 4, 14, 5), Cpu.new(), nil
+  local you, cpu_body, boss = round.players[1], round.players[2], round.boss
+  cpu_body.ranks.laser = 1
+  boss.mood, boss.wait, boss.roam_left = "landing", math.huge, 3
+  own(round, all_cells())
+  round.board:erase({ { x = 1, y = 1 }, { x = 14, y = 5 }, { x = 14, y = 6 } }) -- so it stays beside the Stomper
+  hunter = add_hunter(round, 2.5, 2.5)
+  hunter.mood, hunter.prey, hunter.toughness = "angry", you, 1 -- one shot destroys it
+  hunter.update = function() end
+  play_with_cpu(round, 1, {}, function()
+    you.invulnerable = 1
+    equal(count_events(round, "fired"), 0, "shots with a Hunter after you far away")
+  end, cpu)
+  cpu_body:place(14, 5)
+  hunter.x, hunter.y = 13.5, 1.5 -- above it
+  local first
+  play_with_cpu(round, 2, {}, function()
+    you.invulnerable, cpu_body.invulnerable = 1, 1
+    for _, name in ipairs({ "stunned", "killed" }) do
+      if count_events(round, name) > 0 then first = first or name end
+    end
+    return boss.was_stunned
+  end, cpu)
+  equal(first, "killed", "what comes first")
+  equal(boss.was_stunned, true, "it Stuns after that")
+end
+
+tests["with the Armor open the CPU Stuns only if you have Captured in the last 20 seconds"] = function()
+  local function after(idle, armor)
+    return (stuns(0, 1, function(round, cpu)
+      local cpu_body = round.players[2]
+      round.boss.was_stunned = true
+      cpu_body.ranks.laser = 0
+      play_with_cpu(round, idle, {}, nil, cpu)
+      cpu_body:place(14, 5)
+      cpu_body.ranks.laser = 1
+      round.board.armor, round.boss.was_stunned = armor, false
+      -- It lands once more, so that it can have just been seen to.
+      round.boss.mood = "aloft"
+      play_with_cpu(round, 0.3, {}, nil, cpu)
+      round.boss.mood = "landing"
+    end))
+  end
+  equal(after(17, 0), 1, "shots after 17 seconds")
+  equal(after(21, 0), 0, "shots after 21 seconds")
+  equal(after(21, 1), 1, "shots after 21 seconds with the Armor closed")
+end
+
 
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.

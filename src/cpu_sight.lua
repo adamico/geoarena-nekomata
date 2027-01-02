@@ -225,6 +225,7 @@ local function feel(sight, round, player)
   me.capture_time = Tuning.capture_seconds(player.size, player:rank("capture")) -- seconds
   if player:rank("laser") > 0 then
     me.shot_range = Tuning.by_rank(Tuning.shot_range, player:rank("laser"))
+    me.reload = player.reload -- seconds until it can shoot again
     me.muzzles = {} -- where shots leave it, on all sides
     for _, side in ipairs(Walker.SIDES) do
       for _, muzzle in ipairs(player:muzzles(side[1], side[2])) do table.insert(me.muzzles, muzzle) end
