@@ -1,7 +1,7 @@
--- The CPU Partner and the gaps in your Ground, while the Armor of the Stomper is open. A gap is an area of the Stomper's
--- size that is all yours but for a few Cells: one that you can fill once the shadow is there. It leaves them to you.
--- While you don't Capture it calls the Stomper to one, by Capturing where the Stomper hears it and goes for that
--- area. Some Cells of the gap are always left. One that has Ground all around stays as you made it.
+-- The CPU Partner and the gaps in your Ground, while the Armor of the Stomper is open. A gap is an area of the
+-- Stomper's size that is all yours but for a few Cells: one that you can fill once the shadow is there. It leaves them
+-- to you. While you don't Capture it calls the Stomper to one, by Capturing where the Stomper hears it and goes for
+-- that area. Some Cells of the gap are always left. One that has Ground all around stays as you made it.
 --
 -- Call.update leaves `cpu.gaps` for cpu_capture.lua: the missing Cells of all gaps, by index, or nil while the Armor is
 -- closed or a shadow shows. `cpu.areas` and `cpu.called_at` are only for here.

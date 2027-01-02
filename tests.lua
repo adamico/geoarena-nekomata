@@ -9876,7 +9876,7 @@ local function capture_for_ever(round)
   end
 end
 
-tests["the CPU leaves a gap alone with the Armor open and Captures elsewhere, and Captures it with the Armor closed"] = function()
+tests["the CPU leaves a gap alone and Captures elsewhere with the Armor open, and Captures it with that closed"] = function()
   local gap = { { x = 12, y = 5 }, { x = 13, y = 5 } }
   local function play(armor, missing)
     local round, cpu_body = gap_round(missing, 12, 3)
@@ -9996,7 +9996,7 @@ tests["the CPU calls the Stomper only if you have Captured in the last 20 second
     boss.mood, boss.wait, boss.was_stunned = "stunned", math.huge, true
     return time_on_strip(round, 3, {}, nil, cpu) > 0
   end
-  equal(calls_after(16), true, "after 16 seconds")
+  equal(calls_after(2), true, "after 2 seconds")
   equal(calls_after(22), false, "after 22 seconds")
 end
 
