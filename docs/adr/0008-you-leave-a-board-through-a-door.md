@@ -38,3 +38,7 @@ Decided by Andrea on 2026-12-26.
 
 Changed by Andrea on 2026-12-26, after finishing the world without ever seeing the
 ghost: it comes after one minute instead of two.
+
+Changed by Andrea on 2027-01-02: each life the ghost takes makes it come back sooner on
+that board, after 30 seconds and then 15, and its warning with it. A lost life costs one
+rank, so dying to it was a cheap way to get another minute to look for shards.

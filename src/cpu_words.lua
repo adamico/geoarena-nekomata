@@ -61,8 +61,9 @@ local function kept_clear(round)
       table.insert(boxes, box_along(monster.goal_x, monster.goal_y, monster:dash_end(round)))
     end
   end
-  local ghost = round.ghost
-  if ghost then table.insert(boxes, box_along(ghost.x, ghost.y, ghost.to_x, ghost.to_y)) end
+  for _, ghost in ipairs(round.ghosts) do
+    table.insert(boxes, box_along(ghost.x, ghost.y, ghost.to_x, ghost.to_y))
+  end
   return boxes
 end
 

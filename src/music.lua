@@ -70,8 +70,8 @@ function Music.of(round)
     return BOSS_SONGS[round.boss.kind], round:is_boss_armored() and "closed" or "open"
   end
   if round.calm then return "board", "layer_1" end
-  if round.ghost then return "board", "ghost" end
-  if round.overtime then return "board", round.overtime >= Tuning.hurry_time and "hurry" or "search" end
+  if #round.ghosts > 0 then return "board", "ghost" end
+  if round.overtime then return "board", round.overtime >= round:hurry_time() and "hurry" or "search" end
   local layer = 1
   for _, share in ipairs(Tuning.layer_shares) do
     if round.board:share() >= share then layer = layer + 1 end

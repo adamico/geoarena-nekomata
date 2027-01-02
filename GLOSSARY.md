@@ -213,7 +213,7 @@ The small **Monster** that hatches from an **Egg**. It comes at you from anywher
 _Avoid_: Baby, minion, spawn
 
 **Ghost**:
-The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**.
+The **Monster** that comes when you stay too long after the **Goal**. It moves only along rows and columns, pauses between two moves, and gets faster. Nothing stops it, and it leaves only when you do or when you lose a **Life**. Each **Life** it takes makes it come back sooner on that **Board**. For two there is one for each, in their color, and its touch costs a **Life** whoever it is after.
 _Avoid_: Baron, reaper, timer
 
 **Carrier**:
@@ -228,7 +228,7 @@ _Avoid_: Shield (that is yours), Armor (that is a **Boss**'s)
 What a **Hunter** is doing: roaming, curious about something it heard or lost, or angry at something it sees.
 
 **Prey**:
-The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. That of an **Exploder** is whoever has lit its **Fuse**. The **Ghost** has none: it goes for whoever is nearest at each pause.
+The player a **Hunter** or a **Dasher** is after. It keeps to them until it loses them, whatever their **Partner** does. That of an **Exploder** is whoever has lit its **Fuse**. A **Ghost** has one player it is after all the time.
 _Avoid_: Target, victim
 
 **Bounce**:

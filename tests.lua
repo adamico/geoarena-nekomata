@@ -108,6 +108,11 @@ local function own(round, cells)
   for _, cell in ipairs(cells) do round.board:claim(cell.x, cell.y) end
 end
 
+-- The only Ghost there is, after the first player or the one with that `number`.
+local function add_ghost(round, x, y, number)
+  round.ghosts = { Ghost.new(x, y, round.players[number or 1]) }
+end
+
 local function add_hunter(round, x, y)
   local hunter = Hunter.new(x, y)
   hunter.target_x, hunter.target_y = x, y
@@ -3696,7 +3701,7 @@ tests["the third Stomp on your Ground destroys the Boss, and its Door is where i
   round.spawn_wait = 0
   run(round, 130)
   equal(#round.monsters + #round.warnings, 0, "Monsters after it")
-  equal(round.ghost, nil, "Ghost")
+  equal(#round.ghosts, 0, "Ghost")
   equal(round.players[1].size, 2, "size after a while")
   equal(round.outcome, nil, "outcome before you leave")
   leave(round)
@@ -3922,7 +3927,7 @@ tests["you can capture everything for more Shards, and still leave"] = function(
   end
   equal(round.board:share(), 1, "Share")
   equal(round.players[1].bar.lit ~= before, true, "Shards collected")
-  round.ghost, round.overtime = nil, 0
+  round.ghosts, round.overtime = {}, 0
   leave(round)
   equal(round.outcome, "cleared", "outcome")
 end
@@ -3974,20 +3979,20 @@ tests["the Ghost comes some time after the Goal, found or not, with a warning"] 
     local round = door_round(18, 10)
     if found then round.board:claim(18, 10) end
     round.board:claim(2, 2)
-    equal(saw(round, Tuning.hurry_time - 1, {}, "hurry"), false, "an early warning")
+    equal(saw(round, (Tuning.ghost_times[1] - Tuning.hurry_lead) - 1, {}, "hurry"), false, "an early warning")
     equal(saw(round, 2, {}, "hurry"), true, "the warning")
-    equal(round.ghost, nil, "Ghost before its time")
-    equal(saw(round, Tuning.ghost_time - Tuning.hurry_time, {}, "ghost_came"), true, "Ghost")
-    equal(round.ghost.x .. "," .. round.ghost.y, "17.5,9.5", "where it comes in")
+    equal(#round.ghosts, 0, "Ghost before its time")
+    equal(saw(round, Tuning.hurry_lead, {}, "ghost_came"), true, "Ghost")
+    equal(round.ghosts[1].x .. "," .. round.ghosts[1].y, "17.5,9.5", "where it comes in")
   end
 end
 
 -- A round with the Ghost in it at (x, y), about to look for you.
 local function ghost_round(x, y, definition)
   local round = door_round(18, 10, definition)
-  round.overtime = Tuning.ghost_time
-  round.ghost = Ghost.new(x, y)
-  round.ghost.wait = 0
+  round.overtime = Tuning.ghost_times[1]
+  add_ghost(round, x, y)
+  round.ghosts[1].wait = 0
   return round
 end
 
@@ -3999,14 +4004,14 @@ tests["the Ghost never moves diagonally, pauses, and gets faster"] = function()
     -- Always somewhere else, across the pits and never reached.
     if i % 90 == 0 then stand(round, i % 180 == 0 and 2 or 16, i % 360 < 180 and 2 or 9) end
     round.players[1].invulnerable = 1
-    local x, y = round.ghost.x, round.ghost.y
+    local x, y = round.ghosts[1].x, round.ghosts[1].y
     round:update(DT, intent())
-    local dx, dy = math.abs(round.ghost.x - x), math.abs(round.ghost.y - y)
+    local dx, dy = math.abs(round.ghosts[1].x - x), math.abs(round.ghosts[1].y - y)
     equal(dx == 0 or dy == 0, true, "along one axis")
-    if round.ghost.mood == "sliding" and last_mood == "sliding" then
-      speeds[round.ghost.slides] = math.max(speeds[round.ghost.slides] or 0, dx + dy)
+    if round.ghosts[1].mood == "sliding" and last_mood == "sliding" then
+      speeds[round.ghosts[1].slides] = math.max(speeds[round.ghosts[1].slides] or 0, dx + dy)
     end
-    last_mood = round.ghost.mood
+    last_mood = round.ghosts[1].mood
   end
   equal(#speeds > 8, true, "slides")
   for i = 2, #speeds do equal(speeds[i] > speeds[i - 1], true, "faster on slide " .. i) end
@@ -4016,8 +4021,8 @@ tests["the Ghost goes where you were, not where you are"] = function()
   local round = ghost_round(17.5, 1.5)
   round:update(DT, intent())
   stand(round, 9, 9)
-  while round.ghost.mood == "sliding" do round:update(DT, intent()) end
-  equal(round.ghost.x .. "," .. round.ghost.y, "1.5,1.5", "where it stops")
+  while round.ghosts[1].mood == "sliding" do round:update(DT, intent()) end
+  equal(round.ghosts[1].x .. "," .. round.ghosts[1].y, "1.5,1.5", "where it stops")
 end
 
 tests["the Ghost takes a Life on your own Ground, whatever you have"] = function()
@@ -4030,9 +4035,38 @@ tests["the Ghost takes a Life on your own Ground, whatever you have"] = function
   equal(round.lives, 2, "Lives")
   equal(round.players[1].size, Forms.DOT, "size")
   equal(round.players[1].shields, 0, "Shields")
-  equal(round.ghost, nil, "Ghost after it")
+  equal(#round.ghosts, 0, "Ghost after it")
   equal(round.overtime < 1, true, "the clock starts again")
   equal(round.board.door, door, "the Door stays")
+end
+
+-- Seconds until the Round tells of `name`, while you stand still on your Ground.
+local function seconds_until(round, name)
+  for i = 1, util.round(100 / DT) do
+    if saw(round, DT, {}, name) then return util.round(i * DT) end
+  end
+end
+
+tests["each Life the Ghost takes makes it come back sooner, with its warning, on that Board"] = function()
+  local round = door_round(18, 10)
+  round.lives = 9
+  for visit, expected in ipairs({ 60, 30, 15, 15 }) do
+    equal(seconds_until(round, "hurry"), expected - 10, "the warning before visit " .. visit)
+    equal(seconds_until(round, "ghost_came"), 10, "from the warning to visit " .. visit)
+    round.players[1].invulnerable = 0
+    equal(saw(round, 20, {}, "lost_life"), true, "a lost Life")
+    round.overtime = 0
+  end
+  equal(door_round(18, 10):ghost_time(), 60, "on another Board")
+end
+
+tests["a Life lost to anything else starts the Ghost's clock again as long as it was"] = function()
+  local round = door_round(18, 10)
+  round.ghost_lives, round.overtime = 1, 25
+  round:hurt_player(round.players[1], nil, "hunter")
+  equal(round.lives, 2, "Lives")
+  equal(round.overtime, 0, "the clock")
+  equal(round:ghost_time(), 30, "until the Ghost")
 end
 
 tests["the Ghost can't hurt you while you are Invulnerable, and nothing stops it"] = function()
@@ -4041,7 +4075,7 @@ tests["the Ghost can't hurt you while you are Invulnerable, and nothing stops it
   round.players[1].ranks.laser = 1
   run(round, 1.3, { aim_x = 1 })
   equal(round.lives, 3, "Lives while Invulnerable")
-  equal(round.ghost ~= nil, true, "Ghost after your shots")
+  equal(#round.ghosts, 1, "Ghost after your shots")
   run(round, 0.3)
   equal(round.lives, 2, "Lives after")
 end
@@ -4106,7 +4140,7 @@ end
 
 tests["score: every Capture is Daring while the Ghost is there"] = function()
   local round = ghost_round(17.5, 9.5)
-  round.ghost.update = function() end -- it stays there
+  round.ghosts[1].update = function() end -- it stays there
   stand(round, 14, 8)
   finish_capture(round)
   equal(round.points, 20, "Points of a Dot")
@@ -4454,11 +4488,11 @@ tests["the music of a board follows your share, then the clock after the goal"] 
   end
   round.overtime = 0
   expect("search", "after the goal")
-  round.overtime = Tuning.hurry_time
+  round.overtime = (Tuning.ghost_times[1] - Tuning.hurry_lead)
   expect("hurry", "at the warning")
-  round.ghost = {}
+  round.ghosts = { {} }
   expect("ghost", "with the ghost")
-  round.ghost, round.overtime = nil, 0
+  round.ghosts, round.overtime = {}, 0
   expect("search", "once it took a life")
 end
 
@@ -5348,7 +5382,7 @@ tests["nothing hurts whoever is out, or finds a Shard under them"] = function()
   table.insert(round.drops, { x = 9, y = 9 })
   round.board:erase({ { x = 9, y = 9 } })
   add_hunter(round, 8.5, 8.5)
-  round.ghost = Ghost.new(8.5, 8.5)
+  add_ghost(round, 8.5, 8.5, 2)
   run(round, 0.3)
   equal(round.lives, 5, "Lives")
   equal(round.stats.hits, 0, "Hits")
@@ -5373,9 +5407,9 @@ tests["new Monsters, Shards and the Ghost keep their distance only from whoever 
   end
   equal(near_door.warning, true, "a Monster near the Door")
   equal(near_door.shard, true, "a shard near the Door")
-  round.overtime = Tuning.ghost_time
+  round.overtime = Tuning.ghost_times[1]
   round:update(DT, intent(), intent())
-  equal(round.ghost.x .. "," .. round.ghost.y, "17.5,9.5", "where the Ghost comes in")
+  equal(round.ghosts[1].x .. "," .. round.ghosts[1].y, "17.5,9.5", "where the Ghost comes in")
 end
 
 tests["the Door hides away from both players, whoever reaches the Goal"] = function()
@@ -5426,37 +5460,43 @@ tests["the Run ends if the last Life is lost while your Partner is out"] = funct
   end
 end
 
--- Where the Ghost goes with its next slide: "x,y".
-local function next_slide(round)
-  local ghost, slides = round.ghost, round.ghost.slides
-  while ghost.slides == slides do round:update(DT, intent(), intent()) end
-  return ghost.to_x .. "," .. ghost.to_y
-end
-
-tests["the Ghost goes for the nearest player who isn't out each time a pause ends"] = function()
+tests["each player has a Ghost that comes after them alone, until they are out"] = function()
   local round, first, second = door_round_for_two(9, 9, 13, 3)
-  round.ghost = Ghost.new(8.5, 2.5)
-  equal(next_slide(round), "12.5,2.5", "towards the second, who is nearer")
-  first:place(9, 4)
-  second:place(18, 10)
-  equal(round.ghost.to_x, 12.5, "it doesn't change its mind while it slides")
-  while round.ghost.mood == "sliding" do round:update(DT, intent(), intent()) end
-  equal(next_slide(round), "8.5,2.5", "towards the first, who is nearer now")
+  round.lives, round.overtime = 9, Tuning.ghost_times[1]
+  round:update(DT, intent(), intent())
+  equal(#round.ghosts, 2, "Ghosts")
+  local a, b = round.ghosts[1], round.ghosts[2]
+  equal(util.vec_dist(a, b) > 5, true, "they come in far from each other")
+  equal(a.player.number .. b.player.number, "12", "whom they are after")
+  for i = 1, 60 * 20 do
+    -- Each stands nearer to the other's Ghost than to their own, where they can.
+    if i % 60 == 0 then first:place(i % 120 == 0 and 3 or 15, 9) second:place(i % 120 == 0 and 15 or 3, 3) end
+    first.invulnerable, second.invulnerable = 1, 1
+    local slides = { a.slides, b.slides }
+    round:update(DT, intent(), intent())
+    for number, ghost in ipairs({ a, b }) do
+      local player = round.players[number]
+      if ghost.slides > slides[number] then
+        equal(ghost.to_x == player.x - 0.5 or ghost.to_y == player.y - 0.5, true, "level with their player")
+      end
+    end
+  end
   first:place(9, 9)
-  equal(who(round, 1.1, "got_out", { capture = true }), 1, "who is out before it gets there")
-  while round.ghost.mood == "sliding" do round:update(DT, intent(), intent()) end
-  equal(next_slide(round), "17.5,2.5", "towards the second, with the first out")
+  equal(who(round, 1.1, "got_out", { capture = true }), 1, "who is out")
+  equal(#round.ghosts, 1, "Ghosts with the first out")
+  equal(round.ghosts[1], b, "the one that is left")
 end
 
 tests["the Ghost's touch costs a shared Life and starts its clock again for both"] = function()
-  for number = 1, 2 do
+  for case, touched_by in ipairs({ 1, 2, 2, 1 }) do -- their own, then that of their Partner
+    local number = (case - 1) % 2 + 1
     local round = door_round_for_two(5, 5, 12, 5)
     local player = round.players[number]
-    round.overtime = Tuning.ghost_time
-    round.ghost = Ghost.new(player.x - 0.5, player.y - 0.5)
+    round.overtime = Tuning.ghost_times[1]
+    add_ghost(round, player.x - 0.5, player.y - 0.5, touched_by)
     equal(who(round, 0.1, "lost_life"), number, "who is touched")
     equal(round.lives, 4, "Lives")
-    equal(round.ghost, nil, "Ghost")
+    equal(#round.ghosts, 0, "Ghost")
     equal(round.overtime < 1, true, "the clock starts again")
     round.players[3 - number].invulnerable = 0
     run(round, 1)
@@ -8314,7 +8354,7 @@ end
 tests["the CPU stays while you Capture, also with the Door found and the Ghost there"] = function()
   local round, cpu_body = round_with_door()
   local you, cpu, left_at = round.players[1], Cpu.new(), nil
-  round.overtime = Tuning.ghost_time
+  round.overtime = Tuning.ghost_times[1]
   you:place(4, 5)
   play_with_cpu(round, 12, { capture = true }, function(time)
     you.invulnerable = 1
@@ -8331,7 +8371,7 @@ tests["the CPU gets out of the Ghost's way while it looks for the Door"] = funct
     round.players[1].is_out = true
     round.board:erase({ { x = 12, y = 5 } })
     round.board.door = { x = 1, y = 9 }
-    round.overtime = Tuning.ghost_time
+    round.overtime = Tuning.ghost_times[1]
     cpu_body:place(16, y)
     local time = play_with_cpu(round, 18, {}, function()
       return round.lives < 5 or round.board:is_door_found()
@@ -8346,7 +8386,8 @@ tests["the CPU leaves past the Ghost once you are Out"] = function()
     local round = round_with_door()
     round.players[1].is_out = true
     round.players[2]:place(x, 9)
-    round.overtime, round.ghost = Tuning.ghost_time, Ghost.new(13.5, 2.5)
+    round.overtime = Tuning.ghost_times[1]
+    add_ghost(round, 13.5, 2.5, 2)
     local time = play_with_cpu(round, 20, {}, function() return round.outcome end)
     equal(round.outcome, "cleared", "from column " .. x)
     equal(round.lives, 5, ("Lives after %.1f seconds from column %d"):format(time, x))
@@ -8453,15 +8494,17 @@ tests["what is hidden changes nothing the CPU does"] = function()
 end
 
 tests["the CPU finds the Door, waits for you, and leaves after you, also with the Ghost there"] = function()
-  for _, overtime in ipairs({ 0, Tuning.ghost_time }) do
+  for _, overtime in ipairs({ 0, Tuning.ghost_times[1] }) do
     local round, cpu_body = search_round(9, 3)
     local you, cpu = round.players[1], Cpu.new()
     round.overtime = overtime
-    play_with_cpu(round, 30, {}, function()
+    -- Its own Ghost takes a Life from it on the way, which costs time.
+    play_with_cpu(round, 45, {}, function()
       you.invulnerable = 1
       return round.board:is_door_found()
     end, cpu)
     equal(round.board:is_door_found(), true, "it found the Door")
+    local lives = round.lives
     play_with_cpu(round, 5, {}, function() you.invulnerable = 1 end, cpu)
     equal(cpu_body.is_out, false, "is it Out before you")
     if cpu_body:covers(3, 5) then cpu_body:place(6, 5) end
@@ -8469,7 +8512,7 @@ tests["the CPU finds the Door, waits for you, and leaves after you, also with th
     local time = play_with_cpu(round, 25, { capture = true }, function() return round.outcome end, cpu)
     equal(you.is_out, true, "are you Out")
     equal(round.outcome, "cleared", "the Board")
-    equal(round.lives, 5, ("Lives after %.1f seconds"):format(time))
+    equal(round.lives, lives, ("Lives after %.1f seconds"):format(time))
   end
 end
 
@@ -9024,12 +9067,12 @@ tests["what the CPU says doesn't hide the Ghost, nor where it slides"] = functio
   for _, spot in ipairs({ { 8.5, 3.2 }, { 8.5, 5.8 }, { 10.2, 4.5 }, { 6.8, 4.5 } }) do
     local round = round_with_cpu_at(9, 5)
     local juice, x, y = Feedback.new(), spot[1], spot[2]
-    round.ghost = Ghost.new(x, y)
+    add_ghost(round, x, y)
     CpuWords.update(juice, round, "lure", DT)
     equal(juice.words.at ~= nil, true, "it finds a place")
     equal(is_clear(juice.words, x, y), true, ("clear of the Ghost at %.1f,%.1f"):format(x, y))
-    round.ghost = Ghost.new(1.5, y)
-    round.ghost:slide_towards(16.5, y)
+    add_ghost(round, 1.5, y)
+    round.ghosts[1]:slide_towards(16.5, y)
     CpuWords.update(juice, round, nil, DT)
     for way_x = 1.5, 16.5 do
       equal(is_clear(juice.words, way_x, y), true, ("clear of its slide at %.1f,%.1f"):format(way_x, y))

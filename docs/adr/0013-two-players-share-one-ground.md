@@ -21,6 +21,10 @@ hold still.
 The ghost is the exception to keeping a target. It goes for whoever is nearest at each
 pause, or the other player could capture in peace for ever.
 
+Changed by Andrea on 2027-01-02: the ghost should chase both players. Each now has their
+own, in their color, that comes after them alone. Either ghost's touch costs whoever it
+touches a shared life and sends both away, and one leaves with its player.
+
 This is a design. It is first built as a test page with the first board, apart from the
 game, and Andrea decides after playing it with someone. It has to answer one
 question: do the two talk and plan together, as in "I'll lure it, you capture"? If each

@@ -98,7 +98,8 @@ local function begin(definition, starts, players, lives)
     calm = false, -- is the Boss destroyed? Then nothing can hurt you any more
     was_door_found = false, -- a moment ago
     overtime = nil, -- seconds since the Goal, or since you lost a Life after it
-    ghost = nil,
+    ghosts = {}, -- one for each player inside, or none
+    ghost_lives = 0, -- how many Lives they have taken on this Board
     warnings = {}, -- where a Monster is about to appear
     shots = {},
     glints = Glints.new(),
@@ -297,7 +298,7 @@ function Round:hide_new_shards(captured)
 end
 
 function Round:is_hunted()
-  if self.ghost then return true end
+  if #self.ghosts > 0 then return true end
   for _, monster in ipairs(self.monsters) do
     if AFTER_YOU[monster.mood] then return true end
   end
@@ -395,6 +396,7 @@ function Round:update_leaving(dt, player, intent, firing)
   if player.leaving < 1 then return end
   if #self:players_inside() > 1 then
     player.is_out = true
+    remove_where(self.ghosts, function(ghost) return ghost.player == player end)
     self:emit_at(player, "got_out")
     return
   end
@@ -568,7 +570,8 @@ function Round:hurt_player(player, killer, from)
       self:collect_shard(player, player.start_x - 0.5, player.start_y - 0.5)
     end
     if self.overtime then self.overtime = 0 end
-    self.ghost = nil
+    if killer == "ghost" then self.ghost_lives = self.ghost_lives + 1 end
+    self.ghosts = {}
     if self.boss then self.boss:life_lost(self, player) end
     if self.lives <= 0 then self.outcome = "lost" end
   end
@@ -964,38 +967,52 @@ function Round:update_spawns(dt)
   if kind then self:warn_of_monster(kind) end
 end
 
--- The cell at the edge of the board that is farthest from you.
+-- The cell at the edge of the board that is farthest from everybody, and from the Ghosts there are.
 function Round:farthest_edge()
   local farthest, best_x, best_y = -1, nil, nil
   for y = 0.5, Board.ROWS do
     for x = 0.5, Board.COLS do
       local at_edge = x < 1 or y < 1 or x > Board.COLS - 1 or y > Board.ROWS - 1
       local _, distance = self:nearest_player(x, y)
+      for _, ghost in ipairs(self.ghosts) do distance = math.min(distance, util.vec_dist(ghost, { x = x, y = y })) end
       if at_edge and distance > farthest then farthest, best_x, best_y = distance, x, y end
     end
   end
   return best_x, best_y
 end
 
--- The clock that runs from the Goal on, and the Ghost at its end. Its touch hurts you
--- on your own ground too.
+-- When the Ghost comes, on the clock below. Sooner after each Life it took: else losing
+-- one to it would buy time to look for shards.
+function Round:ghost_time()
+  return Tuning.ghost_times[math.min(self.ghost_lives + 1, #Tuning.ghost_times)]
+end
+
+function Round:hurry_time()
+  return self:ghost_time() - Tuning.hurry_lead
+end
+
+-- The clock that runs from the Goal on, and the Ghosts at its end, one after each player. Their
+-- touch hurts you on your own ground too, also that of your Partner's.
 function Round:update_overtime(dt)
   if not self.overtime then return end
   local before = self.overtime
   self.overtime = before + dt
-  if before < Tuning.hurry_time and self.overtime >= Tuning.hurry_time then self:emit("hurry") end
-  if not self.ghost then
-    if self.overtime < Tuning.ghost_time then return end
-    self.ghost = Ghost.new(self:farthest_edge())
-    self:emit("ghost_came", self.ghost.x, self.ghost.y)
+  if before < self:hurry_time() and self.overtime >= self:hurry_time() then self:emit("hurry") end
+  if #self.ghosts == 0 then
+    if self.overtime < self:ghost_time() then return end
+    for _, player in ipairs(self:players_inside()) do
+      local x, y = self:farthest_edge()
+      table.insert(self.ghosts, Ghost.new(x, y, player))
+    end
+    self:emit("ghost_came", self.ghosts[1].x, self.ghosts[1].y)
   end
-  local ghost = self.ghost
-  local target = self:nearest_player(ghost.x, ghost.y)
-  ghost:update(dt, target.x - 0.5, target.y - 0.5)
-  for _, player in ipairs(self:touched_players(ghost.x, ghost.y)) do
-    if player.invulnerable <= 0 then
-      self:hurt_player(player, "ghost")
-      return -- the Ghost is gone
+  for _, ghost in ipairs(self.ghosts) do
+    ghost:update(dt, ghost.player.x - 0.5, ghost.player.y - 0.5)
+    for _, player in ipairs(self:touched_players(ghost.x, ghost.y)) do
+      if player.invulnerable <= 0 then
+        self:hurt_player(player, "ghost")
+        return -- the Ghosts are gone
+      end
     end
   end
 end

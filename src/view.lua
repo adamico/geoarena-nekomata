@@ -435,21 +435,20 @@ local function draw_echoes(ghost, x, y, time)
 end
 
 -- What is left of a lost Dot: a hollow square, unlike any Monster. Its eye looks at
--- you while it pauses.
-local function draw_ghost(round)
-  local ghost, time = round.ghost, round.stats.time
-  if not ghost then return end
+-- whom it is after while it pauses, and for two its inner edge has their color.
+local function draw_ghost(ghost, round)
+  local time = round.stats.time
   local x, y = px(ghost.x), py(ghost.y)
   local at_x, at_y = ghost.to_x, ghost.to_y
   if ghost.mood == "pausing" then
-    local player = round:nearest_player(ghost.x, ghost.y)
-    at_x, at_y = player.x - 0.5, player.y - 0.5
+    at_x, at_y = ghost.player.x - 0.5, ghost.player.y - 0.5
   end
   draw_echoes(ghost, x, y, time)
   local left, top = util.round(x - GHOST_SIDE / 2), util.round(y - GHOST_SIDE / 2)
   gfx.rect_fill(left - 1, top - 1, GHOST_SIDE + 2, GHOST_SIDE + 2, gfx.COLOR_BLACK, 0.7)
   gfx.rect(left, top, GHOST_SIDE, GHOST_SIDE, TEXT)
-  gfx.rect(left + 1, top + 1, GHOST_SIDE - 2, GHOST_SIDE - 2, TEXT)
+  local inner = #round.players > 1 and BODY_COLORS[ghost.player.number] or TEXT
+  gfx.rect(left + 1, top + 1, GHOST_SIDE - 2, GHOST_SIDE - 2, inner)
   local look = util.vec_from_angle(math.atan(at_y - ghost.y, at_x - ghost.x), 2)
   gfx.rect_fill(left + 5 + util.round(look.x), top + 5 + util.round(look.y), 4, 4, DANGER)
 end
@@ -905,7 +904,7 @@ function View.draw(run, juice)
   draw_monsters(round, juice, false)
   draw_boss(round, juice, "body")
   draw_monsters(round, juice, true)
-  draw_ghost(round)
+  for _, ghost in ipairs(round.ghosts) do draw_ghost(ghost, round) end
   draw_boss(round, juice, "over_monsters")
   draw_heart_time(round)
   draw_hurry(juice.hurry)

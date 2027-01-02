@@ -73,7 +73,7 @@ function Sight.new()
     now = 0,
     views = {}, -- those taken since the one it knows, the oldest first
     felt = {}, -- cell index -> when it last had that cell of Ground under its body
-    moods = setmetatable({}, { __mode = "k" }), -- Monster or the Ghost -> { id, mood, since, x, y }, as last seen
+    moods = setmetatable({}, { __mode = "k" }), -- Monster or Ghost -> { id, mood, since, x, y }, as last seen
     monsters = 0, -- how many it has met
   }, Sight)
 end
@@ -126,15 +126,16 @@ local function monster_of(sight, monster, dt)
   }
 end
 
--- `slides` is how many slides it has begun, and it looks where the one it is in ends.
+-- `slides` is how many slides it has begun, and it looks where the one it is in ends. Its color tells
+-- whom it is after.
 local function ghost_of(sight, ghost)
-  if not ghost then return nil end
   local known = sight.moods[ghost] or {}
   sight.moods[ghost] = known
   if known.mood ~= ghost.mood then known.mood, known.since = ghost.mood, sight.now end
   return {
     x = ghost.x, y = ghost.y, mood = ghost.mood, mood_age = sight.now - known.since,
     to_x = ghost.to_x, to_y = ghost.to_y, slides = ghost.slides,
+    is_after_me = ghost.player.number == Seats.CPU,
   }
 end
 
@@ -159,10 +160,11 @@ local function take_view(sight, round, dt)
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
     lives = round.lives, overtime = round.overtime,
     partner = body_of(partner, board),
-    monsters = {}, warnings = {}, ghost = ghost_of(sight, round.ghost),
+    monsters = {}, warnings = {}, ghosts = {},
     hunter_speed = Tuning.hunter_chase_speed * round:hunter_speed(),
     events = deep_copy(round.events), -- all of them can be seen or heard
   }
+  for i, ghost in ipairs(round.ghosts) do view.ghosts[i] = ghost_of(sight, ghost) end
   for i, monster in ipairs(round.monsters) do view.monsters[i] = monster_of(sight, monster, dt) end
   for i, warning in ipairs(round.warnings) do
     view.warnings[i] = { x = warning.x, y = warning.y, left = warning.left }

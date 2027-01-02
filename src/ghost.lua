@@ -8,8 +8,10 @@ local Tuning = require("src.tuning")
 local Ghost = { kind = "ghost" }
 Ghost.__index = Ghost
 
-function Ghost.new(x, y)
+-- `player` is whom it is after: each has their own.
+function Ghost.new(x, y, player)
   return setmetatable({
+    player = player,
     x = x, y = y,
     mood = "pausing", -- or "sliding"
     wait = Tuning.ghost_pause,
