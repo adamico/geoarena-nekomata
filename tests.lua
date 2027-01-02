@@ -3781,11 +3781,17 @@ tests["the Capture that reaches the Goal gives the first reading"] = function()
   equal(detail_of(round, 2, { capture = true }, "searched") ~= nil, true, "a reading")
 end
 
--- With everything captured and nothing else around, does a whole press there leave?
-local function can_leave_from(definition, size, spot, door_x, door_y)
+-- A Round with everything captured and nothing else around.
+local function empty_round(definition)
   local round = Round.new(definition)
   round.monsters, round.boss, round.spawn_wait = {}, nil, 1e9
   own_first(round, 180)
+  return round
+end
+
+-- Does a whole press there leave that Round? It can be asked again for other spots, as nothing else of it changes.
+local function can_leave_from(round, size, spot, door_x, door_y)
+  round.outcome = nil
   round.board.door = { x = door_x, y = door_y }
   stand(round, spot.x, spot.y, size)
   round.players[1].rotation = spot.rotation
@@ -3854,6 +3860,7 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
     for size = Forms.DOT, Forms.SQUARE do
       local round = Round.new(definition)
       local board, player = round.board, round.players[1]
+      local to_leave = empty_round(definition)
       -- Walk and turn everywhere, and note a spot from which each Cell is covered.
       local spots, seen, queue = {}, {}, {}
       local function arrive()
@@ -3884,7 +3891,7 @@ tests["any Form can walk to a Door on any Cell and leave, whatever the Board"] =
             local what = Forms.name(size) .. " at " .. x .. "," .. y .. " of Board " .. place
             local spot = spots[board:index(x, y)]
             if not spot then error("out of reach: " .. what) end
-            equal(can_leave_from(definition, size, spot, x, y), true, what)
+            equal(can_leave_from(to_leave, size, spot, x, y), true, what)
           end
         end
       end
@@ -4631,21 +4638,52 @@ tests["two players capture in different places at once, and either's Ground make
   equal(first:is_safe(round.board) and second:is_safe(round.board), true, "each is Safe on the other's Ground")
 end
 
-tests["a Run for two goes on to Board 2, where each keeps a Power of their own, and ends there"] = function()
+tests["a Run for two plays all of World 1, where each keeps a Power of their own twice, and ends there"] = function()
   local game = Run.new(2)
   local first, second = game.round.players[1], game.round.players[2]
-  for _, player in ipairs({ first, second }) do
-    for power in pairs(player.ranks) do player.ranks[power] = Tuning.max_rank end
-    equal(player:has_choice(), true, "Ranks to lose")
+  local function buy_all()
+    for _, player in ipairs({ first, second }) do
+      for power in pairs(player.ranks) do player.ranks[power] = Tuning.max_rank end
+      equal(player:has_choice(), true, "Ranks to lose")
+    end
   end
+  buy_all()
+  game.round.lives = 4
   game.round.outcome = "cleared"
   equal(game:outcome(), "board_cleared", "after Board 1")
   game:advance("speed", "laser")
   equal(#game.round.players, 2, "players")
-  equal(first.ranks.speed .. first.ranks.capture .. first.ranks.laser, "311", "Ranks of the first")
-  equal(second.ranks.speed .. second.ranks.capture .. second.ranks.laser, "113", "Ranks of the second")
+  equal(ranks_of(first) .. " " .. ranks_of(second), "311 113", "Ranks on Board 2")
+  buy_all()
+  game.round.lives = 3
   game.round.outcome = "cleared"
-  equal(game:outcome(), "run_cleared", "after Board 2")
+  equal(game:outcome(), "board_cleared", "after Board 2")
+  game:advance("capture", "speed")
+  equal(game.round.boss.kind, "stomper", "the Boss of Board 3")
+  equal(ranks_of(first) .. " " .. ranks_of(second), "232 322", "Ranks on Board 3")
+  equal(game.round.lives, 3, "Lives on Board 3")
+  game.round.outcome = "cleared"
+  equal(game:outcome(), "run_cleared", "after Board 3")
+end
+
+tests["for two, no Life lost to the Stomper takes a Secured Rank from either"] = function()
+  local game = Run.new(2)
+  for _, player in ipairs(game.round.players) do player.ranks = { speed = 2, capture = 3, laser = 1 } end
+  for _ = 1, 2 do
+    game.round.outcome = "cleared"
+    game:advance("capture", "capture")
+  end
+  local round = game.round
+  for _, player in ipairs(round.players) do player.ranks = { speed = 2, capture = 3, laser = 1 } end
+  for _ = 1, 2 do
+    for number, player in ipairs(round.players) do
+      player:place(7 + number, 5)
+      player.invulnerable = 0
+    end
+    round:stomp()
+  end
+  equal(round.lives, 1, "Lives")
+  equal(ranks_of(round.players[1]) .. " " .. ranks_of(round.players[2]), "221 221", "Ranks")
 end
 
 tests["a Capture silences only the laser of whoever makes it"] = function()
@@ -8516,6 +8554,30 @@ tests["the CPU finds the Door, waits for you, and leaves after you, also with th
   end
 end
 
+tests["the CPU finds the Door in the crater of the Stomper, waits for you, and leaves after you"] = function()
+  for seed = 1, 4 do
+    math.randomseed(seed)
+    local round = Round.new(Boards[3], 2)
+    local you, cpu_body, boss, cpu = round.players[1], round.players[2], round.boss, Cpu.new()
+    play_with_cpu(round, 1, {}, nil, cpu)
+    round.board.armor = 0
+    boss.x, boss.y, boss.from_x, boss.from_y, boss.toughness = 3, 4, 3, 4, 1
+    own(round, boss:cells())
+    round:stomp()
+    equal(round.calm, true, "the last blow")
+    local time = play_with_cpu(round, 30, {}, function() return round.board:is_door_found() end, cpu)
+    equal(time < 20, true, ("it found the Door within 20 seconds, not %.1f"):format(time))
+    play_with_cpu(round, 5, {}, nil, cpu)
+    equal(cpu_body.is_out, false, "is it Out before you")
+    local door = round.board.door
+    if cpu_body:covers(door.x, door.y) then cpu_body:place(door.x + 5, door.y) end
+    you:place(door.x, door.y)
+    play_with_cpu(round, 15, { capture = true }, function() return round.outcome end, cpu)
+    equal(you.is_out, true, "are you Out")
+    equal(round.outcome, "cleared", "the Board")
+  end
+end
+
 -- What the CPU does for 8 seconds after the Goal, with the Door at that cell, while you Capture one Cell: one entry
 -- for each update. The second value has what the Captures of either of you told in each.
 local function search_steps(door)
@@ -9342,11 +9404,855 @@ tests["for two, the Rival Shoves whoever is on Blight, but nobody into their Par
   equal(round.stats.hits, 2, "Hits by one shot")
 end
 
+-- A quiet round for two against the Stomper, whose shadow has just shown with its top left cell on (x, y).
+-- You are in your corner, and the CPU has its body at (cpu_x, cpu_y) in that Form.
+local function shadow_round(x, y, cpu_x, cpu_y, size)
+  local round = Round.new(Boards[3], 2)
+  round.spawn_wait = math.huge
+  round.board.armor = 0 -- open
+  local boss, cpu_body = round.boss, round.players[2]
+  while boss.mood ~= "aloft" do round:update(DT, intent(), intent()) end
+  boss.x, boss.y, boss.from_x, boss.from_y = x, y, x, y
+  cpu_body:place(cpu_x, cpu_y)
+  cpu_body.size = size or Forms.DOT
+  return round, cpu_body
+end
+
+local AFTER_WAVE = Tuning.stomper_shadow[1] + 2.2 -- seconds from the first shadow until its Shockwave is over
+
+-- All is Ground but these cells, which have cracked.
+local function own_all_but(round, cracked)
+  own(round, all_cells())
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+end
+
+tests["the CPU is clear of a shadow and its red paths when the Stomp comes, also on Ground and in any Form"] = function()
+  local spots = { { 9, 5 }, { 10, 6 }, { 8, 9 }, { 10, 2 }, { 4, 5 }, { 15, 6 } } -- below the shadow, and in each path
+  for size = Forms.DOT, Forms.SQUARE do
+    for i, spot in ipairs(spots) do
+      local is_ground = (size + i) % 2 == 0
+      local round = shadow_round(8, 4, spot[1], spot[2], size)
+      if is_ground then own_all_but(round, { { x = 9, y = 5 } }) end
+      play_with_cpu(round, AFTER_WAVE)
+      equal(round.boss.toughness, 3, "toughness")
+      equal(round.stats.hits, 0, ("Hits as a %s from spot %d, %s"):format(Forms.name(size), i, is_ground and "Ground" or "free"))
+    end
+  end
+end
+
+tests["after the last blow the CPU goes straight into the crater, with no Stomp to keep clear of any more"] = function()
+  local round, cpu_body = shadow_round(8, 4, 15, 9)
+  local boss, cpu = round.boss, Cpu.new()
+  own_all_but(round, {})
+  boss.toughness = 1
+  play_with_cpu(round, AFTER_WAVE, {}, function() return round.calm end, cpu)
+  equal(round.calm, true, "the last blow")
+  local time = play_with_cpu(round, 6, {}, function()
+    return boss:covers(cpu_body.x, cpu_body.y) and cpu_body.capturing
+  end, cpu)
+  equal(time < 4, true, ("it Captures there within 4 seconds, not %.1f"):format(time))
+  equal(round.stats.hits, 0, "Hits")
+end
+
+tests["the CPU stays on its Ground in a red path only if the shadow will be filled in time"] = function()
+  -- One Cell is missing under the shadow, where you stand, and there is nothing else to Capture.
+  local function play(your_capture, limit)
+    local round, cpu_body = shadow_round(8, 4, 15, 5)
+    own_all_but(round, {})
+    round.board:erase({ { x = 8, y = 4 } })
+    round.players[1]:place(8, 4)
+    round.boss.wait = limit
+    local has_left = false
+    play_with_cpu(round, limit, { capture = your_capture }, function()
+      has_left = has_left or cpu_body.y < 4 or cpu_body.y > 7
+    end)
+    return has_left, round
+  end
+  local has_left, round = play(true, 3.3)
+  equal(has_left, false, "it goes while you fill the last Cell")
+  equal(round.stats.hits, 0, "Hits")
+  has_left = play(false, 3.3)
+  equal(has_left, true, "it goes while you only stand there")
+end
+
+tests["the CPU doesn't count on a Capture of yours that comes too late"] = function()
+  local round, cpu_body = shadow_round(8, 4, 15, 5)
+  own_all_but(round, {})
+  round.board:erase({ { x = 8, y = 4 } })
+  local you = round.players[1]
+  you:place(8, 4)
+  play_with_cpu(round, AFTER_WAVE, nil, function(time)
+    you.invulnerable = 1
+    if time > 1.9 then you.capturing = true end
+  end)
+  equal(round.boss.toughness, 3, "toughness")
+  equal(round.stats.hits, 0, "Hits")
+  equal(cpu_body.y < 4 or cpu_body.y > 7, true, "it is out of the path")
+end
+
+tests["the CPU leaves its Ground in a red path before the front of a Shockwave gets there"] = function()
+  for _, spot in ipairs({ { 18, 5 }, { 1, 6 }, { 17, 7 } }) do -- the Stomp comes before it has seen anything
+    local round, cpu_body = shadow_round(8, 4, spot[1], spot[2])
+    own_all_but(round, { { x = 9, y = 5 } })
+    round.boss.wait = 0.01
+    play_with_cpu(round, 2)
+    equal(round.stats.hits, 0, ("Hits at %d,%d"):format(spot[1], spot[2]))
+    equal(cpu_body.y < 4 or cpu_body.y > 7 or cpu_body.x ~= spot[1], true, "it moved")
+  end
+end
+
+tests["a roaming Stomper doesn't touch the CPU"] = function()
+  for seed = 1, 4 do
+    for _, size in ipairs({ Forms.DOT, 4, Forms.SQUARE }) do
+      math.randomseed(seed)
+      local round = shadow_round(8, 4, 15, 9, size)
+      local boss, touched = round.boss, 0
+      boss.toughness, boss.wait = 1, 0.01 -- it is as fast as it gets
+      play_with_cpu(round, 12, {}, function()
+        if boss.mood == "roaming" then boss.roam_left = 3 end
+        for _, event in ipairs(round.events) do
+          if event.name == "lost_life" then touched = touched + 1 end
+        end
+      end)
+      equal(touched, 0, ("Lives lost with seed %d as a %s"):format(seed, Forms.name(size)))
+      equal(round.players[2].captured >= 5, true, "it still Captures, " .. round.players[2].captured)
+    end
+  end
+end
+
+local function saw_event(round, name)
+  for _, event in ipairs(round.events) do
+    if event.name == name then return true end
+  end
+  return false
+end
+
+-- What the CPU does against a Stomper that leaps off at once and was told `heard` and that it goes to (x, y): one
+-- entry for each update, and the update in which its shadow shows.
+local function steps_against(heard, x, y)
+  math.randomseed(5)
+  local round = shadow_round(8, 4, 15, 9)
+  local boss, cpu, steps, shown = round.boss, Cpu.new(), {}, nil
+  boss.wait = 0.01
+  for i = 1, 8 / DT do
+    if boss.mood == "roaming" then boss.heard, boss.wait, boss.roam_left = heard, 1, math.min(boss.roam_left, 2) end
+    if boss.mood == "leaping" then boss.target_x, boss.target_y = x, y end
+    local wish = cpu:intent(DT, round)
+    steps[i] = ("%s %s %s %s"):format(wish.move_x, wish.move_y, wish.turn, wish.capture)
+    round:update(DT, intent(), wish)
+    if saw_event(round, "loomed") then shown = i end
+  end
+  return steps, shown
+end
+
+tests["what the Stomper has heard and where it will come down changes nothing the CPU does until its shadow shows"] = function()
+  local steps, shown = steps_against({ x = 2, y = 2 }, 1, 1)
+  local changed = 0
+  for _, place in ipairs({ { 15, 7 }, { 14, 6 }, { 8, 4 }, { 15, 1 } }) do
+    local others, others_shown = steps_against({ x = place[1], y = place[2] }, place[1], place[2])
+    equal(others_shown, shown, "update in which the shadow shows")
+    local at = first_difference(steps, others)
+    equal(at == math.huge or at >= shown + 0.25 / DT, true, "it does the same before it can know")
+    if at < math.huge then changed = changed + 1 end
+  end
+  equal(changed >= 2, true, "and then goes another way, so many times: " .. changed)
+end
+
+tests["the CPU doesn't lure while the Stomper's shadow shows"] = function()
+  local function lures(with_shadow)
+    local round = shadow_round(14, 1, 14, 9)
+    if not with_shadow then
+      round.boss.mood, round.boss.wait = "arriving", math.huge
+    end
+    round.board.pressure = { { below = 1, hunter_speed = 0.7, interval = math.huge } }
+    stand(round, 3, 8, 4)
+    local changes, go_on = capture_a_row(round)
+    local cpu, has_lured = Cpu.new(), false
+    play_with_cpu(round, 0.5, changes, go_on, cpu)
+    add_hunter(round, 8.6, 5.2)
+    play_with_cpu(round, 2.3, changes, function()
+      go_on()
+      has_lured = has_lured or cpu.says == "lure"
+    end, cpu)
+    return has_lured
+  end
+  equal(lures(false), true, "it lures without a shadow")
+  equal(lures(true), false, "it lures with one")
+end
+
+tests["the CPU doesn't step into the Stomper that has just come down on its Ground"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    for _, x in ipairs({ 9, 10 }) do -- it is Safe there, until the Stomper pushes it out
+      local round = shadow_round(8, 4, x, 5, size)
+      own(round, round.boss:cells())
+      round.boss.wait = 1
+      play_with_cpu(round, 2.5)
+      equal(round.boss.toughness, 2, "toughness")
+      equal(round.stats.hits, 0, ("Hits as a %s from column %d"):format(Forms.name(size), x))
+    end
+  end
+end
+
+tests["the CPU buys no Piece that would stick out into the Stomper"] = function()
+  for _, spot in ipairs({ { 7, 5 }, { 12, 5 }, { 9, 3 }, { 10, 8 } }) do
+    local round, cpu_body = shadow_round(8, 4, spot[1], spot[2])
+    local boss, cpu = round.boss, Cpu.new()
+    round.board:erase(all_cells())
+    round.board:crack(all_cells()) -- so that it has nowhere to go
+    boss.mood, boss.wait, boss.roam_left = "roaming", math.huge, math.huge
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, "capture")
+    round.players[2].bar:advance()
+    play_with_cpu(round, 1.5, {}, nil, cpu)
+    equal(round.stats.hits .. "," .. cpu_body.size, "0,1", "Hits and size beside it")
+    boss.mood = "arriving"
+    play_with_cpu(round, 1.5, {}, nil, cpu)
+    equal(cpu_body.size, 2, "size once it is gone")
+  end
+end
+
+tests["Monsters in its way don't keep the CPU under a Stomp, whatever its Form and Shields are"] = function()
+  for _, size in ipairs({ Forms.DOT, 3 }) do
+    local round, cpu_body = shadow_round(8, 4, 10, 6, size)
+    cpu_body.shields = 1
+    for x = 6.5, 13, 2 do
+      for _, y in ipairs({ 2, 8.5 }) do add_hunter(round, x, y).update = function() end end
+    end
+    local killer
+    play_with_cpu(round, AFTER_WAVE, {}, function()
+      for _, event in ipairs(round.events) do
+        if event.name == "lost_life" then killer = killer or event.detail end
+      end
+    end)
+    equal(killer, nil, "what of the Stomper took a Life")
+  end
+end
+
+tests["with nothing to Capture, the CPU doesn't go to Ground that a Shockwave is about to cross"] = function()
+  for left = 2, 14 do -- tenths of a second until the Stomp
+    local round, cpu_body = shadow_round(14, 1, 18, 5)
+    round.players[1]:place(1, 10) -- clear of it
+    round.board:erase(all_cells())
+    own(round, { { x = 16, y = 10 }, { x = 17, y = 10 }, { x = 18, y = 1 } })
+    for _, cell in ipairs(all_cells()) do
+      if not round.board:owns(cell.x, cell.y) then round.board:crack({ cell }) end
+    end
+    local cpu = Cpu.new()
+    play_with_cpu(round, Tuning.stomper_shadow[1] - left / 10, {}, nil, cpu)
+    cpu_body:place(18, 5)
+    cpu_body.size, cpu_body.rotation = 2, 1 -- along the edge, clear of the path
+    play_with_cpu(round, left / 10 + 2, {}, nil, cpu)
+    equal(round.stats.hits, 0, ("Hits with %d tenths of a second left"):format(left))
+  end
+end
+
+tests["the CPU doesn't make room for you by going where a Stomp is about to come"] = function()
+  for left = 5, 12 do -- tenths of a second until the Stomp
+    local round, cpu_body = shadow_round(8, 4, 12, 3)
+    own_all_but(round, { { x = 8, y = 4 } })
+    local cpu, you = Cpu.new(), round.players[1]
+    play_with_cpu(round, Tuning.stomper_shadow[1] - left / 10, {}, nil, cpu)
+    you:place(13, 3)
+    cpu_body:place(12, 3)
+    play_with_cpu(round, left / 10 + 2, { move_x = -1 }, function() you.invulnerable = 1 end, cpu)
+    equal(round.stats.hits, 0, ("Hits with %d tenths of a second left"):format(left))
+  end
+end
+
+tests["the CPU doesn't step into the Stomper as it gets a Piece"] = function()
+  local grown = 0
+  for delay = 6, 24 do -- updates until its bar lights up, and the Stomper hops closer
+    local round, cpu_body = shadow_round(8, 4, 5, 5)
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait, boss.roam_left = "roaming", math.huge, math.huge
+    round.board:erase(all_cells())
+    round.board:crack(all_cells())
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, "capture")
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    round.board:mend_all()
+    for _, cell in ipairs(all_cells()) do
+      if cell.x ~= 6 or cell.y ~= 5 then round.board:crack({ cell }) end
+    end
+    play_with_cpu(round, delay * DT, {}, nil, cpu)
+    boss.x, boss.from_x = 7, 7
+    if round:is_under_boss(cpu_body) then error("it was too late") end
+    round.players[2].bar:advance()
+    play_with_cpu(round, 2, {}, nil, cpu)
+    if cpu_body.size == 2 then grown = grown + 1 end
+    equal(round.stats.hits, 0, ("Hits after %d updates"):format(delay))
+  end
+  equal(grown >= 5, true, "it got its Piece, so many times: " .. grown)
+end
+
+tests["the CPU ends a Capture that fills the shadow just in time"] = function()
+  local round, cpu_body = shadow_round(8, 4, 9, 5, Forms.SQUARE)
+  local boss, cpu = round.boss, Cpu.new()
+  boss.toughness = 1 -- a shadow shows for 2.5 seconds then, and a Square takes 2.4
+  boss.mood, boss.wait = "arriving", math.huge
+  own_all_but(round, cpu_body:cells())
+  round.board:mend_all()
+  play_with_cpu(round, 3, {}, function() return cpu_body.capturing end, cpu)
+  play_with_cpu(round, 0.25, {}, nil, cpu)
+  boss.mood, boss.wait = "aloft", Tuning.stomper_shadow[3]
+  play_with_cpu(round, 2.7, {}, nil, cpu)
+  equal(boss.toughness .. "," .. round.stats.hits, "0,0", "toughness and Hits")
+end
+
+-- A shadow on (8, 4) where all is Ground but these `missing` Cells, with the CPU at (cpu_x, cpu_y) and you at
+-- (x, y). Both of you Capture with that Rank. You can't be hurt.
+local function fill_round(missing, x, y, cpu_x, cpu_y, rank)
+  local round, cpu_body = shadow_round(8, 4, cpu_x, cpu_y)
+  own_all_but(round, missing)
+  round.board:mend_all()
+  for _, player in ipairs(round.players) do player.ranks.capture = rank or 2 end
+  round.players[1]:place(x, y)
+  round.players[1].invulnerable = math.huge
+  return round, cpu_body
+end
+
+-- Holds the capture button, and goes one Cell down as soon as there is nothing more to Capture, `steps` times.
+local function capture_down(round, steps)
+  local you, changes = round.players[1], { capture = true }
+  return changes, function()
+    local is_done = steps > 0 and not you:is_moving() and not round.board:can_capture(you:cells())
+    if is_done then steps = steps - 1 end
+    changes.move_y = is_done and 1 or 0
+  end
+end
+
+local TWO_SIDES = { { x = 8, y = 5 }, { x = 8, y = 6 }, { x = 11, y = 5 }, { x = 11, y = 6 } }
+
+tests["while you Capture one half of a shadow the CPU takes the other, and the Stomper is hurt"] = function()
+  for _, x in ipairs({ 8, 11 }) do
+    local round, cpu_body = fill_round(TWO_SIDES, x, 5, 10, 3)
+    local other = 19 - x
+    local changes, go_on = capture_down(round, 1)
+    play_with_cpu(round, AFTER_WAVE, changes, function()
+      go_on()
+      if round.boss.mood ~= "aloft" then changes.capture = false return end
+      equal(cpu_body.capturing and cpu_body.x == x, false, "it Captures on your side")
+    end)
+    equal(round.boss.toughness, 2, "toughness with you in column " .. x)
+    equal(cpu_body.captured >= 2, true, "it Captured column " .. other)
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["under the shadow the CPU begins with the Cell farthest from you"] = function()
+  local row = { { x = 8, y = 5 }, { x = 10, y = 5 }, { x = 11, y = 5 } }
+  for _, case in ipairs({ { you = 8, cpu = 9, first = 11 }, { you = 11, cpu = 10, first = 8 } }) do
+    local round, cpu_body = fill_round(row, case.you, 5, case.cpu, 7)
+    local first
+    play_with_cpu(round, 2, { capture = true }, function()
+      if cpu_body.capturing then first = cpu_body.x end
+      return first ~= nil
+    end)
+    equal(first, case.first, "column it begins with, with you in column " .. case.you)
+  end
+end
+
+-- Is that body clear of the shadow on (8, 4) and of its red paths?
+local function is_clear_of_paths(body)
+  for _, cell in ipairs(body:cells()) do
+    if cell.x >= 8 and cell.x <= 11 or cell.y >= 4 and cell.y <= 7 then return false end
+  end
+  return true
+end
+
+-- Plays until just before the Stomp. Returns whether the CPU Captured below the shadow, and whether it is clear of it.
+local function fills_until_stomp(round, changes, watch, cpu)
+  local cpu_body, has_filled = round.players[2], false
+  play_with_cpu(round, round.boss.wait - 2 * DT, changes, function(time)
+    has_filled = has_filled or cpu_body.capturing and round.boss:covers(cpu_body.x, cpu_body.y)
+    if watch then watch(time) end
+  end, cpu)
+  return has_filled, is_clear_of_paths(cpu_body)
+end
+
+tests["the CPU is clear of a shadow that it can't fill alone when the Stomp comes, if you stay away or walk off"] = function()
+  local round = fill_round(TWO_SIDES, 1, 1, 13, 3, 1)
+  local has_filled, is_clear = fills_until_stomp(round)
+  equal(has_filled, false, "it begins while you are far away")
+  equal(is_clear, true, "it is clear with you far away")
+  for left = 8, 20, 4 do -- tenths of a second until the Stomp when you go
+    round = fill_round(TWO_SIDES, 8, 5, 10, 3)
+    local changes, go_on = capture_down(round, 0)
+    has_filled, is_clear = fills_until_stomp(round, changes, function(time)
+      go_on()
+      if time > Tuning.stomper_shadow[1] - left / 10 then changes.capture, changes.move_x = false, -1 end
+    end)
+    equal(has_filled, true, "it begins while you are there")
+    equal(is_clear, true, ("it is clear if you go %d tenths before"):format(left))
+    play_with_cpu(round, 2)
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["with two Lives the CPU fills a shadow only if it can do it alone and still get away"] = function()
+  local function fills(lives, missing, rank)
+    local round = fill_round(missing, 8, 5, 13, 5, rank)
+    round.lives = lives
+    local changes, go_on = capture_down(round, 1)
+    return (fills_until_stomp(round, changes, go_on))
+  end
+  equal(fills(3, TWO_SIDES, 2), true, "it counts on you with three")
+  equal(fills(2, TWO_SIDES, 2), false, "it counts on you with two")
+  local right = { { x = 11, y = 5 }, { x = 11, y = 6 } }
+  equal(fills(2, right, 3), true, "it fills two Cells in 1.2 seconds alone")
+  equal(fills(3, right, 2), true, "...and in 1.8 seconds with three Lives")
+  equal(fills(2, right, 2), false, "...but not with two")
+end
+
+tests["with the Armor closed the CPU fills a shadow only from close by, and goes on with the Share otherwise"] = function()
+  local function play(cpu_x)
+    local round, cpu_body = fill_round({ { x = 11, y = 5 }, { x = 18, y = 1 }, { x = 17, y = 1 } }, 1, 1, cpu_x, 3)
+    round.board.armor = 1
+    local has_filled = fills_until_stomp(round)
+    return has_filled, cpu_body.captured
+  end
+  equal(play(13), true, "it fills from close by")
+  local has_filled, captured = play(18)
+  equal(has_filled, false, "it fills from far away")
+  equal(captured >= 2, true, "it Captures elsewhere, " .. captured)
+end
+
+tests["the CPU never tries to fill a shadow with a Cracked Cell in it"] = function()
+  local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, 13, 3)
+  round.board:erase({ { x = 9, y = 4 } })
+  round.board:crack({ { x = 9, y = 4 } })
+  local has_filled, is_clear = fills_until_stomp(round)
+  equal(has_filled, false, "it fills")
+  equal(is_clear, true, "it is clear")
+end
+
+tests["the CPU fills with the Armor open only if you have Captured in the last 20 seconds"] = function()
+  local function fills(idle, is_closed, captures)
+    local missing = { { x = 11, y = 5 }, { x = 11, y = 6 } }
+    local round, cpu_body = fill_round(missing, 1, 1, 13, 3)
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait = "arriving", math.huge
+    round.board:erase({ { x = 1, y = 1 } })
+    play_with_cpu(round, 1.5, { capture = true }, nil, cpu)
+    for _ = 1, idle / 2 do play_with_cpu(round, 2, {}, nil, cpu) end
+    round.board:erase(missing)
+    cpu_body:place(13, 3)
+    round.board.armor = is_closed and 1 or 0
+    boss.mood, boss.wait = "aloft", Tuning.stomper_shadow[1]
+    if captures then round.board:erase({ { x = 1, y = 1 } }) end
+    return (fills_until_stomp(round, { capture = captures }, nil, cpu))
+  end
+  equal(fills(16), true, "after 16 seconds")
+  equal(fills(22), false, "after 22 seconds")
+  equal(fills(22, true), true, "after 22 seconds with the Armor closed")
+  equal(fills(22, false, true), true, "once you Capture again")
+end
+
+tests["the CPU doesn't fill a shadow where a Hunter would get it first"] = function()
+  for _, has_hunter in ipairs({ false, true }) do
+    local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, 13, 3)
+    if has_hunter then add_hunter(round, 9.5, 5.5).update = function() end end
+    equal(fills_until_stomp(round), not has_hunter, "it fills")
+  end
+end
+
+-- How often the CPU shoots and Stuns in the next 2 seconds, with the Stomper on the floor beside it, that waits there.
+-- Both have that laser Rank. `change(round)`, if given, comes once the CPU has seen the Board.
+local function stuns(yours, its, change, changes)
+  local round, cpu = shadow_round(8, 4, 17, 5), Cpu.new()
+  local you, cpu_body = round.players[1], round.players[2]
+  you.ranks.laser, cpu_body.ranks.laser = yours, its
+  round.boss.mood, round.boss.wait, round.boss.roam_left = "landing", math.huge, 3
+  if change then change(round, cpu) end
+  local shots, stunned = 0, 0
+  play_with_cpu(round, 2, changes, function()
+    you.invulnerable = 1
+    shots, stunned = shots + count_events(round, "fired"), stunned + count_events(round, "stunned")
+  end, cpu)
+  return shots, stunned
+end
+
+tests["the CPU Stuns the Stomper with one shot, unless your laser is better"] = function()
+  for _, ranks in ipairs({ { 0, 1 }, { 1, 1 }, { 2, 3 }, { 3, 3 }, { 2, 1 }, { 3, 2 } }) do
+    local yours, its = ranks[1], ranks[2]
+    local shots, stunned = stuns(yours, its)
+    local wanted = yours <= its and 1 or 0
+    equal(shots .. "," .. stunned, wanted .. "," .. wanted, ("shots and Stuns at Ranks %d and %d"):format(yours, its))
+  end
+end
+
+tests["the CPU doesn't shoot at a Stomper that is in the air or has been Stunned"] = function()
+  local cases = {
+    leaping = function(round) round.boss.mood = "leaping" end,
+    ["a shadow"] = function(round) round.boss.mood = "aloft" end,
+    Stunned = function(round) round.boss.was_stunned = true end,
+  }
+  for name, change in pairs(cases) do
+    equal(stuns(0, 1, change), 0, "shots at one that is " .. name)
+  end
+end
+
+tests["the CPU shoots what is after you before the Stomper, and doesn't Stun while that is out of its reach"] = function()
+  local round, cpu, hunter = shadow_round(8, 4, 14, 5), Cpu.new(), nil
+  local you, cpu_body, boss = round.players[1], round.players[2], round.boss
+  cpu_body.ranks.laser = 1
+  boss.mood, boss.wait, boss.roam_left = "landing", math.huge, 3
+  own(round, all_cells())
+  round.board:erase({ { x = 1, y = 1 }, { x = 14, y = 5 }, { x = 14, y = 6 } }) -- so it stays beside the Stomper
+  round.board.armor = 1 -- else it would leave that gap to you
+  hunter = add_hunter(round, 2.5, 2.5)
+  hunter.mood, hunter.prey, hunter.toughness = "angry", you, 1 -- one shot destroys it
+  hunter.update = function() end
+  play_with_cpu(round, 1, {}, function()
+    you.invulnerable = 1
+    equal(count_events(round, "fired"), 0, "shots with a Hunter after you far away")
+  end, cpu)
+  cpu_body:place(14, 5)
+  hunter.x, hunter.y = 13.5, 1.5 -- above it
+  local first
+  play_with_cpu(round, 2, {}, function()
+    you.invulnerable, cpu_body.invulnerable = 1, 1
+    for _, name in ipairs({ "stunned", "killed" }) do
+      if count_events(round, name) > 0 then first = first or name end
+    end
+    return boss.was_stunned
+  end, cpu)
+  equal(first, "killed", "what comes first")
+  equal(boss.was_stunned, true, "it Stuns after that")
+end
+
+tests["with the Armor open the CPU Stuns only if you have Captured in the last 20 seconds"] = function()
+  local function after(idle, armor)
+    return (stuns(0, 1, function(round, cpu)
+      local cpu_body = round.players[2]
+      round.boss.was_stunned = true
+      cpu_body.ranks.laser = 0
+      play_with_cpu(round, idle, {}, nil, cpu)
+      cpu_body:place(14, 5)
+      cpu_body.ranks.laser = 1
+      round.board.armor, round.boss.was_stunned = armor, false
+      -- It lands once more, so that it can have just been seen to.
+      round.boss.mood = "aloft"
+      play_with_cpu(round, 0.3, {}, nil, cpu)
+      round.boss.mood = "landing"
+    end))
+  end
+  equal(after(17, 0), 1, "shots after 17 seconds")
+  equal(after(21, 0), 0, "shots after 21 seconds")
+  equal(after(21, 1), 1, "shots after 21 seconds with the Armor closed")
+end
+
+do -- the helpers of these tests are only for here, as Lua allows no more than 200 local names in the file itself
+
+-- All is Ground but these `missing` Cells, and the Stomper roams in the bottom left corner. The CPU is at (cpu_x, cpu_y)
+-- and you are in your corner. Nothing can hurt you.
+local function gap_round(missing, cpu_x, cpu_y)
+  local round, cpu_body = fill_round(missing, 1, 1, cpu_x, cpu_y)
+  local boss = round.boss
+  boss.x, boss.y, boss.from_x, boss.from_y = 1, 7, 1, 7
+  boss.mood, boss.wait, boss.roam_left = "roaming", 0, Tuning.stomper_roam
+  return round, cpu_body
+end
+
+-- The Cells from (left, top) to (right, bottom), added to `cells`.
+local function area_with(cells, left, top, right, bottom)
+  local all = { table.unpack(cells) }
+  for y = top, bottom do
+    for x = left, right do table.insert(all, { x = x, y = y }) end
+  end
+  return all
+end
+
+-- What keeps you Capturing in your corner for ever, as `changes` and a `watch`.
+local function capture_for_ever(round)
+  return { capture = true }, function()
+    if round.board:owns(1, 1) then round.board:erase({ { x = 1, y = 1 } }) end
+  end
+end
+
+tests["the CPU leaves a gap alone and Captures elsewhere with the Armor open, and Captures it with that closed"] = function()
+  local gap = { { x = 12, y = 5 }, { x = 13, y = 5 } }
+  local function play(armor, missing)
+    local round, cpu_body = gap_round(missing, 12, 3)
+    round.board.armor = armor
+    round.boss.roam_left = math.huge
+    local changes, watch = capture_for_ever(round)
+    play_with_cpu(round, 6, changes, watch)
+    local filled = 0
+    for _, cell in ipairs(gap) do filled = filled + (round.board:owns(cell.x, cell.y) and 1 or 0) end
+    return filled, cpu_body.captured
+  end
+  local beside = area_with(gap, 16, 1, 18, 10)
+  local filled, captured = play(0, beside)
+  equal(filled, 0, "Cells of the gap it took with the Armor open")
+  equal(captured >= 2, true, "it Captured elsewhere, " .. captured)
+  equal(play(1, beside), 2, "Cells of the gap it took with the Armor closed")
+
+  gap = { { x = 12, y = 5 } }
+  local round = gap_round(gap, 12, 3)
+  round.boss.roam_left = math.huge
+  local cracked = { { x = 11, y = 5 }, { x = 13, y = 5 } }
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+  local changes, watch = capture_for_ever(round)
+  play_with_cpu(round, 4, changes, watch)
+  equal(round.board:owns(12, 5), true, "it Captures between Cracked Cells, where nobody can fill a shadow")
+end
+
+-- A strip that is a gap for the Stomper wherever one of its areas lies on it, and free Cells on the other side.
+local STRIP = area_with({}, 11, 5, 16, 5)
+local STRIP_AND_FAR = area_with(STRIP, 1, 7, 5, 10)
+
+-- The CPU beside that strip, with the Stomper on the floor near it. You do nothing.
+local function call_round(missing)
+  local round, cpu_body = gap_round(missing or STRIP_AND_FAR, 14, 3)
+  local boss = round.boss
+  boss.x, boss.y, boss.from_x, boss.from_y = 9, 7, 9, 7
+  return round, cpu_body
+end
+
+-- For how long the CPU Captures on the strip in so many `seconds`, and when it last did.
+local function time_on_strip(round, seconds, changes, watch, cpu)
+  local cpu_body, total, last = round.players[2], 0, 0
+  play_with_cpu(round, seconds, changes, function(time)
+    if cpu_body.capturing and cpu_body.y == 5 and cpu_body.x >= 11 then total, last = total + DT, time end
+    if watch then watch(time) end
+  end, cpu)
+  return total, last
+end
+
+tests["the CPU calls the Stomper to a gap by Capturing beside it, unless you Capture elsewhere"] = function()
+  for seed = 1, 6 do
+    math.randomseed(seed)
+    local round = call_round()
+    local boss = round.boss
+    play_with_cpu(round, 6, {}, function() return boss.mood == "aloft" end)
+    local left = 0
+    for _, cell in ipairs(boss:cells()) do left = left + (round.board:owns(cell.x, cell.y) and 0 or 1) end
+    equal(boss.x >= 8 and boss.y >= 2 and boss.y <= 5, true, "it comes to the strip, not to " .. boss.x .. "," .. boss.y)
+    equal(left >= 1 and left <= 4, true, "the gap is still open, with Cells missing: " .. left)
+    equal(round.stats.hits, 0, "Hits")
+  end
+  local round = call_round()
+  local changes, watch = capture_for_ever(round)
+  equal(time_on_strip(round, 3, changes, watch), 0, "seconds it calls while you Capture")
+end
+
+tests["the CPU doesn't call the Stomper by closing a gap that has Ground all around"] = function()
+  local round = call_round(area_with({ { x = 13, y = 5 }, { x = 14, y = 5 } }, 1, 7, 5, 10))
+  equal(time_on_strip(round, 3), 0, "seconds it Captures in the gap")
+end
+
+tests["the CPU calls the Stomper only while that is on the floor, for 4 seconds, and then not for 8"] = function()
+  local round = call_round()
+  round.boss.mood, round.boss.wait = "leaping", math.huge
+  equal(time_on_strip(round, 3), 0, "seconds it calls with the Stomper in the air")
+
+  round = call_round()
+  round.boss.mood, round.boss.wait, round.boss.was_stunned = "stunned", math.huge, true
+  local cpu = Cpu.new()
+  local function mend() -- there is always something to Capture
+    for _, cell in ipairs(STRIP) do
+      if round.board:owns(cell.x, cell.y) and not round.players[2]:covers(cell.x, cell.y) then
+        round.board:erase({ cell })
+      end
+    end
+  end
+  local total, last = time_on_strip(round, 11.5, {}, mend, cpu)
+  equal(total > 2, true, "it calls, for seconds: " .. total)
+  equal(last < 4 + 1.2, true, "it ends its last Capture of those, after seconds: " .. last)
+  round.players[2]:place(14, 3)
+  equal(time_on_strip(round, 3, {}, mend, cpu) > 0, true, "it calls again after 12 seconds")
+end
+
+tests["the CPU doesn't stand on Cracked Cells to call the Stomper, where it can Capture nothing"] = function()
+  local round, cpu_body = call_round()
+  local cracked = area_with({}, 11, 2, 16, 2)
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+  cpu_body.size = Forms.DOT + 1
+  local waits = 0
+  local total = time_on_strip(round, 3, {}, function()
+    local is_idle = not cpu_body:is_moving() and not cpu_body.capturing and not cpu_body:is_safe(round.board)
+    waits = waits + (is_idle and DT or 0)
+  end)
+  equal(total > 0.5, true, "it calls, for seconds: " .. total)
+  equal(waits < 0.3, true, "it stands in the open, for seconds: " .. waits)
+end
+
+tests["the CPU calls the Stomper only if you have Captured in the last 20 seconds"] = function()
+  local function calls_after(idle)
+    local round, cpu_body = call_round()
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait = "leaping", math.huge
+    for _ = 1, idle / 2 do play_with_cpu(round, 2, {}, nil, cpu) end
+    cpu_body:place(14, 3)
+    boss.mood, boss.wait, boss.was_stunned = "stunned", math.huge, true
+    return time_on_strip(round, 3, {}, nil, cpu) > 0
+  end
+  equal(calls_after(2), true, "after 2 seconds")
+  equal(calls_after(22), false, "after 22 seconds")
+end
+
+tests["the CPU doesn't Stun the Stomper while it calls it, only once you Capture again"] = function()
+  local function shots(is_capturing)
+    local round = call_round()
+    round.players[2].ranks.laser = 1
+    round.boss.mood, round.boss.wait, round.boss.roam_left = "landing", math.huge, 3
+    local changes, watch, count = {}, nil, 0
+    if is_capturing then changes, watch = capture_for_ever(round) end
+    play_with_cpu(round, 3, changes, function()
+      if watch then watch() end
+      count = count + count_events(round, "fired")
+    end)
+    return count
+  end
+  equal(shots(false), 0, "shots while it calls")
+  equal(shots(true), 1, "shots while you Capture")
+end
+
+end
+
+-- What the CPU says while `play(watch, cpu)` goes on: the list of it, and when it said the last of each.
+local function words_of(play)
+  local cpu, said, at = Cpu.new(), {}, {}
+  play(function(time)
+    if not cpu.says then return end
+    table.insert(said, cpu.says)
+    at[cpu.says] = time
+  end, cpu)
+  return table.concat(said, " "), at
+end
+
+tests["as the Board of the Stomper starts the CPU says once to open its Armor, and nothing on other Boards"] = function()
+  for place, expected in pairs({ [1] = "", [3] = "armor" }) do
+    local round = Round.new(Boards[place], 2)
+    round.spawn_wait = math.huge
+    local said, at = words_of(function(watch, cpu) play_with_cpu(round, 13, {}, watch, cpu) end)
+    equal(said, expected, "what it says on Board " .. place)
+    if place == 3 then equal(at.armor < 1, true, "it says so at once") end
+  end
+end
+
+tests["the CPU says to fill the shadow when it goes there with the Armor open, and no sooner than 10 seconds after"] = function()
+  local function says(armor, cpu_x, said_before)
+    local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, cpu_x, 3, 3)
+    round.board.armor = armor
+    return (words_of(function(watch, cpu)
+      if said_before then
+        round.boss.mood, round.boss.wait = "arriving", math.huge
+        round.board:claim(11, 5)
+        round.board:claim(11, 6)
+        round.board.armor = 2 -- it stays closed
+        play_with_cpu(round, said_before, {}, watch, cpu)
+        round.board:erase({ { x = 11, y = 5 }, { x = 11, y = 6 } })
+        round.players[2]:place(cpu_x, 3)
+        round.board.armor, round.boss.mood, round.boss.wait = armor, "aloft", Tuning.stomper_shadow[1]
+      end
+      play_with_cpu(round, 2, {}, watch, cpu)
+    end))
+  end
+  equal(says(0, 13), "fill", "with the Armor open")
+  equal(says(1, 13), "armor", "with the Armor closed, as the Board starts")
+  equal(says(0, 13, 6), "armor", "6 seconds after it said something")
+  equal(says(0, 13, 11), "armor fill", "11 seconds after it said something")
+end
+
+tests["the CPU tells you to get out when it gives up while you are in the shadow, also right after other words"] = function()
+  -- You Capture for a while and then stand there, or go off to the left.
+  local function says(holds, leaves)
+    local round = fill_round(TWO_SIDES, 8, 5, 10, 3)
+    local changes, go_on = capture_down(round, 0)
+    return words_of(function(watch, cpu)
+      fills_until_stomp(round, changes, function(time)
+        go_on()
+        if time > holds then changes.capture, changes.move_x = false, leaves and -1 or 0 end
+        watch(time)
+      end, cpu)
+    end)
+  end
+  local said, at = says(0.7)
+  equal(said, "fill get_out", "when you stop in the shadow")
+  equal(at.get_out < Tuning.stomper_shadow[1] - 1, true, ("there is a second left at %.1f"):format(at.get_out))
+  equal(says(0.7, true), "fill", "when you walk off")
+end
+
+tests["the CPU doesn't tell you to get out while you can still fill the shadow yourself"] = function()
+  local round = fill_round({ { x = 8, y = 5 }, { x = 9, y = 5 }, { x = 11, y = 5 } }, 8, 5, 12, 3, 3)
+  local changes, you, hunter = { capture = true }, round.players[1], nil
+  local said = words_of(function(watch, cpu)
+    fills_until_stomp(round, changes, function(time)
+      if time > 0.3 and not hunter then -- it keeps the CPU away, and you take all three
+        hunter = add_hunter(round, 11.5, 4.5)
+        hunter.update = function() end
+      end
+      local goes_on = not round.board:can_capture(you:cells()) and you.x < 11
+      changes.move_x, changes.capture = goes_on and 1 or 0, not goes_on
+      watch(time)
+    end, cpu)
+  end)
+  equal(round.board:owns_all(round.boss:cells()), true, "you fill it")
+  equal(said, "fill", "what it says")
+end
+
+tests["the CPU doesn't tell you to get out if it gives up for a moment only"] = function()
+  for _, moment in ipairs({ 0.3, 1.2 }) do
+    local round = fill_round(TWO_SIDES, 8, 5, 10, 3, 3)
+    local changes, go_on = capture_down(round, 1)
+    local said = words_of(function(watch, cpu)
+      fills_until_stomp(round, changes, function(time)
+        go_on()
+        if time > 0.3 and time < 0.4 and #round.monsters == 0 then
+          add_hunter(round, 11.5, 4.5).update = function() end
+        elseif time > 0.3 + moment then
+          round.monsters = {}
+        end
+        watch(time)
+      end, cpu)
+    end)
+    equal(said:find("get_out") ~= nil, moment > 1, ("does it say so after %.1f seconds"):format(moment))
+  end
+end
+
+tests["what the CPU says hides no shadow, no red path, no Shockwave and no body, and there is always a place for it"] = function()
+  local cell_size = Canvas.CELL
+  local function is_hidden(words, x, y)
+    return util.rect_overlap(words.at, { x = Canvas.px(x - 1), y = Canvas.py(y - 1), w = cell_size, h = cell_size })
+  end
+  for i, corner in ipairs({ { 8, 4 }, { 1, 1 }, { 15, 7 }, { 7, 7 }, { 4, 1 } }) do
+    local left, top = corner[1], corner[2]
+    for _, spot in ipairs({ { 1, 1 }, { 2, 2 }, { 4, 3 }, { 1, 9 }, { 9, 2 } }) do -- measured from the shadow
+      local x, y = (left + spot[1] - 2) % 17 + 1, (top + spot[2] - 2) % 9 + 1
+      local round, cpu_body = shadow_round(left, top, x, y, i % 4 + 1)
+      round.players[1]:place((x + 2) % 18 + 1, y)
+      local juice, at = Feedback.new(), ("the shadow on %d,%d and the CPU on %d,%d"):format(left, top, x, y)
+      local function look(what)
+        CpuWords.update(juice, round, "fill", DT)
+        equal(juice.words.at ~= nil, true, what .. ": is there a place, with " .. at)
+        for _, cell in ipairs(all_cells()) do
+          local is_path = cell.x >= left and cell.x < left + 4 or cell.y >= top and cell.y < top + 4
+          if what == "Shockwave" then is_path = is_path and not round.boss:covers(cell.x, cell.y) end
+          if is_path or cpu_body:covers(cell.x, cell.y) or round.players[1]:covers(cell.x, cell.y) then
+            equal(is_hidden(juice.words, cell.x, cell.y), false, ("%s: is %d,%d hidden, with %s"):format(what, cell.x, cell.y, at))
+          end
+        end
+      end
+      look("shadow")
+      round.boss:stomp(round)
+      round.boss.mood = "landing"
+      look("Shockwave")
+    end
+  end
+end
+
+
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.
 local FRAME_TIME = 2 -- seconds
 
 function _init()
+  collectgarbage("incremental", 400) -- it may use more memory than a game, and is quicker for it
   local names = {}
   for name in pairs(tests) do table.insert(names, name) end
   table.sort(names)

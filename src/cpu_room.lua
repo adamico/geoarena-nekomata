@@ -28,7 +28,9 @@ function Room.choose(cpu)
   if cpu.lane and cpu.now > cpu.lane_until then cpu.lane = nil end
   if me.capture_left and me.capture_left < Tuning.cpu_nearly_done then return nil end
   if not cpu:is_in_lane(me.cells) then return nil end
-  local spot = cpu:find(function(_, cells) return not cpu:is_in_lane(cells) end)
+  local spot = cpu:find(function(spot, cells)
+    return not cpu:is_in_lane(cells) and cpu.dangers:seconds_to_stomp(spot) > spot.seconds
+  end)
   return spot and { spot = spot }
 end
 

@@ -30,8 +30,8 @@ You need a keyboard or a gamepad. The "how to play" pages show the controls for 
 - Clear two boards, then beat the boss. That makes a world, and there are three. In the second
   the floor starts to fall: watch for the shaking. In the third your ground turns purple:
   capture the heart it spreads from to win it back. You have three lives.
-- On the title you can also start a run for two on the first board: with somebody beside you,
-  or with the CPU as your partner.
+- On the title you can also start a run for two: with somebody beside you, or with the CPU as
+  your partner. For now it ends after the first world.
 
 You can change the keys in the pause menu. Until you do, it shows the engine's
 default keys for capture, buy and fire. The pause menu also changes the voice: female, male

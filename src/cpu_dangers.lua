@@ -4,6 +4,7 @@
 
 local Cells = require("src.cells")
 local Foresight = require("src.cpu_ghost")
+local Stomp = require("src.cpu_stomp")
 local Tuning = require("src.tuning")
 
 local Dangers = {}
@@ -74,6 +75,7 @@ function Dangers.new(view, me)
     costs = {}, -- cell index -> how bad it is to walk there, unless the whole body is on Ground
     ghost = Foresight.new(view),
     ghost_costs = {}, -- the same for the Ghost, also on Ground
+    stomp = Stomp.new(view, me), -- what the Stomper does, or nil if there is none
   }, Dangers)
   for _, seen in ipairs(view.monsters) do
     if not seen.is_harmless then
@@ -205,7 +207,7 @@ end
 
 -- The seconds until something could hurt a body that stays on these `cells`, math.huge if nothing will.
 -- With `noise`, it is a Capture that can be heard that far. The second value is what comes first: "ghost",
--- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil.
+-- "hunter", "dasher", "warning", or "line" where a Dasher aims or dashes already, or nil. The Stomper isn't in this.
 function Dangers:seconds(cells, noise)
   local seconds, cause = monster_seconds(self, cells, noise or 0)
   local ghost = self.ghost:seconds(cells)
@@ -222,10 +224,19 @@ end
 -- Ground isn't Safe yet.
 function Dangers:seconds_halfway(cells) return arrival_seconds(self, cells, 0) end
 
--- The same as Dangers:seconds for a body that goes to that `spot` now, which the Ghost follows on its way. If it
+-- How long the CPU can stay at that `spot`, if it goes there now, and still get out of the way of a Stomp and its
+-- Shockwave: math.huge if it needn't. They cost a Life in any Form and also on Ground, so nobody may dare more here.
+function Dangers:seconds_to_stomp(spot)
+  return self.stomp and self.stomp:stays_for(spot) or NEVER
+end
+
+-- The same as Dangers:seconds for a body that goes to that `spot` now, which the Ghost follows on its way, and with
+-- what Dangers:seconds_to_stomp says as "stomp". If it
 -- doesn't matter when the Ghost comes after a `limit`, saying so saves a lot of time.
 function Dangers:seconds_to(spot, noise, limit)
   local seconds, cause = monster_seconds(self, spot:cells(), noise or 0)
+  local stomp = self:seconds_to_stomp(spot)
+  if stomp < seconds then seconds, cause = stomp, "stomp" end
   local ghost = self.ghost:seconds_to(spot, math.min(seconds, limit or NEVER) + 1e-6)
   if ghost < NEVER and ghost <= seconds then return ghost, "ghost" end
   return seconds, cause

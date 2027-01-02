@@ -16,7 +16,6 @@ local BESIDE_YOU, YOUR_REACH = 0.4, 3 -- times this within so many cells of its 
 local PER_SIDE, MOST_SIDES = 0.15, 3 -- how much more a spot is worth for each side that touches Ground
 local LOYALTY = 2 -- times this for the spot it is going to already
 local SETTLE = 0.3 -- seconds that each Capture costs besides
-local SPARE = 0.25 -- seconds it wants to have left once it is done
 local PATIENCE, HASTE = 8, 0.6 -- after so many seconds without a Cell it is content with this part of that time...
 local DESPAIR, LEAST = 20, 0.25 -- ...and after so many with this
 local CALM = 1.5 -- for how long it keeps quiet after it has fled
@@ -38,12 +37,13 @@ local function worth(cpu, x, y)
 end
 
 -- What each cell brings, by index, worked out once and only where it is asked for: its `worth` if it
--- can be Captured, or 0, and how many of its `sides` touch Ground.
+-- can be Captured and isn't about to be lost to a Stomp, or 0, and how many of its `sides` touch Ground.
 local function price_list(cpu)
-  local view = cpu.view
+  local view, stomp = cpu.view, cpu.dangers.stomp
   return setmetatable({}, { __index = function(prices, i)
     local x, y = Cells.at(i, view.cols)
-    local price = { worth = view:is_free(x, y) and worth(cpu, x, y) or 0, sides = 0 }
+    local is_lost = stomp and stomp:takes(x, y)
+    local price = { worth = not is_lost and view:is_free(x, y) and worth(cpu, x, y) or 0, sides = 0 }
     for _, side in ipairs(SIDES) do
       if view:is_ground(x + side[1], y + side[2]) then price.sides = price.sides + 1 end
     end
@@ -64,11 +64,20 @@ local function care_now(cpu)
   return idle > DESPAIR and LEAST or math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
 end
 
+-- Would it take a Cell there from a gap that is for the Stomper? See cpu_call.lua.
+local function is_in_gap(cpu, spot)
+  if not cpu.gaps then return false end
+  for _, i in ipairs(spot:indices()) do
+    if cpu.gaps[i] then return true end
+  end
+  return false
+end
+
 -- What it gets there for each second it takes, or 0 if it had better not go. `highest` is the best so far:
 -- what can't beat that isn't looked at any closer.
 local function rate(cpu, prices, spot, highest, care)
   local shards = not spot:is_in_lane() and Shards.count(cpu, spot:indices())
-  if not shards then return 0 end
+  if not shards or is_in_gap(cpu, spot) then return 0 end
   local value, sides, least = 0, 0, 1
   for _, i in ipairs(spot:indices()) do
     local price = prices[i]
@@ -80,13 +89,7 @@ local function rate(cpu, prices, spot, highest, care)
   value = value * (1 + PER_SIDE * math.min(sides, MOST_SIDES)) / (spot.effort + time + SETTLE)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
-  local needed = spot.seconds + time + SPARE
-  local quiet = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
-  if quiet < needed * care then return 0 end
-  if not Escape.can_pass(cpu, spot, care) then return 0 end
-  -- It knows better what the Ghost does, so it never dares more. Looking takes long, so this comes last.
-  local ghost = cpu.dangers.ghost:seconds_to(spot, needed)
-  return (ghost >= needed or ghost > quiet) and value or 0
+  return Escape.has_time(cpu, spot, time, care) and value or 0
 end
 
 function Capture.choose(cpu)

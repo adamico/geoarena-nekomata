@@ -55,8 +55,8 @@ end
 function Shards.update(cpu)
   local view, now = cpu.view, cpu.now
   keep_count(cpu)
-  -- After the Goal the Door may be under any of them.
-  local is_ahead = not view.overtime and (cpu.shard_lead or 0) >= Tuning.cpu_shard_lead
+  -- After the Goal or the last blow the Door may be under any of them.
+  local is_ahead = not view.has_door and (cpu.shard_lead or 0) >= Tuning.cpu_shard_lead
   local known, seen = cpu.shards_since or {}, {} -- when it first saw each of them
   local room = view.partner.is_out and math.huge or shards_to_wish(cpu)
   local shards, shuns, left, finds = {}, {}, {}, 0

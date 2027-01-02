@@ -32,6 +32,19 @@ function Shockwave.lanes_from(boss)
   return lanes
 end
 
+-- The areas that those lanes cover, as boss.lua wants them from `warned`.
+function Shockwave.areas(lanes)
+  local areas = {}
+  for _, lane in ipairs(lanes) do
+    local to_x, to_y = lane.x + lane.dx * lane.length, lane.y + lane.dy * lane.length
+    if lane.length > 0 then
+      local x, y = lane.x + lane.dx, lane.y + lane.dy -- its first cell
+      table.insert(areas, { left = math.min(x, to_x), top = math.min(y, to_y), right = math.max(x, to_x), bottom = math.max(y, to_y) })
+    end
+  end
+  return areas
+end
+
 function Shockwave.new(boss)
   local wave = setmetatable({
     lanes = Shockwave.lanes_from(boss),

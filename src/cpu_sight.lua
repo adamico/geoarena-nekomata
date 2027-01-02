@@ -58,6 +58,14 @@ function View:free_among(cells)
   return free
 end
 
+-- How long your Capture still takes from now on, or nil if you don't Capture.
+function View:your_capture_left()
+  local you = self.partner
+  local free = you.capturing and not you.is_out and self:free_among(you.cells) or {}
+  if #free == 0 then return nil end
+  return (1 - self:progress_of(free)) * Tuning.capture_seconds(you.size, you.ranks.capture) - self.age
+end
+
 -- How far the Capture of these `free` cells is, from 0 to 1.
 function View:progress_of(free)
   local least = 1
@@ -73,7 +81,7 @@ function Sight.new()
     now = 0,
     views = {}, -- those taken since the one it knows, the oldest first
     felt = {}, -- cell index -> when it last had that cell of Ground under its body
-    moods = setmetatable({}, { __mode = "k" }), -- Monster or Ghost -> { id, mood, since, x, y }, as last seen
+    moods = setmetatable({}, { __mode = "k" }), -- what moves -> { id, mood, since, x, y }, as last seen
     monsters = 0, -- how many it has met
   }, Sight)
 end
@@ -139,6 +147,37 @@ local function ghost_of(sight, ghost)
   }
 end
 
+-- Where a Stomper is in each of its moods: "floor", "air" as it leaps off, or "shadow". In the others it isn't there
+-- yet, or any more.
+local STOMPER_PLACES = {
+  landing = "floor", roaming = "floor", stunned = "floor", leaping = "air", aloft = "shadow",
+}
+
+-- What the screen shows of the Boss, if it is there and the CPU knows its kind. Where it will leap next isn't
+-- shown, nor what it has heard.
+local function boss_of(sight, round)
+  local boss = round.boss
+  local place = boss and boss.kind == "stomper" and STOMPER_PLACES[boss.mood]
+  if not place then return nil end
+  local known = sight.moods[boss] or {}
+  sight.moods[boss] = known
+  if known.mood ~= place then known.mood, known.since = place, sight.now end
+  return {
+    kind = boss.kind, place = place, place_age = sight.now - known.since,
+    x = boss.x, y = boss.y, side = boss.side, cells = boss:cells(), -- where it is or will come down
+    hurts = boss.full_toughness - boss.toughness, -- how often it has been hurt
+    is_armored = round:is_boss_armored(), was_stunned = boss.was_stunned == true, -- since its last Stomp
+  }
+end
+
+-- The Shockwave that runs: its lanes, and how many cells out its front is.
+local function wave_of(sight, wave)
+  if not wave then return nil end
+  local known = sight.moods[wave] or { since = sight.now }
+  sight.moods[wave] = known
+  return { lanes = deep_copy(wave.lanes), front = wave.front, age = sight.now - known.since }
+end
+
 -- The indices of the cells whose Shard has glinted, since it was hidden.
 local function known_shards(board)
   local known = {}
@@ -158,7 +197,12 @@ local function take_view(sight, round, dt)
     shards = known_shards(board), -- cell index -> true
     drops = {}, -- the Shards on the floor, as { x, y }
     door = board:is_door_found() and { x = board.door.x, y = board.door.y } or nil,
-    lives = round.lives, overtime = round.overtime,
+    foe = round.boss and round.boss.kind, -- the Boss of this Board: its name and its Armor show from the start
+    is_armored = round.boss ~= nil and round:is_boss_armored(),
+    boss = boss_of(sight, round), wave = wave_of(sight, round.wave),
+    lives = round.lives,
+    has_door = round.overtime ~= nil or round.calm, -- does one hide, or is it found?
+    crater = round.boss and round.boss.crater and deep_copy(round.boss.crater), -- it glows, with the Door under it
     partner = body_of(partner, board),
     monsters = {}, warnings = {}, ghosts = {},
     hunter_speed = Tuning.hunter_chase_speed * round:hunter_speed(),
@@ -179,9 +223,11 @@ local function feel(sight, round, player)
   local me = body_of(player, board)
   me.has_let_go = player.has_let_go
   me.speed = Tuning.by_rank(Tuning.speed, player:rank("speed")) -- cells per second
+  me.step_left = player:is_moving() and (1 - player.glide) / me.speed or 0 -- seconds until it can take the next
   me.capture_time = Tuning.capture_seconds(player.size, player:rank("capture")) -- seconds
   if player:rank("laser") > 0 then
     me.shot_range = Tuning.by_rank(Tuning.shot_range, player:rank("laser"))
+    me.reload = player.reload -- seconds until it can shoot again
     me.muzzles = {} -- where shots leave it, on all sides
     for _, side in ipairs(Walker.SIDES) do
       for _, muzzle in ipairs(player:muzzles(side[1], side[2])) do table.insert(me.muzzles, muzzle) end

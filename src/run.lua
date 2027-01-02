@@ -1,5 +1,5 @@
 -- One playthrough: World after World, Board after Board, until the last one is cleared
--- or your last Life is lost. For two it is a test, with only the first two Boards. It only
+-- or your last Life is lost. For two it is a test, with only the first World. It only
 -- decides which Round comes next. The rules of play are all in round.lua.
 
 local Round = require("src.round")
@@ -10,11 +10,11 @@ local Run = {}
 Run.__index = Run
 
 -- `player_count` is one or two. `worlds` is a list of Worlds, each a list like boards.lua:
--- those of the game if it is left out. Two players only play the first two Boards of the
--- first: the CPU Partner knows nothing of a Boss yet.
+-- those of the game if it is left out. Two players only play the first
+-- of them: World 2 isn't ready for two yet.
 function Run.new(player_count, worlds)
   worlds = worlds or WORLDS
-  if player_count == 2 then worlds = { { worlds[1][1], worlds[1][2] } } end
+  if player_count == 2 then worlds = { worlds[1] } end
   return setmetatable({
     worlds = worlds,
     world = 1,
