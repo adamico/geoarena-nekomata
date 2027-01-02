@@ -36,3 +36,5 @@ Decided by Andrea on 2026-12-28.
   From more than five ranks on it walks, captures and aims 15% faster for each. Ranks you buy during
   the fight don't count. Considered: no two lost forms within five seconds, which makes the fight
   longer and not harder, and fewer shards, which hurts most who arrives weak.
+- 2027-01-02, decided by Andrea and not built yet: for two, a partner right behind the one who is shoved
+  counts as an edge, for the Rival and for you. See ADR 0020.
