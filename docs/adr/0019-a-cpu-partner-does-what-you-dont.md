@@ -72,3 +72,5 @@ together.
   looks odd when it fails.
 
 Decided by Andrea on 2026-12-30, and changed after playtests on 2026-12-31 and 2027-01-02.
+
+How it is to play the other boards and the bosses is in ADR 0020.
