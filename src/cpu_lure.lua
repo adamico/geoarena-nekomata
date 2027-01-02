@@ -27,6 +27,7 @@ local FAR = 10 -- cells. Farther from you isn't any better
 local HURRY, STROLL = 6, 1.5 -- what a second of the way costs, in cells: before it has the bait, and after
 local AWAY = 0.3 -- what a cell farther from you is worth before that
 local ALIGNED = 3 -- what it costs to be in line with you when a Dasher comes
+local CARRIER = 100 -- for a Monster with a Shard: more than all else together, so it always goes first
 local LOYALTY = 1 -- for the spot and the Monster it has chosen already
 
 local function distance(a, b) return Cells.distance(a.x, a.y, b.x, b.y) end
@@ -147,6 +148,7 @@ function Lure.find(cpu)
     local middle = spot:middle()
     for _, target in ipairs(targets) do
       local value = value_of(cpu, target, spot, middle)
+      if value and target.monster.is_carrier then value = value + CARRIER end
       if value and cpu.leads == target.monster.id then value = value + LOYALTY end
       if value and spot:is_same(cpu.target) then value = value + LOYALTY end
       if value and value > highest and is_safe_way(spot) and Escape.can_pass(cpu, spot, CARE)

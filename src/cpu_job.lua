@@ -1,6 +1,6 @@
--- The job of the CPU Partner, which is the opposite of what you do: it lures while you Capture and
--- something could come for you, and Captures while something is after you. Else its Build decides, and
--- after the Goal it looks for the Door before all that. This decides which of
+-- The job of the CPU Partner. It is there to raise the Share, so it Captures, or looks for the Door after the
+-- Goal. Only while you Capture and something could come for you, it lures: for a moment, and then it Captures
+-- again for longer before the next time. This decides which of
 -- cpu_lure.lua and cpu_capture.lua has its turn, in `cpu.job`: "lure" or "capture".
 
 local Lure = require("src.cpu_lure")
@@ -32,16 +32,16 @@ function Job.update(cpu)
   end
   if partner.capturing then cpu.heard_you_at = now end
   local is_capturing = now - (cpu.heard_you_at or -math.huge) <= Tuning.cpu_still_capturing
-  local lures = is_capturing or cpu.build ~= nil and cpu.build.lures
-  cpu.lure = lures and Lure.find(cpu) or nil
+  local since = now - cpu.job_since
+  local has_time = cpu.job == "lure" and since < Tuning.cpu_lure_time or cpu.job ~= "lure" and since >= Tuning.cpu_lure_rest
+  cpu.lure = is_capturing and has_time and Lure.find(cpu) or nil
   local job = cpu.lure and not is_chased(cpu) and "lure" or "capture"
   if job == cpu.job then
     cpu.wished_at = nil
     return
   end
   cpu.wished_at = cpu.wished_at or now
-  if job == "capture" and now - cpu.wished_at < Tuning.cpu_lure_end then return end
-  if now - cpu.job_since < Tuning.cpu_job_time then return end
+  if job == "capture" and since < Tuning.cpu_lure_time and now - cpu.wished_at < Tuning.cpu_lure_end then return end
   if me.capture_left and me.capture_left < Tuning.cpu_nearly_done then return end
   cpu.job, cpu.job_since, cpu.wished_at = job, now, nil
 end

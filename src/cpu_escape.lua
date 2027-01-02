@@ -88,6 +88,7 @@ function Escape.choose(cpu)
   local spot = cause == "ghost" and Evade.way(cpu) or refuge(cpu)
   if not spot or not spot.before then return nil end -- nowhere is better
   if cause ~= "line" and cause ~= "ghost" and seconds > spot.seconds + Tuning.cpu_headroom then return nil end
+  cpu.fled_at = cpu.now
   return { spot = spot }
 end
 

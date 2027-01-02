@@ -1,9 +1,11 @@
 # A CPU partner does what you don't
 
 A run for two needs a second person, so most players would never see it. The CPU can take the
-second seat instead. It does the opposite of what you do: it draws monsters away while you
-capture, and captures while they are after you. That is "I'll lure it, you capture" (ADR 0013)
-without the talking.
+second seat instead. It is there to raise the share, so it captures. Only while you capture and
+something could come for you, it draws that away for a few seconds, and then captures again for
+longer. That is "I'll lure it, you capture" (ADR 0013) without the talking. At first it lured
+whenever you captured, and with some builds also when you didn't. Andrea saw it stuck in a corner,
+luring, and decided that the share comes first.
 
 It plays by your rules, as the rival does (ADR 0018), and knows only what is on the screen: no
 hidden shard before it has glinted, and no door. It spends the lives you share. Its mistakes then
@@ -37,6 +39,9 @@ The moment decides what it does, your powers what it buys.
 - It puts its own safety before its share of the work: it only leaves the ground when it can take every
   step before a monster gets there, and the longer it gets nothing done, the more it dares. Andrea
   found it too careless before, and never cleared the first board with it.
+- It lures a carrier before any other monster. Decided after the same playtest.
+- When it has fled to your ground, it waits for a moment before it comes out again. What it fled from
+  would stay near if it kept showing up.
 - It rather takes a few steps more than a turn, and never turns to lure. Andrea found it distracting
   when it turned all the time.
 - With two lives or fewer it only lures with a clear way back to your ground.

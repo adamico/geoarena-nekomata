@@ -122,6 +122,7 @@ local function monster_of(sight, monster, dt)
     id = known.id, kind = monster.kind, x = monster.x, y = monster.y, angle = monster.angle,
     vx = vx, vy = vy, -- cells per second, as far as anyone can see
     mood = monster.mood, mood_age = sight.now - known.since, is_harmless = monster.is_harmless,
+    is_carrier = monster.has_shard == true, -- its eye is gold
   }
 end
 

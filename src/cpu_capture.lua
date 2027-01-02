@@ -14,10 +14,12 @@ local NO_DOOR = 0.03 -- while it looks for the Door: a Cell that can't hide it. 
 local SHARD = 3 -- what a Shard is worth, in Cells, unless it looks for the Door
 local BESIDE_YOU, YOUR_REACH = 0.4, 3 -- times this within so many cells of its Partner
 local PER_SIDE, MOST_SIDES = 0.15, 3 -- how much more a spot is worth for each side that touches Ground
-local LOYALTY = 1.3 -- times this for the spot it is going to already
+local LOYALTY = 2 -- times this for the spot it is going to already
 local SETTLE = 0.3 -- seconds that each Capture costs besides
 local SPARE = 0.25 -- seconds it wants to have left once it is done
-local PATIENCE, HASTE = 30, 0.25 -- after so many seconds without a Capture it is content with this part of that time
+local PATIENCE, HASTE = 8, 0.6 -- after so many seconds without a Cell it is content with this part of that time...
+local DESPAIR, LEAST = 20, 0.25 -- ...and after so many with this
+local CALM = 1.5 -- for how long it keeps quiet after it has fled
 local SIDES = Walker.SIDES
 
 -- What the cell (x, y) is worth, from 0 to 1.
@@ -53,10 +55,13 @@ end
 -- What a Shard is worth to it now.
 local function shard_worth(cpu) return Search.is_on(cpu.view) and 0 or SHARD end
 
--- How sure it wants to be that nothing comes, from 0 to 1. The longer it hasn't Captured, the more it dares.
+-- How sure it wants to be that nothing comes, from 0 to 1. The longer it hasn't got a Cell, the more it dares: to
+-- raise the Share is what it is there for. But right after it has fled it is sure: what it fled from is still
+-- near, and loses interest if it doesn't show up again at once.
 local function care_now(cpu)
+  if cpu.now - (cpu.fled_at or -math.huge) < CALM then return 1 end
   local idle = cpu.now - (cpu.captured_at or 0)
-  return math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
+  return idle > DESPAIR and LEAST or math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
 end
 
 -- What it gets there for each second it takes, or 0 if it had better not go. `highest` is the best so far:
@@ -86,8 +91,8 @@ end
 
 function Capture.choose(cpu)
   local view, me = cpu.view, cpu.me
+  if me.captured ~= cpu.last_captured then cpu.last_captured, cpu.captured_at = me.captured, cpu.now end
   if me.capture_left and Shards.count(cpu, me.indices) then
-    cpu.captured_at = cpu.now
     return { hold = true, says = "capture" }
   end
   local most = (1 + PER_SIDE * MOST_SIDES) * LOYALTY -- that a Cell can be worth

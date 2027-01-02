@@ -7,17 +7,17 @@ local Tuning = require("src.tuning")
 local Build = {}
 
 -- `order` is what it buys: one of each, then the second of each, and so on. `main` is its main Power, and
--- `lures` what it does while you need nothing. `says` is in cpu_words.lua.
+-- `says` is in cpu_words.lua.
 local BUILDS = {
-  fast = { order = { "speed", "laser" }, main = "speed", lures = true, says = "fast" },
-  big = { order = { "capture", "piece" }, main = "capture", lures = false, says = "big" },
+  fast = { order = { "speed", "laser" }, main = "speed", says = "fast" },
+  big = { order = { "capture", "piece" }, main = "capture", says = "big" },
 }
 -- Those of its own.
 local DECOY = {
-  order = { "speed", "laser", "shield" }, main = "speed", lures = true, says = "fast", is_own = true,
+  order = { "speed", "laser", "shield" }, main = "speed", says = "fast", is_own = true,
 }
 local BUILDER = {
-  order = { "capture", "piece", "speed" }, main = "capture", lures = false, says = "big", is_own = true,
+  order = { "capture", "piece", "speed" }, main = "capture", says = "big", is_own = true,
 }
 
 local SHIELDS = 1 -- how many it wants

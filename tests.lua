@@ -8842,28 +8842,47 @@ tests["moving a hidden Shard changes nothing the CPU does until it glints"] = fu
   equal(changed >= 4, true, "a glint changes its way, for so many places: " .. changed)
 end
 
--- How many of 10 Hunters near you go for the CPU within 4 seconds. You Capture nothing, and have bought that Slot.
-local function drawn_after_buying(slot)
-  local drawn = 0
-  for seed = 1, 10 do
-    math.randomseed(seed)
+tests["while you do nothing, the CPU Captures, whatever it builds"] = function()
+  for _, slot in ipairs({ "speed", "capture" }) do
     local round, cpu = round_for_two(3, 8, 13, 5), Cpu.new()
-    round.board.pressure = { { below = 1, hunter_speed = 0.7, interval = math.huge } }
-    play_with_cpu(round, 0.5, {}, nil, cpu)
     buy(round, slot)
     own(round, { { x = 3, y = 8 } })
-    play_with_cpu(round, 0.5, {}, nil, cpu)
-    local hunter = add_hunter(round, 6.5, 4.5)
-    play_with_cpu(round, 4, {}, function() return hunter.prey end, cpu)
-    if hunter.prey == round.players[2] then drawn = drawn + 1 end
+    add_hunter(round, 3.5, 3.5).update = function() end -- a Monster that could be lured
+    play_with_cpu(round, 12, {}, nil, cpu)
+    equal(round.players[2].captured >= 5, true, ("5 Cells after you bought %s, not %d"):format(slot, round.players[2].captured))
   end
-  return drawn
 end
 
-tests["while you do nothing, the CPU lures if it builds Speed, and Captures if it builds Capture"] = function()
-  local fast, big = drawn_after_buying("capture"), drawn_after_buying("speed")
-  equal(fast >= 8, true, ("it draws the Hunter, not %d of 10"):format(fast))
-  equal(big <= 3, true, ("it leaves it alone, not drawing %d of 10"):format(big))
+tests["while you Capture with a Hunter near you all the time, the CPU still Captures most of the time"] = function()
+  local round, cpu = round_with_your_capture(14, 6), Cpu.new()
+  local changes, go_on = capture_a_row(round)
+  local hunter = add_hunter(round, 8.6, 5.2)
+  hunter.update = function() end
+  play_with_cpu(round, 25, changes, function()
+    go_on()
+    round.players[1].invulnerable = 1
+  end, cpu)
+  local captured = round.players[2].captured
+  equal(captured >= 7, true, ("at least 7 Cells in 25 seconds, not %d"):format(captured))
+end
+
+tests["the CPU draws a Carrier away before any other Monster"] = function()
+  for carrier = 1, 2 do
+    local round, cpu = round_with_your_capture(14, 6), Cpu.new()
+    local changes, go_on = capture_a_row(round)
+    play_with_cpu(round, 0.5, changes, go_on, cpu)
+    local hunters = { add_hunter(round, 8.6, 3.2), add_hunter(round, 8.6, 7.2) }
+    for _, hunter in ipairs(hunters) do hunter.update = function() end end
+    hunters[carrier].has_shard = true
+    local nearer = 0
+    play_with_cpu(round, 2, changes, function()
+      go_on()
+      local x, y = round.players[2]:centre()
+      local function away(hunter) return util.vec_dist({ x = x, y = y }, { x = hunter.x, y = hunter.y }) end
+      nearer = nearer + (away(hunters[carrier]) < away(hunters[3 - carrier]) and 1 or -1)
+    end, cpu)
+    equal(nearer > 0, true, "it is nearer to the Carrier, which is number " .. carrier)
+  end
 end
 
 tests["the CPU looks for the Door after the Goal, also while something comes for your Capture"] = function()
