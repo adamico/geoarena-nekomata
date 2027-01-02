@@ -5,10 +5,11 @@ local Tuning = require("src.tuning")
 
 local Escape = {}
 
-local ON_THE_MOVE = 0.4 -- how many seconds ahead it looks while it doesn't hold still...
+local ON_THE_MOVE = 0.6 -- how many seconds ahead it looks while it doesn't hold still...
+local WITH_A_HUNTER = 0.3 -- ...and for a Hunter while it lures, which is to stay close
 local FROM_GHOST = 0.8 -- ...and for the Ghost, which follows it
-local SPARE = 0.05 -- how sure it wants to be to finish a Capture first
-local QUIET = 0.45 -- how long it wants to be left alone where it goes
+local SPARE = 0.2 -- how sure it wants to be to finish a Capture first
+local QUIET = 0.7 -- how long it wants to be left alone where it goes
 local AHEAD = 0.35 -- how much sooner than a Monster it wants to be where it only passes
 local RESPITE = 1 -- the same where it flees to
 
@@ -18,6 +19,7 @@ local function time_needed(cpu, cause)
   local me = cpu.me
   if me.capture_left and cpu.job ~= "lure" then return me.capture_left end
   if me.leaving > 0 then return (1 - me.leaving) * Tuning.leave_time end
+  if cpu.job == "lure" and cause == "hunter" then return WITH_A_HUNTER end
   return cause == "ghost" and FROM_GHOST or ON_THE_MOVE
 end
 
@@ -32,19 +34,40 @@ local function refuge(cpu)
   return found or best
 end
 
--- Can it go to that `spot` without having to turn back at once?
-function Escape.is_quiet(cpu, spot)
-  local needed = spot.seconds + QUIET
+-- Can it go to that `spot` without having to turn back at once? `care` is how sure it wants to be, from 0 to 1, and 1
+-- if it isn't given.
+function Escape.is_quiet(cpu, spot, care)
+  local needed = (spot.seconds + QUIET) * (care or 1)
   return cpu.dangers:seconds_to(spot, 0, needed) > needed
 end
 
--- Can it pass everything on its way to that `spot`, before the Monsters get there? `care` is how sure it wants to
--- be, from 0 to 1.
+-- When it leaves Ground for the last time on its way to that `place`.
+local function time_out(place)
+  while place.before do
+    place = place.before
+    if place:free_count() == 0 then return place.seconds end
+  end
+  return 0
+end
+
+-- Is that step taken before a Monster gets to where it starts or ends? A Hunter only comes once it sees you, and
+-- that isn't on Ground.
+local function can_step(cpu, place, care)
+  for _, side in ipairs({ place, place.before }) do
+    local seconds, cause = cpu.dangers:seconds_halfway(side:cells())
+    local taken = cause == "hunter" and place.seconds - time_out(place) or place.seconds
+    if seconds < (taken + AHEAD) * care then return false end
+  end
+  return true
+end
+
+-- Can it take every step on its way to that `spot` before the Monsters get there? `care` is as above. Only
+-- steps from Ground to Ground are Safe all the way.
 function Escape.can_pass(cpu, spot, care)
-  local place = spot.before
-  while place and place.before do
-    local seconds = cpu.dangers:seconds_beside_ghost(place:cells())
-    if seconds < (place.seconds + AHEAD) * care then return false end
+  local place = spot
+  while place.before do
+    local is_exposed = place:free_count() > 0 or place.before:free_count() > 0
+    if is_exposed and not can_step(cpu, place, care) then return false end
     place = place.before
   end
   return true

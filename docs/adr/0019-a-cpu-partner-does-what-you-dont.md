@@ -34,6 +34,9 @@ The moment decides what it does, your powers what it buys.
   when only the way counted.
 - Whatever it builds, it buys pieces first until it can take two hits without losing a life. Decided
   after the same playtest.
+- It puts its own safety before its share of the work: it only leaves the ground when it can take every
+  step before a monster gets there, and the longer it gets nothing done, the more it dares. Andrea
+  found it too careless before, and never cleared the first board with it.
 - With two lives or fewer it only lures with a clear way back to your ground.
 - It steps aside when you push into it, unless it is about to finish a capture.
 - It takes a chance to crush a monster with you, as the wall behind it or by stepping in. It does so
@@ -43,7 +46,7 @@ The moment decides what it does, your powers what it buys.
 - It helps to find the door, never leaves before you go for it, and leaves at once when you are out.
 
 There is one level, which reacts in about a quarter of a second. If you do nothing, it should last
-a few minutes but rarely clear the board. A run with it has its own best score.
+for minutes but rarely clear the board. A run with it has its own best score.
 
 It is first tried on the first board, and replaces the test of ADR 0013: what decides whether runs
 for two join the game is whether having a partner makes you play differently than alone. Playing
@@ -61,4 +64,4 @@ together.
 - Setting traps on purpose, by luring a monster to where you can crush it. It is hard to do well, and
   looks odd when it fails.
 
-Decided by Andrea on 2026-12-30, and changed after a first playtest on 2026-12-31.
+Decided by Andrea on 2026-12-30, and changed after playtests on 2026-12-31 and 2027-01-02.

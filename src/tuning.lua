@@ -182,7 +182,7 @@ local Tuning = {
   -- The CPU Partner
   cpu_reaction = 0.25, -- how old what it sees is
   cpu_nearly_done = 0.3, -- with less than this left of a Capture it doesn't give it up for you
-  cpu_headroom = 0.15, -- how much earlier than it must it leaves for Ground. More makes it safer, but of less use
+  cpu_headroom = 0.4, -- how much earlier than it must it leaves for Ground. More makes it safer, but of less use
   cpu_still_capturing = 2, -- for so long after a Capture you count as Capturing: you are on your way to the next
   cpu_lure_end = 2, -- how long something has to speak for the end of a lure
   cpu_job_time = 3, -- how long it keeps a job at least: to lure, or to Capture

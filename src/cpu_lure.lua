@@ -4,6 +4,7 @@
 
 local Cells = require("src.cells")
 local Dangers = require("src.cpu_dangers")
+local Escape = require("src.cpu_escape")
 local Shards = require("src.cpu_shards")
 local Tuning = require("src.tuning")
 
@@ -15,10 +16,11 @@ local COMING = 8 -- cells. So far away a Hunter that is on its way to you counts
 local LEAD = 4 -- how much farther than your Noise it leads a Hunter
 local CLOSER = 0.6 -- how much closer than you it has to be
 local SURELY = 0.5 -- how far within the reach of its senses
-local CLOSEST = { hunter = 1.9, dasher = 1.2 } -- how far to keep from it
+local CLOSEST = { hunter = 2.3, dasher = 1.2 } -- how far to keep from it
 local FARTHEST = 3.5 -- ...from a Hunter that follows
 local BEST = 2.8 -- and where it keeps if it can
 local GAP = 0.35 -- seconds it wants to have left wherever it goes
+local CARE = 0.5 -- how sure it wants to be of each step there: a lure can't keep clear of everything
 local FROM_GHOST = 1.5 -- ...and before the Ghost is there
 local HEAD_START = 0.2 -- how much sooner than the Monster it wants to be on Ground, when it is careful
 local FAR = 10 -- cells. Farther from you isn't any better
@@ -147,7 +149,7 @@ function Lure.find(cpu)
       local value = value_of(cpu, target, spot, middle)
       if value and cpu.leads == target.monster.id then value = value + LOYALTY end
       if value and spot:is_same(cpu.target) then value = value + LOYALTY end
-      if value and value > highest and is_safe_way(spot)
+      if value and value > highest and is_safe_way(spot) and Escape.can_pass(cpu, spot, CARE)
         and (not is_careful or has_way_back(cpu, spot, middle, target, shelters)) then
         best, highest, leads = spot, value, target.monster.id
       end

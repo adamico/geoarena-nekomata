@@ -14,11 +14,10 @@ local NO_DOOR = 0.03 -- while it looks for the Door: a Cell that can't hide it. 
 local SHARD = 3 -- what a Shard is worth, in Cells, unless it looks for the Door
 local BESIDE_YOU, YOUR_REACH = 0.4, 3 -- times this within so many cells of its Partner
 local PER_SIDE, MOST_SIDES = 0.15, 3 -- how much more a spot is worth for each side that touches Ground
-local HEARD = 0.6 -- times this where a Dasher would come before it is done: it can step aside and come back
 local LOYALTY = 1.3 -- times this for the spot it is going to already
 local SETTLE = 0.3 -- seconds that each Capture costs besides
 local SPARE = 0.25 -- seconds it wants to have left once it is done
-local PATIENCE, HASTE = 8, 0.3 -- after so many seconds without a Capture it is content with this part of that time
+local PATIENCE, HASTE = 30, 0.25 -- after so many seconds without a Capture it is content with this part of that time
 local SIDES = Walker.SIDES
 
 -- What the cell (x, y) is worth, from 0 to 1.
@@ -54,9 +53,15 @@ end
 -- What a Shard is worth to it now.
 local function shard_worth(cpu) return Search.is_on(cpu.view) and 0 or SHARD end
 
+-- How sure it wants to be that nothing comes, from 0 to 1. The longer it hasn't Captured, the more it dares.
+local function care_now(cpu)
+  local idle = cpu.now - (cpu.captured_at or 0)
+  return math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
+end
+
 -- What it gets there for each second it takes, or 0 if it had better not go. `highest` is the best so far:
 -- what can't beat that isn't looked at any closer.
-local function rate(cpu, prices, spot, highest)
+local function rate(cpu, prices, spot, highest, care)
   local shards = not spot:is_in_lane() and Shards.count(cpu, spot:indices())
   if not shards then return 0 end
   local value, sides, least = 0, 0, 1
@@ -71,12 +76,10 @@ local function rate(cpu, prices, spot, highest)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
   local needed = spot.seconds + time + SPARE
-  local idle = cpu.now - (cpu.captured_at or 0)
-  local patience = math.max(HASTE, 1 - (1 - HASTE) * idle / PATIENCE)
-  local quiet, cause = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
-  if quiet < needed * patience then value = cause == "dasher" and value * HEARD or 0 end
-  if value <= highest then return 0 end
-  -- It knows better what the Ghost does, so there is no patience to lose. Looking takes long, so this comes last.
+  local quiet = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
+  if quiet < needed * care then return 0 end
+  if not Escape.can_pass(cpu, spot, care) then return 0 end
+  -- It knows better what the Ghost does, so it never dares more. Looking takes long, so this comes last.
   local ghost = cpu.dangers.ghost:seconds_to(spot, needed)
   return (ghost >= needed or ghost > quiet) and value or 0
 end
@@ -88,7 +91,7 @@ function Capture.choose(cpu)
     return { hold = true, says = "capture" }
   end
   local most = (1 + PER_SIDE * MOST_SIDES) * LOYALTY -- that a Cell can be worth
-  local prices, best, highest = price_list(cpu), nil, 0
+  local prices, best, highest, care = price_list(cpu), nil, 0, care_now(cpu)
   local bonus = cpu.finds > 0 and shard_worth(cpu) or 0 -- how much more each of them can be worth
   local least_time = bonus > 0 and cpu.finds_drop and 0 or me.capture_time -- one on the floor takes no Capture
   cpu:spread(function(spot)
@@ -97,12 +100,12 @@ function Capture.choose(cpu)
     if (#me.cells + bonus * math.min(#me.cells, cpu.finds)) * highest_here < highest then return true end
     local shards = bonus > 0 and Shards.count(cpu, spot:indices()) or 0
     if (spot:free_count() + bonus * shards) * highest_here <= highest then return false end
-    local value = rate(cpu, prices, spot, highest)
+    local value = rate(cpu, prices, spot, highest, care)
     if value > highest then best, highest = spot, value end
     return false
   end)
   if not best then return nil end
-  if me.is_safe and best.before and not Escape.is_quiet(cpu, best:first()) then return {} end -- in a moment
+  if me.is_safe and best.before and not Escape.is_quiet(cpu, best:first(), care) then return {} end -- in a moment
   return { spot = best, hold = true, says = "capture" }
 end
 

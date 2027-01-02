@@ -8157,6 +8157,26 @@ tests["the CPU leaves the line of an aiming Dasher, but not before it can have s
   equal(round.stats.hits, 0, "Hits")
 end
 
+tests["the CPU doesn't leave Ground across the line of a Dasher about to dash"] = function()
+  local hits, captured = 0, 0
+  for x = 5, 11 do
+    -- All is Ground up to column 11. The CPU comes from so far to the left, to Capture on the right.
+    local round, cpu_body = round_with_cpu_at(x, 5)
+    for ground_x = 1, 11 do
+      for y = 1, Board.ROWS do own(round, { { x = ground_x, y = y } }) end
+    end
+    local dasher = add_dasher(round, 11, 9)
+    dasher.mood, dasher.dx, dasher.dy, dasher.angle, dasher.wait = "aiming", 0, -1, -math.pi / 2, Tuning.dasher_warning
+    play_with_cpu(round, 1.5)
+    hits = hits + round.stats.hits
+    round.monsters = {}
+    play_with_cpu(round, 3)
+    if cpu_body.captured > 0 then captured = captured + 1 end
+  end
+  equal(hits, 0, "Hits")
+  equal(captured >= 6, true, ("it still goes on to Capture, %d times out of 7"):format(captured))
+end
+
 tests["the CPU goes back to Ground from a Hunter that it can't finish a Capture before"] = function()
   local round, cpu_body = round_with_cpu_at(13, 5, { { x = 14, y = 5 }, { x = 15, y = 5 } })
   round.board.pressure = { { below = 1, hunter_speed = 1, interval = math.huge } }

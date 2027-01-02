@@ -20,6 +20,7 @@ local LINE_COST, TOUCH_COST, NEAR_COST, SIGHT_COST = 60, 60, 12, 2 -- on the way
 local AHEAD = math.cos(math.rad(Tuning.dasher_view / 2 + 5)) -- what a Monster faces, a little wider than it sees
 local ALERT = { angry = true, curious = true } -- moods of a Hunter that comes closer
 local APPROACHING = { angry = true, lining_up = true } -- moods of one that has its Prey and still turns with it
+local ONE_STEP = 1.5 -- cells. From so close it can be there with its next step
 local NEVER = math.huge
 
 -- The cells a Dasher will rush over, with the seconds until it is there. Those it has passed are left out.
@@ -139,11 +140,21 @@ local function hunter_seconds(dangers, hunter, cell, noise)
   return math.max(0, (distance - TOUCH) / dangers.view.hunter_speed)
 end
 
--- When a Dasher that doesn't aim yet could be there: it has to notice somebody there, line up and aim first.
+-- When a Dasher so close by could step on that cell, whatever it is doing. One that aims or dashes only leaves
+-- along its line.
+local function step_seconds(dangers, dasher, distance)
+  if distance > ONE_STEP then return NEVER end
+  if dasher.mood == "aiming" or dasher.mood == "dashing" then return distance <= TOUCH and 0 or NEVER end
+  local rest = dasher.mood == "resting" and math.max(0, Tuning.dasher_rest - dasher.mood_age - dangers.view.age) or 0
+  return rest + math.max(0, distance - TOUCH) / Tuning.dasher_speed
+end
+
+-- When a Dasher could be there: by a step, or once it has noticed somebody there, lined up and aimed.
 local function dasher_seconds(dangers, dasher, cell, noise)
-  if dasher.mood == "resting" or dasher.mood == "aiming" or dasher.mood == "dashing" then return NEVER end
-  if dasher.is_after_partner then return NEVER end
   local distance = distance_to(cell, dasher.x, dasher.y)
+  local step = step_seconds(dangers, dasher, distance)
+  if step < NEVER or dasher.is_after_partner then return step end
+  if dasher.mood == "resting" or dasher.mood == "aiming" or dasher.mood == "dashing" then return NEVER end
   local seen = distance <= Tuning.dasher_sight and faces(dasher, cell)
   if not seen and distance > noise and dasher.mood ~= "lining_up" then return NEVER end
   local steps = math.min(math.abs(cell.x - 0.5 - dasher.x), math.abs(cell.y - 0.5 - dasher.y))
@@ -169,10 +180,9 @@ local function cell_seconds(dangers, cell, noise)
   return soonest, cause
 end
 
--- The seconds until a Monster could hurt a body that stays on these `cells`, and what it is.
-local function monster_seconds(dangers, cells, noise)
+-- The seconds until a Monster could be on one of these `cells`, and what it is.
+local function arrival_seconds(dangers, cells, noise)
   local soonest, cause = NEVER, nil
-  if dangers.view:is_all_ground(cells) then return soonest, cause end
   -- Many bodies are tried on the same cells, so what comes to each is kept.
   dangers.known[noise] = dangers.known[noise] or {}
   local known = dangers.known[noise]
@@ -185,6 +195,12 @@ local function monster_seconds(dangers, cells, noise)
     if known[i].seconds < soonest then soonest, cause = known[i].seconds, known[i].by end
   end
   return soonest, cause
+end
+
+-- The seconds until a Monster could hurt a body that stays on these `cells`, and what it is.
+local function monster_seconds(dangers, cells, noise)
+  if dangers.view:is_all_ground(cells) then return NEVER, nil end
+  return arrival_seconds(dangers, cells, noise)
 end
 
 -- The seconds until something could hurt a body that stays on these `cells`, math.huge if nothing will.
@@ -201,6 +217,10 @@ end
 function Dangers:seconds_beside_ghost(cells, noise)
   return monster_seconds(self, cells, noise or 0)
 end
+
+-- The seconds until a Monster could be on these `cells`, also where they are Ground: a body that is halfway onto
+-- Ground isn't Safe yet.
+function Dangers:seconds_halfway(cells) return arrival_seconds(self, cells, 0) end
 
 -- The same as Dangers:seconds for a body that goes to that `spot` now, which the Ghost follows on its way. If it
 -- doesn't matter when the Ghost comes after a `limit`, saying so saves a lot of time.
