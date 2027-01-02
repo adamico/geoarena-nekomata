@@ -1172,37 +1172,40 @@ tests["a new shard only hides in a cell that is free, near if need be"] = functi
   equal(#hidden_cells(board), 2, "shards in the last two cells")
 end
 
-tests["cells that hide a shard glint one at a time, and only those"] = function()
+tests["all cells that hide a shard glint in a wave, from the top left to the bottom right, and only those"] = function()
   local round = quiet_round()
   local board = round.board
-  local hiding = { board:index(3, 1), board:index(9, 9), board:index(18, 10) }
-  for _, i in ipairs(hiding) do board.shards[i] = true end
-  local glints, last, seen = 0, nil, {}
-  local showing = false
-  for _ = 1, util.round(60 / DT) do
+  local hiding = { { x = 3, y = 1 }, { x = 1, y = 7 }, { x = 9, y = 9 }, { x = 18, y = 10 } }
+  for _, cell in ipairs(hiding) do board.shards[board:index(cell.x, cell.y)] = true end
+  local order, first, last, showing = {}, nil, nil, {}
+  for i = 1, util.round(10 / DT) do
     round:update(DT, intent())
-    if round.glints.cell and not showing then
-      local i = board:index(round.glints.cell.x, round.glints.cell.y)
-      equal(contains(hiding, i), true, "hides a shard")
-      equal(i ~= last, true, "another cell than last time")
-      glints, last, seen[i] = glints + 1, i, true
+    local now = {}
+    for _, glint in ipairs(round.glints.cells) do
+      local name = glint.x .. "," .. glint.y
+      now[name] = true
+      if not showing[name] then
+        table.insert(order, name)
+        first, last = first or i * DT, #order <= #hiding and i * DT or last
+      end
     end
-    showing = round.glints.cell ~= nil
+    showing = now
   end
-  equal(glints == 19 or glints == 20, true, "a glint every 3 seconds or so, got " .. glints)
-  for _, i in ipairs(hiding) do equal(seen[i], true, "every cell had its turn") end
+  local wave = "3,1 1,7 9,9 18,10"
+  equal(table.concat(order, " "), wave .. " " .. wave, "what glinted in 10 seconds")
+  equal(first >= 2 and last - first <= 1.5, true, ("one wave, from %.1f to %.1f seconds"):format(first, last))
   board.shards = {}
   for _ = 1, 600 do round:update(DT, intent()) end
-  equal(round.glints.cell, nil, "glint with no shard left")
+  equal(#round.glints.cells, 0, "glints with no shard left")
 end
 
 -- Lets time pass until a Cell glints, which has to come soon.
 local function wait_for_glint(round)
-  for _ = 1, util.round(4 / DT) do
+  for _ = 1, util.round(6 / DT) do
     round:update(DT, intent())
-    if round.glints.cell then return end
+    if #round.glints.cells > 0 then return end
   end
-  error("no glint in 4 s", 2)
+  error("no glint in 6 s", 2)
 end
 
 tests["each player's own captured Cells are counted, Board by Board"] = function()
@@ -2451,8 +2454,9 @@ tests["collapse: the screen says what is coming, and that you fell"] = function(
     Feedback.update(juice, round, DT)
     if juice.hint then said[juice.hint.text] = true end
     for _, float in ipairs(juice.floats) do said[float.text] = true end
-    local glint = round.glints.cell
-    if glint then equal(round.board:has_floor(glint.x, glint.y), true, "floor under a glint") end
+    for _, glint in ipairs(round.glints.cells) do
+      equal(round.board:has_floor(glint.x, glint.y), true, "floor under a glint")
+    end
   end
   equal(said["THE FLOOR WILL FALL, LEAVE THE RED FRAME!"], true, "the warning")
   equal(said["YOU FELL!"], true, "the fall")
@@ -8813,7 +8817,7 @@ local function shard_steps(shard, first_glint)
     local wish = cpu:intent(DT, round)
     steps[i] = ("%s %s %s %s %s"):format(wish.move_x, wish.move_y, wish.turn, wish.capture, wish.buy)
     round:update(DT, intent(), wish)
-    if round.glints.cell or shard_taker(round, shard.x, shard.y) then known = "known" end
+    if #round.glints.cells > 0 or shard_taker(round, shard.x, shard.y) then known = "known" end
     told[i] = known
   end
   return steps, told

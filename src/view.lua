@@ -265,7 +265,6 @@ end
 local GLINT_WIDTH = 4
 
 local function draw_glint(glint)
-  if not glint then return end
   local left, top = px(glint.x - 1), py(glint.y - 1)
   local front = util.round((1 - glint.left / Tuning.glint_time) * (2 * CELL + GLINT_WIDTH))
   for row = 0, CELL - 1 do
@@ -885,7 +884,7 @@ function View.draw(run, juice)
   draw_floor(round)
   draw_heart(round.blight)
   draw_boss(round, juice, "on_floor")
-  draw_glint(round.glints.cell)
+  for _, glint in ipairs(round.glints.cells) do draw_glint(glint) end
   for _, player in ipairs(round:players_inside()) do draw_noise(player, round.stats.time) end
   draw_flashes(juice.flashes)
   draw_drops(round.drops, round.stats.time)

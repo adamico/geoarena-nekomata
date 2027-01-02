@@ -154,7 +154,7 @@ What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by
 _Avoid_: Powerup, capsule, star, point
 
 **Glint**:
-The shine that now and then gives away one **Cell** where a **Shard** hides.
+The shine that gives away a **Cell** where a **Shard** hides. Now and then it runs over the **Board** as a wave, from the top left to the bottom right, through all of them.
 
 **Power Bar**:
 The row of **Slots** you spend **Shards** on: piece, speed, capture, laser, shield. Each **Shard** lights the next **Slot**. Buying clears the bar, and so does leaving the **Board**.

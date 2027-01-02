@@ -29,8 +29,9 @@ local Tuning = {
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
   shard_distance = 4, -- ...at least this far from everybody
-  glint_interval = 2.5, -- between two glints of cells that hide a shard
-  glint_time = 0.5,
+  glint_interval = 2.5, -- between two waves of glints over the cells that hide a shard
+  glint_speed = 20, -- of such a wave, in steps per second from the top left cell
+  glint_time = 0.5, -- of each cell
   carrier_chance = 0.25, -- that a Monster arrives with a shard
   carrier_shell = 2, -- shots that its shell takes before the Monster does
 

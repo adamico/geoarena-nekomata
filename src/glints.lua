@@ -1,5 +1,5 @@
--- The Glints: now and then one Cell that hides a Shard glints, never the same one twice in a
--- row while there are others. This decides which, and the Board remembers it. view.lua draws it.
+-- The Glints: now and then a wave runs over the Board from the top left to the bottom right, and every Cell that
+-- hides a Shard glints as it passes. This decides which, and the Board remembers it. view.lua draws it.
 
 local Tuning = require("src.tuning")
 
@@ -8,39 +8,40 @@ Glints.__index = Glints
 
 function Glints.new()
   return setmetatable({
-    cell = nil, -- { x, y, left } while that one glints, for `left` more seconds
-    wait = Tuning.glint_interval, -- seconds until the next one
-    last = nil, -- the index of the cell that glinted last
+    cells = {}, -- { x, y, left } for each that glints now, for `left` more seconds
+    wait = Tuning.glint_interval, -- seconds until the next wave
+    front = nil, -- how many steps from the top left cell the wave has come, or nil between two
   }, Glints)
 end
 
-function Glints:update(dt, board)
-  local cell = self.cell
-  if cell then
-    cell.left = cell.left - dt
-    if cell.left <= 0 or not board:shows_shard(cell.x, cell.y) then self.cell = nil end
-    return
-  end
-  self.wait = self.wait - dt
-  if self.wait > 0 then return end
-  self.wait = Tuning.glint_interval
-  self:begin(board)
-end
-
-function Glints:begin(board)
-  local cells, last = {}, nil
+-- All glint that are more than `from` and up to `to` steps from the top left cell.
+local function light_up(glints, board, from, to)
   for y = 1, board.rows do
     for x = 1, board.cols do
-      if board:shows_shard(x, y) then
-        if board:index(x, y) == self.last then last = { x = x, y = y } else table.insert(cells, { x = x, y = y }) end
+      local steps = x + y - 2
+      if steps > from and steps <= to and board:shows_shard(x, y) then
+        table.insert(glints.cells, { x = x, y = y, left = Tuning.glint_time })
+        board:mark_glinted(x, y)
       end
     end
   end
-  local cell = #cells > 0 and cells[math.random(#cells)] or last
-  if not cell then return end
-  cell.left = Tuning.glint_time
-  self.cell, self.last = cell, board:index(cell.x, cell.y)
-  board:mark_glinted(cell.x, cell.y)
+end
+
+function Glints:update(dt, board)
+  for i = #self.cells, 1, -1 do
+    local cell = self.cells[i]
+    cell.left = cell.left - dt
+    if cell.left <= 0 or not board:shows_shard(cell.x, cell.y) then table.remove(self.cells, i) end
+  end
+  if not self.front then
+    self.wait = self.wait - dt
+    if self.wait > 0 then return end
+    self.front = -1
+  end
+  local before = self.front
+  self.front = before + Tuning.glint_speed * dt
+  light_up(self, board, before, self.front)
+  if self.front >= board.cols + board.rows - 2 then self.front, self.wait = nil, Tuning.glint_interval end
 end
 
 return Glints
