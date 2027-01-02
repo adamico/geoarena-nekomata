@@ -16,6 +16,7 @@
 --   cpu_evade.lua    what it can do: see CHOICES
 --   cpu_fill.lua     how it fills the shadow of the Stomper, for cpu_boss.lua
 --   cpu_call.lua     how it leaves gaps to you and calls the Stomper to them, for cpu_boss.lua
+--   cpu_stomper_words.lua   when it says what about the Stomper, for cpu_boss.lua
 --
 -- Of these, only cpu_sight.lua touches the Round. (cpu_words.lua does too, but that is drawing, for view.lua.)
 -- All others get what they know from the `cpu`:
@@ -163,9 +164,10 @@ local function is_time_to_think(cpu)
   return true
 end
 
--- Say something, by its name in cpu_words.lua. Returns false if it has just said something else.
-function Cpu:say(name)
-  if self.now - self.said_at < Tuning.cpu_words_pause then return false end
+-- Say something, by its name in cpu_words.lua. Returns false if it has just said something else, unless this
+-- `is_warning`, which can't wait.
+function Cpu:say(name, is_warning)
+  if not is_warning and self.now - self.said_at < Tuning.cpu_words_pause then return false end
   self.says, self.said_at = name, self.now
   return true
 end
@@ -195,6 +197,7 @@ end
 local function decide(cpu, intent)
   Job.update(cpu)
   Boss.update(cpu)
+  Boss.tell(cpu)
   cpu.plan = choose(cpu)
   cpu.target = cpu.plan.spot
   if Build.is_time_to_buy(cpu) then

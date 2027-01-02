@@ -154,4 +154,25 @@ function Canvas.draw_crush(crush, gone, fill, outline)
   return px(x), py(y)
 end
 
+Canvas.HINT_H = 12 -- pixels
+
+-- Where a line of the tutorial can go: at the edge of these rows, or between the two in
+-- the middle.
+local HINT_PLACES = {
+  { row = 1, y = BOARD_Y + 3 },
+  { row = Board.ROWS, y = BOARD_Y + Canvas.BOARD_H - 15 },
+  { row = (1 + Board.ROWS) / 2, y = BOARD_Y + Canvas.BOARD_H // 2 - 6 },
+}
+
+-- The place farthest from everybody. For one player that is never the middle.
+function Canvas.hint_y(players)
+  local farthest, best = -1, nil
+  for _, place in ipairs(HINT_PLACES) do
+    local nearest = math.huge
+    for _, player in ipairs(players) do nearest = math.min(nearest, math.abs(player.y - place.row)) end
+    if nearest > farthest then farthest, best = nearest, place.y end
+  end
+  return best
+end
+
 return Canvas

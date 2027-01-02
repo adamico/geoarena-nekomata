@@ -6,7 +6,7 @@
 --   stomp_in          seconds until the Stomp, or nil if no shadow shows
 --   is_filled         will all below the shadow be Ground by then? Then there is no Shockwave, and Ground is Safe
 --   seconds(cells)    until it hurts a body there
---   time_to_clear(cells)   how long a body there needs to get out of its way
+--   time_to_clear(cells, speed)   how long a body there needs to get out of its way
 --   takes(x, y)       is that cell about to be lost to a Stomp?
 --   stays_for(spot)   how long the CPU can stay once it is at that spot, and still get away
 --   has_room(cells)   may the CPU grow onto them?
@@ -138,7 +138,8 @@ local function way_out(low, high, first, last, size)
 end
 
 -- How long a body on these `cells` needs to get out of the way of the Stomp and the Shockwave, if nobody is in its way.
-function Stomp:time_to_clear(cells)
+-- Its `speed` is the CPU's if it isn't given.
+function Stomp:time_to_clear(cells, speed)
   local area, left, right, top, bottom = self.area, NEVER, -NEVER, NEVER, -NEVER
   if not area then return 0 end
   for _, cell in ipairs(cells) do
@@ -147,7 +148,7 @@ function Stomp:time_to_clear(cells)
   end
   local dx = way_out(left, right, area.x, area.x + area.side - 1, self.view.cols)
   local dy = way_out(top, bottom, area.y, area.y + area.side - 1, self.view.rows)
-  return (self.is_filled and math.min(dx, dy) or dx + dy) / self.me.speed
+  return (self.is_filled and math.min(dx, dy) or dx + dy) / (speed or self.me.speed)
 end
 
 -- Is that cell below the shadow?

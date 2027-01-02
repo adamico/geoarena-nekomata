@@ -165,18 +165,26 @@ local function go_on(view, who, missing, order)
   return place and work(view, who, place, seconds, missing)
 end
 
+-- You as a worker, and what is missing once you have Captured where you are.
+local function your_work(view, missing)
+  local you = view.partner
+  local helper = worker(you, Tuning.by_rank(Tuning.speed, you.ranks.speed),
+    Tuning.capture_seconds(you.size, you.ranks.capture))
+  if steps_from(you.cells, missing) == 0 then
+    missing = work(view, helper, helper, 0, missing)
+    helper.free_at = view:your_capture_left() or helper.free_at
+  end
+  return helper, missing
+end
+
 -- Can the `missing` Cells be filled in time if the CPU begins at the place `first`? `you` is nil if it can't count on
 -- you. Then it takes the nearest next, and else those farthest from you.
 local function works_out(cpu, missing, you, first)
   local view, stomp = cpu.view, cpu.dangers.stomp
   local latest = stomp.stomp_in - stomp.IN_TIME - SPARE
   local me = worker(cpu.me, cpu.me.speed, cpu.me.capture_time)
-  local helper = you and worker(you, Tuning.by_rank(Tuning.speed, you.ranks.speed),
-    Tuning.capture_seconds(you.size, you.ranks.capture))
-  if helper and steps_from(you.cells, missing) == 0 then
-    missing = work(view, helper, helper, 0, missing)
-    helper.free_at = view:your_capture_left() or helper.free_at
-  end
+  local helper
+  if you then helper, missing = your_work(view, missing) end
   missing = work(view, me, first, first.seconds, missing)
   while missing and #missing > 0 and math.max(me.free_at, helper and helper.free_at or 0) <= latest do
     local who = helper and helper.free_at < me.free_at and helper or me
@@ -247,8 +255,9 @@ local function find(cpu)
   local missing = missing_cells(view)
   if not missing or #missing == 0 then return nil end
   local you = view.partner
-  local helps = do_you_help(cpu, missing) and not cpu:is_careful()
+  local helps = do_you_help(cpu, missing)
   if helps and do_you_end_it(cpu, missing) then return nil, true end
+  helps = helps and not cpu:is_careful()
   if is_hopeless(cpu, #missing, helps and you) then return nil end
   local way = first_way(cpu, missing, cpu:is_careful())
   local first = begun(cpu, missing, way)
@@ -280,6 +289,18 @@ function Fill.update(cpu)
   cpu.is_filling = cpu.fill ~= nil
   if cpu.fill and not was_filling then cpu.fill_news = "goes" end
   if was_filling and not cpu.fill and not is_yours then cpu.fill_news = "gives_up" end
+end
+
+-- Could you still fill the shadow before the Stomp, without the CPU?
+function Fill.can_you_end_it(cpu)
+  local missing = missing_cells(cpu.view)
+  if not missing then return false end
+  local latest, you = cpu.dangers.stomp.stomp_in - SPARE, nil
+  you, missing = your_work(cpu.view, missing)
+  while missing and #missing > 0 and you.free_at <= latest do
+    missing = go_on(cpu.view, you, missing, function(cell) return steps_to_any(cell, you.cells) end)
+  end
+  return missing ~= nil and you.free_at <= latest
 end
 
 function Fill.choose(cpu) return cpu.fill end

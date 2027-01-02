@@ -1,6 +1,7 @@
 -- With a Laser, the CPU Partner shoots at what comes for you or for it, whatever else it is doing. A Capture keeps
 -- the Laser silent, so it lets go of one for a Monster that is after somebody, unless it is nearly done.
--- While nothing is after either of you, it Stuns the Stomper, unless your laser does that for longer.
+-- While nothing is after either of you, it Stuns the Stomper, unless your laser does that for longer, or it is
+-- calling the Stomper to a gap.
 
 local Dangers = require("src.cpu_dangers")
 local Tuning = require("src.tuning")
@@ -33,12 +34,19 @@ local function flight_to_boss(muzzle, boss, range)
   return distance
 end
 
+-- Is it calling the Stomper to a gap? See cpu_call.lua. A Stun would keep that on the floor until the call is over, and
+-- then it goes for what it hears next.
+local function is_calling(cpu)
+  return cpu.now - (cpu.called_at or -math.huge) < Tuning.cpu_call_time
+    and cpu.now - (cpu.you_captured_at or -math.huge) > Tuning.cpu_still_capturing
+end
+
 -- Where to aim to Stun the Stomper, or nil. Only one shot counts between two Stomps.
 local function stun(cpu)
   local me, boss = cpu.me, cpu.view.boss
   if not boss or boss.kind ~= "stomper" or boss.place ~= "floor" or boss.was_stunned then return nil end
   if me.reload > 0 or cpu.now < (cpu.stuns_at or 0) or not cpu:may_work_on_boss() then return nil end
-  if cpu.view.partner.ranks.laser > me.ranks.laser then return nil end
+  if cpu.view.partner.ranks.laser > me.ranks.laser or is_calling(cpu) then return nil end
   for _, monster in ipairs(cpu.dangers.monsters) do
     if Dangers.CHASING[monster.mood] then return nil end
   end

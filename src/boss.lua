@@ -23,6 +23,8 @@
 --   is_touched_by(point, radius)   for your shots
 --   threatens(round, player)   is that player where it may push them?
 --   time_to_heart()    seconds until it leaves a Heart, which ends the one there is
+--   warned(round)      where the screen shows that it is about to hurt you, as a list of areas in cells, each
+--                      { left, top, right, bottom }. No words go over them
 --   holds(patch)       must that patch wait before it falls?
 --   obstacle(round, player)   what it puts in the way of that player's body: a table with
 --                      `covers(x, y)`, and `give_way(cells, dx, dy)` for a step of theirs onto
@@ -122,6 +124,10 @@ end
 
 function Boss:threatens()
   return false
+end
+
+function Boss:warned()
+  return {}
 end
 
 function Boss:time_to_heart()

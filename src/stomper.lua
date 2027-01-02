@@ -34,6 +34,16 @@ function Stomper:is_on_floor()
   return ON_FLOOR[self.mood] == true
 end
 
+-- Its shadow and the red paths, or the Shockwave.
+function Stomper:warned(round)
+  local areas = round.wave and Shockwave.areas(round.wave.lanes) or {}
+  if self.mood ~= "aloft" then return areas end
+  table.insert(areas, { left = self.x, top = self.y, right = self.x + SIDE - 1, bottom = self.y + SIDE - 1 })
+  if round.board:owns_all(self:cells()) then return areas end -- there will be none
+  for _, area in ipairs(Shockwave.areas(Shockwave.lanes_from(self))) do table.insert(areas, area) end
+  return areas
+end
+
 -- It remembers the last Noise that reached any of its plates.
 local function listen(stomper, round)
   local mx, my = stomper:centre()

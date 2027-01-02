@@ -9900,6 +9900,7 @@ tests["the CPU shoots what is after you before the Stomper, and doesn't Stun whi
   boss.mood, boss.wait, boss.roam_left = "landing", math.huge, 3
   own(round, all_cells())
   round.board:erase({ { x = 1, y = 1 }, { x = 14, y = 5 }, { x = 14, y = 6 } }) -- so it stays beside the Stomper
+  round.board.armor = 1 -- else it would leave that gap to you
   hunter = add_hunter(round, 2.5, 2.5)
   hunter.mood, hunter.prey, hunter.toughness = "angry", you, 1 -- one shot destroys it
   hunter.update = function() end
@@ -9941,6 +9942,8 @@ tests["with the Armor open the CPU Stuns only if you have Captured in the last 2
   equal(after(21, 0), 0, "shots after 21 seconds")
   equal(after(21, 1), 1, "shots after 21 seconds with the Armor closed")
 end
+
+do -- the helpers of these tests are only for here, as Lua allows no more than 200 local names in the file itself
 
 -- All is Ground but these `missing` Cells, and the Stomper roams in the bottom left corner. The CPU is at (cpu_x, cpu_y)
 -- and you are in your corner. Nothing can hurt you.
@@ -10090,6 +10093,157 @@ tests["the CPU calls the Stomper only if you have Captured in the last 20 second
   end
   equal(calls_after(2), true, "after 2 seconds")
   equal(calls_after(22), false, "after 22 seconds")
+end
+
+tests["the CPU doesn't Stun the Stomper while it calls it, only once you Capture again"] = function()
+  local function shots(is_capturing)
+    local round = call_round()
+    round.players[2].ranks.laser = 1
+    round.boss.mood, round.boss.wait, round.boss.roam_left = "landing", math.huge, 3
+    local changes, watch, count = {}, nil, 0
+    if is_capturing then changes, watch = capture_for_ever(round) end
+    play_with_cpu(round, 3, changes, function()
+      if watch then watch() end
+      count = count + count_events(round, "fired")
+    end)
+    return count
+  end
+  equal(shots(false), 0, "shots while it calls")
+  equal(shots(true), 1, "shots while you Capture")
+end
+
+end
+
+-- What the CPU says while `play(watch, cpu)` goes on: the list of it, and when it said the last of each.
+local function words_of(play)
+  local cpu, said, at = Cpu.new(), {}, {}
+  play(function(time)
+    if not cpu.says then return end
+    table.insert(said, cpu.says)
+    at[cpu.says] = time
+  end, cpu)
+  return table.concat(said, " "), at
+end
+
+tests["as the Board of the Stomper starts the CPU says once to open its Armor, and nothing on other Boards"] = function()
+  for place, expected in pairs({ [1] = "", [3] = "armor" }) do
+    local round = Round.new(Boards[place], 2)
+    round.spawn_wait = math.huge
+    local said, at = words_of(function(watch, cpu) play_with_cpu(round, 13, {}, watch, cpu) end)
+    equal(said, expected, "what it says on Board " .. place)
+    if place == 3 then equal(at.armor < 1, true, "it says so at once") end
+  end
+end
+
+tests["the CPU says to fill the shadow when it goes there with the Armor open, and no sooner than 10 seconds after"] = function()
+  local function says(armor, cpu_x, said_before)
+    local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, cpu_x, 3, 3)
+    round.board.armor = armor
+    return (words_of(function(watch, cpu)
+      if said_before then
+        round.boss.mood, round.boss.wait = "arriving", math.huge
+        round.board:claim(11, 5)
+        round.board:claim(11, 6)
+        round.board.armor = 2 -- it stays closed
+        play_with_cpu(round, said_before, {}, watch, cpu)
+        round.board:erase({ { x = 11, y = 5 }, { x = 11, y = 6 } })
+        round.players[2]:place(cpu_x, 3)
+        round.board.armor, round.boss.mood, round.boss.wait = armor, "aloft", Tuning.stomper_shadow[1]
+      end
+      play_with_cpu(round, 2, {}, watch, cpu)
+    end))
+  end
+  equal(says(0, 13), "fill", "with the Armor open")
+  equal(says(1, 13), "armor", "with the Armor closed, as the Board starts")
+  equal(says(0, 13, 6), "armor", "6 seconds after it said something")
+  equal(says(0, 13, 11), "armor fill", "11 seconds after it said something")
+end
+
+tests["the CPU tells you to get out when it gives up while you are in the shadow, also right after other words"] = function()
+  -- You Capture for a while and then stand there, or go off to the left.
+  local function says(holds, leaves)
+    local round = fill_round(TWO_SIDES, 8, 5, 10, 3)
+    local changes, go_on = capture_down(round, 0)
+    return words_of(function(watch, cpu)
+      fills_until_stomp(round, changes, function(time)
+        go_on()
+        if time > holds then changes.capture, changes.move_x = false, leaves and -1 or 0 end
+        watch(time)
+      end, cpu)
+    end)
+  end
+  local said, at = says(0.7)
+  equal(said, "fill get_out", "when you stop in the shadow")
+  equal(at.get_out < Tuning.stomper_shadow[1] - 1, true, ("there is a second left at %.1f"):format(at.get_out))
+  equal(says(0.7, true), "fill", "when you walk off")
+end
+
+tests["the CPU doesn't tell you to get out while you can still fill the shadow yourself"] = function()
+  local round = fill_round({ { x = 8, y = 5 }, { x = 9, y = 5 }, { x = 11, y = 5 } }, 8, 5, 12, 3, 3)
+  local changes, you, hunter = { capture = true }, round.players[1], nil
+  local said = words_of(function(watch, cpu)
+    fills_until_stomp(round, changes, function(time)
+      if time > 0.3 and not hunter then -- it keeps the CPU away, and you take all three
+        hunter = add_hunter(round, 11.5, 4.5)
+        hunter.update = function() end
+      end
+      local goes_on = not round.board:can_capture(you:cells()) and you.x < 11
+      changes.move_x, changes.capture = goes_on and 1 or 0, not goes_on
+      watch(time)
+    end, cpu)
+  end)
+  equal(round.board:owns_all(round.boss:cells()), true, "you fill it")
+  equal(said, "fill", "what it says")
+end
+
+tests["the CPU doesn't tell you to get out if it gives up for a moment only"] = function()
+  for _, moment in ipairs({ 0.3, 1.2 }) do
+    local round = fill_round(TWO_SIDES, 8, 5, 10, 3, 3)
+    local changes, go_on = capture_down(round, 1)
+    local said = words_of(function(watch, cpu)
+      fills_until_stomp(round, changes, function(time)
+        go_on()
+        if time > 0.3 and time < 0.4 and #round.monsters == 0 then
+          add_hunter(round, 11.5, 4.5).update = function() end
+        elseif time > 0.3 + moment then
+          round.monsters = {}
+        end
+        watch(time)
+      end, cpu)
+    end)
+    equal(said:find("get_out") ~= nil, moment > 1, ("does it say so after %.1f seconds"):format(moment))
+  end
+end
+
+tests["what the CPU says hides no shadow, no red path, no Shockwave and no body, and there is always a place for it"] = function()
+  local cell_size = Canvas.CELL
+  local function is_hidden(words, x, y)
+    return util.rect_overlap(words.at, { x = Canvas.px(x - 1), y = Canvas.py(y - 1), w = cell_size, h = cell_size })
+  end
+  for i, corner in ipairs({ { 8, 4 }, { 1, 1 }, { 15, 7 }, { 7, 7 }, { 4, 1 } }) do
+    local left, top = corner[1], corner[2]
+    for _, spot in ipairs({ { 1, 1 }, { 2, 2 }, { 4, 3 }, { 1, 9 }, { 9, 2 } }) do -- measured from the shadow
+      local x, y = (left + spot[1] - 2) % 17 + 1, (top + spot[2] - 2) % 9 + 1
+      local round, cpu_body = shadow_round(left, top, x, y, i % 4 + 1)
+      round.players[1]:place((x + 2) % 18 + 1, y)
+      local juice, at = Feedback.new(), ("the shadow on %d,%d and the CPU on %d,%d"):format(left, top, x, y)
+      local function look(what)
+        CpuWords.update(juice, round, "fill", DT)
+        equal(juice.words.at ~= nil, true, what .. ": is there a place, with " .. at)
+        for _, cell in ipairs(all_cells()) do
+          local is_path = cell.x >= left and cell.x < left + 4 or cell.y >= top and cell.y < top + 4
+          if what == "Shockwave" then is_path = is_path and not round.boss:covers(cell.x, cell.y) end
+          if is_path or cpu_body:covers(cell.x, cell.y) or round.players[1]:covers(cell.x, cell.y) then
+            equal(is_hidden(juice.words, cell.x, cell.y), false, ("%s: is %d,%d hidden, with %s"):format(what, cell.x, cell.y, at))
+          end
+        end
+      end
+      look("shadow")
+      round.boss:stomp(round)
+      round.boss.mood = "landing"
+      look("Shockwave")
+    end
+  end
 end
 
 
