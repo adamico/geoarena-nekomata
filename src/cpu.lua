@@ -4,6 +4,7 @@
 --
 --   cpu_sight.lua    what it knows: the screen as it was a moment ago, and its own body as it is now
 --   cpu_dangers.lua  how soon something could hurt a body in some place
+--   cpu_stomp.lua    what the Stomper does to a body, and when
 --   cpu_ghost.lua    where the Ghost will slide
 --   cpu_search.lua   where the Door may still be
 --   cpu_way.lua      the ways over the Board for its whole Form
@@ -126,7 +127,9 @@ local function choose(cpu)
   end
   -- With nothing to do it waits on Ground.
   if cpu.me.is_safe then return {} end
-  return { spot = cpu:find(function(_, cells) return cpu.view:is_all_ground(cells) end) }
+  return { spot = cpu:find(function(spot, cells)
+    return cpu.view:is_all_ground(cells) and cpu.dangers:seconds_to_stomp(spot) == math.huge
+  end) }
 end
 
 -- What changes of its own body when it takes a step, a Turn or a Hit, or ends a Capture.
@@ -173,7 +176,11 @@ local function decide(cpu, intent)
   Job.update(cpu)
   cpu.plan = choose(cpu)
   cpu.target = cpu.plan.spot
-  if Build.is_time_to_buy(cpu) then intent.buy = true end
+  if Build.is_time_to_buy(cpu) then
+    intent.buy = true
+    -- With a Piece more, a step could take it into the Stomper, so it looks again before it goes on.
+    if cpu.dangers.stomp and cpu.me.slot == "piece" then cpu.target, cpu.plan = nil, {} end
+  end
   Build.tell(cpu)
   tell_job(cpu)
   cpu.aim = Laser.aim(cpu)

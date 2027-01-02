@@ -102,6 +102,7 @@ local function taken_cells(view, me)
   return taken
 end
 
+-- No way leads into the Stomper, or through its Stomp or its Shockwave as they come.
 -- Returns a function that gives the spots the `cpu` can get to one by one, the cheapest first, and nil after
 -- the last. (A coroutine would do the same, but is slow in the web build.)
 function Way.spread(cpu)
@@ -111,7 +112,7 @@ function Way.spread(cpu)
   local owned, costs, ghost_costs, cols, rows = view.owned, dangers.costs, dangers.ghost_costs, view.cols, view.rows
   local can_turn = Forms.can_turn(me.size)
 
-  local pits, fallen = view.pits, view.fallen
+  local pits, fallen, stomp = view.pits, view.fallen, dangers.stomp
 
   -- The spot there, before there is a way to it, or nil if there is no room. `cost` is what it costs to be there
   -- besides the way, and `behind` the danger to a body that is on its way from there to a cell that isn't Ground.
@@ -163,7 +164,7 @@ function Way.spread(cpu)
       spot = new_spot(x, y, rotation) or false
       spots[key] = spot
     end
-    if not spot then return end
+    if not spot or stomp and stomp:stops(spot.index_list, spot.free, before.seconds, move.turn ~= 0) then return end
     local is_turn = move.turn ~= 0
     local total = cost + (is_turn and TURN or STEP) + spot.cost + (spot.free == 0 and 0 or before.behind)
     if total >= (cheapest[key] or math.huge) then return end

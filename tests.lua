@@ -9342,6 +9342,289 @@ tests["for two, the Rival Shoves whoever is on Blight, but nobody into their Par
   equal(round.stats.hits, 2, "Hits by one shot")
 end
 
+-- A quiet round for two against the Stomper, whose shadow has just shown with its top left cell on (x, y).
+-- You are in your corner, and the CPU has its body at (cpu_x, cpu_y) in that Form.
+local function shadow_round(x, y, cpu_x, cpu_y, size)
+  local round = Round.new(Boards[3], 2)
+  round.spawn_wait = math.huge
+  round.board.armor = 0 -- open
+  local boss, cpu_body = round.boss, round.players[2]
+  while boss.mood ~= "aloft" do round:update(DT, intent(), intent()) end
+  boss.x, boss.y, boss.from_x, boss.from_y = x, y, x, y
+  cpu_body:place(cpu_x, cpu_y)
+  cpu_body.size = size or Forms.DOT
+  return round, cpu_body
+end
+
+local AFTER_WAVE = Tuning.stomper_shadow[1] + 2.2 -- seconds from the first shadow until its Shockwave is over
+
+-- All is Ground but these cells, which have cracked.
+local function own_all_but(round, cracked)
+  own(round, all_cells())
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+end
+
+tests["the CPU is clear of a shadow and its red paths when the Stomp comes, also on Ground and in any Form"] = function()
+  local spots = { { 9, 5 }, { 10, 6 }, { 8, 9 }, { 10, 2 }, { 4, 5 }, { 15, 6 } } -- below the shadow, and in each path
+  for size = Forms.DOT, Forms.SQUARE do
+    for i, spot in ipairs(spots) do
+      local is_ground = (size + i) % 2 == 0
+      local round = shadow_round(8, 4, spot[1], spot[2], size)
+      if is_ground then own_all_but(round, { { x = 9, y = 5 } }) end
+      play_with_cpu(round, AFTER_WAVE)
+      equal(round.boss.toughness, 3, "toughness")
+      equal(round.stats.hits, 0, ("Hits as a %s from spot %d, %s"):format(Forms.name(size), i, is_ground and "Ground" or "free"))
+    end
+  end
+end
+
+tests["the CPU stays on its Ground in a red path only if the shadow will be filled in time"] = function()
+  -- One Cell is missing under the shadow, where you stand, and there is nothing else to Capture.
+  local function play(your_capture, limit)
+    local round, cpu_body = shadow_round(8, 4, 15, 5)
+    own_all_but(round, {})
+    round.board:erase({ { x = 8, y = 4 } })
+    round.players[1]:place(8, 4)
+    round.boss.wait = limit
+    local has_left = false
+    play_with_cpu(round, limit, { capture = your_capture }, function()
+      has_left = has_left or cpu_body.y < 4 or cpu_body.y > 7
+    end)
+    return has_left, round
+  end
+  local has_left, round = play(true, 3.3)
+  equal(has_left, false, "it goes while you fill the last Cell")
+  equal(round.stats.hits, 0, "Hits")
+  has_left = play(false, 3.3)
+  equal(has_left, true, "it goes while you only stand there")
+end
+
+tests["the CPU doesn't count on a Capture of yours that comes too late"] = function()
+  local round, cpu_body = shadow_round(8, 4, 15, 5)
+  own_all_but(round, {})
+  round.board:erase({ { x = 8, y = 4 } })
+  local you = round.players[1]
+  you:place(8, 4)
+  play_with_cpu(round, AFTER_WAVE, nil, function(time)
+    you.invulnerable = 1
+    if time > 1.9 then you.capturing = true end
+  end)
+  equal(round.boss.toughness, 3, "toughness")
+  equal(round.stats.hits, 0, "Hits")
+  equal(cpu_body.y < 4 or cpu_body.y > 7, true, "it is out of the path")
+end
+
+tests["the CPU leaves its Ground in a red path before the front of a Shockwave gets there"] = function()
+  for _, spot in ipairs({ { 18, 5 }, { 1, 6 }, { 17, 7 } }) do -- the Stomp comes before it has seen anything
+    local round, cpu_body = shadow_round(8, 4, spot[1], spot[2])
+    own_all_but(round, { { x = 9, y = 5 } })
+    round.boss.wait = 0.01
+    play_with_cpu(round, 2)
+    equal(round.stats.hits, 0, ("Hits at %d,%d"):format(spot[1], spot[2]))
+    equal(cpu_body.y < 4 or cpu_body.y > 7 or cpu_body.x ~= spot[1], true, "it moved")
+  end
+end
+
+tests["a roaming Stomper doesn't touch the CPU"] = function()
+  for seed = 1, 4 do
+    for _, size in ipairs({ Forms.DOT, 4, Forms.SQUARE }) do
+      math.randomseed(seed)
+      local round = shadow_round(8, 4, 15, 9, size)
+      local boss, touched = round.boss, 0
+      boss.toughness, boss.wait = 1, 0.01 -- it is as fast as it gets
+      play_with_cpu(round, 12, {}, function()
+        if boss.mood == "roaming" then boss.roam_left = 3 end
+        for _, event in ipairs(round.events) do
+          if event.name == "lost_life" then touched = touched + 1 end
+        end
+      end)
+      equal(touched, 0, ("Lives lost with seed %d as a %s"):format(seed, Forms.name(size)))
+      equal(round.players[2].captured >= 5, true, "it still Captures, " .. round.players[2].captured)
+    end
+  end
+end
+
+local function saw_event(round, name)
+  for _, event in ipairs(round.events) do
+    if event.name == name then return true end
+  end
+  return false
+end
+
+-- What the CPU does against a Stomper that leaps off at once and was told `heard` and that it goes to (x, y): one
+-- entry for each update, and the update in which its shadow shows.
+local function steps_against(heard, x, y)
+  math.randomseed(5)
+  local round = shadow_round(8, 4, 15, 9)
+  local boss, cpu, steps, shown = round.boss, Cpu.new(), {}, nil
+  boss.wait = 0.01
+  for i = 1, 8 / DT do
+    if boss.mood == "roaming" then boss.heard, boss.wait, boss.roam_left = heard, 1, math.min(boss.roam_left, 2) end
+    if boss.mood == "leaping" then boss.target_x, boss.target_y = x, y end
+    local wish = cpu:intent(DT, round)
+    steps[i] = ("%s %s %s %s"):format(wish.move_x, wish.move_y, wish.turn, wish.capture)
+    round:update(DT, intent(), wish)
+    if saw_event(round, "loomed") then shown = i end
+  end
+  return steps, shown
+end
+
+tests["what the Stomper has heard and where it will come down changes nothing the CPU does until its shadow shows"] = function()
+  local steps, shown = steps_against({ x = 2, y = 2 }, 1, 1)
+  local changed = 0
+  for _, place in ipairs({ { 15, 7 }, { 14, 6 }, { 8, 4 }, { 15, 1 } }) do
+    local others, others_shown = steps_against({ x = place[1], y = place[2] }, place[1], place[2])
+    equal(others_shown, shown, "update in which the shadow shows")
+    local at = first_difference(steps, others)
+    equal(at == math.huge or at >= shown + 0.25 / DT, true, "it does the same before it can know")
+    if at < math.huge then changed = changed + 1 end
+  end
+  equal(changed >= 2, true, "and then goes another way, so many times: " .. changed)
+end
+
+tests["the CPU doesn't lure while the Stomper's shadow shows"] = function()
+  local function lures(with_shadow)
+    local round = shadow_round(14, 1, 14, 9)
+    if not with_shadow then
+      round.boss.mood, round.boss.wait = "arriving", math.huge
+    end
+    round.board.pressure = { { below = 1, hunter_speed = 0.7, interval = math.huge } }
+    stand(round, 3, 8, 4)
+    local changes, go_on = capture_a_row(round)
+    local cpu, has_lured = Cpu.new(), false
+    play_with_cpu(round, 0.5, changes, go_on, cpu)
+    add_hunter(round, 8.6, 5.2)
+    play_with_cpu(round, 2.3, changes, function()
+      go_on()
+      has_lured = has_lured or cpu.says == "lure"
+    end, cpu)
+    return has_lured
+  end
+  equal(lures(false), true, "it lures without a shadow")
+  equal(lures(true), false, "it lures with one")
+end
+
+tests["the CPU doesn't step into the Stomper that has just come down on its Ground"] = function()
+  for size = Forms.DOT, Forms.SQUARE do
+    for _, x in ipairs({ 9, 10 }) do -- it is Safe there, until the Stomper pushes it out
+      local round = shadow_round(8, 4, x, 5, size)
+      own(round, round.boss:cells())
+      round.boss.wait = 1
+      play_with_cpu(round, 2.5)
+      equal(round.boss.toughness, 2, "toughness")
+      equal(round.stats.hits, 0, ("Hits as a %s from column %d"):format(Forms.name(size), x))
+    end
+  end
+end
+
+tests["the CPU buys no Piece that would stick out into the Stomper"] = function()
+  for _, spot in ipairs({ { 7, 5 }, { 12, 5 }, { 9, 3 }, { 10, 8 } }) do
+    local round, cpu_body = shadow_round(8, 4, spot[1], spot[2])
+    local boss, cpu = round.boss, Cpu.new()
+    round.board:erase(all_cells())
+    round.board:crack(all_cells()) -- so that it has nowhere to go
+    boss.mood, boss.wait, boss.roam_left = "roaming", math.huge, math.huge
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, "capture")
+    round.players[2].bar:advance()
+    play_with_cpu(round, 1.5, {}, nil, cpu)
+    equal(round.stats.hits .. "," .. cpu_body.size, "0,1", "Hits and size beside it")
+    boss.mood = "arriving"
+    play_with_cpu(round, 1.5, {}, nil, cpu)
+    equal(cpu_body.size, 2, "size once it is gone")
+  end
+end
+
+tests["Monsters in its way don't keep the CPU under a Stomp, whatever its Form and Shields are"] = function()
+  for _, size in ipairs({ Forms.DOT, 3 }) do
+    local round, cpu_body = shadow_round(8, 4, 10, 6, size)
+    cpu_body.shields = 1
+    for x = 6.5, 13, 2 do
+      for _, y in ipairs({ 2, 8.5 }) do add_hunter(round, x, y).update = function() end end
+    end
+    local killer
+    play_with_cpu(round, AFTER_WAVE, {}, function()
+      for _, event in ipairs(round.events) do
+        if event.name == "lost_life" then killer = killer or event.detail end
+      end
+    end)
+    equal(killer, nil, "what of the Stomper took a Life")
+  end
+end
+
+tests["with nothing to Capture, the CPU doesn't go to Ground that a Shockwave is about to cross"] = function()
+  for left = 2, 14 do -- tenths of a second until the Stomp
+    local round, cpu_body = shadow_round(14, 1, 18, 5)
+    round.players[1]:place(1, 10) -- clear of it
+    round.board:erase(all_cells())
+    own(round, { { x = 16, y = 10 }, { x = 17, y = 10 }, { x = 18, y = 1 } })
+    for _, cell in ipairs(all_cells()) do
+      if not round.board:owns(cell.x, cell.y) then round.board:crack({ cell }) end
+    end
+    local cpu = Cpu.new()
+    play_with_cpu(round, Tuning.stomper_shadow[1] - left / 10, {}, nil, cpu)
+    cpu_body:place(18, 5)
+    cpu_body.size, cpu_body.rotation = 2, 1 -- along the edge, clear of the path
+    play_with_cpu(round, left / 10 + 2, {}, nil, cpu)
+    equal(round.stats.hits, 0, ("Hits with %d tenths of a second left"):format(left))
+  end
+end
+
+tests["the CPU doesn't make room for you by going where a Stomp is about to come"] = function()
+  for left = 5, 12 do -- tenths of a second until the Stomp
+    local round, cpu_body = shadow_round(8, 4, 12, 3)
+    own_all_but(round, { { x = 8, y = 4 } })
+    local cpu, you = Cpu.new(), round.players[1]
+    play_with_cpu(round, Tuning.stomper_shadow[1] - left / 10, {}, nil, cpu)
+    you:place(13, 3)
+    cpu_body:place(12, 3)
+    play_with_cpu(round, left / 10 + 2, { move_x = -1 }, function() you.invulnerable = 1 end, cpu)
+    equal(round.stats.hits, 0, ("Hits with %d tenths of a second left"):format(left))
+  end
+end
+
+tests["the CPU doesn't step into the Stomper as it gets a Piece"] = function()
+  local grown = 0
+  for delay = 6, 24 do -- updates until its bar lights up, and the Stomper hops closer
+    local round, cpu_body = shadow_round(8, 4, 5, 5)
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait, boss.roam_left = "roaming", math.huge, math.huge
+    round.board:erase(all_cells())
+    round.board:crack(all_cells())
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    buy(round, "capture")
+    play_with_cpu(round, 0.5, {}, nil, cpu)
+    round.board:mend_all()
+    for _, cell in ipairs(all_cells()) do
+      if cell.x ~= 6 or cell.y ~= 5 then round.board:crack({ cell }) end
+    end
+    play_with_cpu(round, delay * DT, {}, nil, cpu)
+    boss.x, boss.from_x = 7, 7
+    if round:is_under_boss(cpu_body) then error("it was too late") end
+    round.players[2].bar:advance()
+    play_with_cpu(round, 2, {}, nil, cpu)
+    if cpu_body.size == 2 then grown = grown + 1 end
+    equal(round.stats.hits, 0, ("Hits after %d updates"):format(delay))
+  end
+  equal(grown >= 5, true, "it got its Piece, so many times: " .. grown)
+end
+
+tests["the CPU ends a Capture that fills the shadow just in time"] = function()
+  local round, cpu_body = shadow_round(8, 4, 9, 5, Forms.SQUARE)
+  local boss, cpu = round.boss, Cpu.new()
+  boss.toughness = 1 -- a shadow shows for 2.5 seconds then, and a Square takes 2.4
+  boss.mood, boss.wait = "arriving", math.huge
+  own_all_but(round, cpu_body:cells())
+  round.board:mend_all()
+  play_with_cpu(round, 3, {}, function() return cpu_body.capturing end, cpu)
+  play_with_cpu(round, 0.25, {}, nil, cpu)
+  boss.mood, boss.wait = "aloft", Tuning.stomper_shadow[3]
+  play_with_cpu(round, 2.7, {}, nil, cpu)
+  equal(boss.toughness .. "," .. round.stats.hits, "0,0", "toughness and Hits")
+end
+
+
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.
 local FRAME_TIME = 2 -- seconds

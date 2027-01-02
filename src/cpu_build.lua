@@ -94,7 +94,9 @@ local function can_grow(cpu)
   local x, y, rotation = Forms.fit(view, me.size + 1, me.rotation, me.x, me.y, function(cell_x, cell_y)
     return view:is_partner_on(cell_x, cell_y)
   end)
-  return x ~= nil and cpu.dangers:seconds(Forms.cells(me.size + 1, rotation, x, y)) > ROOM
+  if not x then return false end
+  local cells, stomp = Forms.cells(me.size + 1, rotation, x, y), cpu.dangers.stomp
+  return cpu.dangers:seconds(cells) > ROOM and (not stomp or stomp:has_room(cells))
 end
 
 -- Should it buy now?

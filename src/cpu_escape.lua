@@ -1,4 +1,5 @@
--- The CPU Partner gets out of danger: off the line of a Dasher, back to Ground, or away from the Ghost.
+-- The CPU Partner gets out of danger: from under a Stomp and off its red paths, off the line of a Dasher, back to
+-- Ground, or away from the Ghost.
 
 local Evade = require("src.cpu_evade")
 local Tuning = require("src.tuning")
@@ -23,10 +24,12 @@ local function time_needed(cpu, cause)
   return cause == "ghost" and FROM_GHOST or ON_THE_MOVE
 end
 
--- The nearest spot where it is left alone, or else the one where that lasts longest.
-local function refuge(cpu)
+-- The nearest spot where it is left alone, or else the one where that lasts longest. With `from_stomp` only those out
+-- of the way of a Stomp count.
+local function refuge(cpu, from_stomp)
   local best, longest = nil, -math.huge
   local found = cpu:find(function(spot)
+    if from_stomp and cpu.dangers:seconds_to_stomp(spot) < math.huge then return false end
     local seconds = cpu.dangers:seconds_to(spot, 0, spot.seconds + RESPITE)
     if seconds - spot.seconds > longest then best, longest = spot, seconds - spot.seconds end
     return seconds > spot.seconds + RESPITE
@@ -80,7 +83,22 @@ local function is_past(cpu)
   return spot ~= nil and spot.before ~= nil and Escape.can_pass(cpu, spot, 1)
 end
 
+-- Where to go from under a Stomp, or from a red path, if it is time. A Capture that leaves it enough of that goes on.
+local function from_stomp(cpu)
+  local stomp, me = cpu.dangers.stomp, cpu.me
+  local seconds = stomp and stomp:seconds(me.cells) or math.huge
+  if seconds == math.huge then return nil end
+  if stomp.is_filled and me.capture_left and me.capture_left < seconds then return nil end -- it is Safe by then
+  local is_clear = function(spot) return cpu.dangers:seconds_to_stomp(spot) == math.huge end
+  local spare = seconds - (me.capture_left or 0) - Tuning.cpu_stomp_headroom
+  local best, nearest = refuge(cpu, true), cpu:find(is_clear)
+  if not nearest or spare > best.seconds then return nil end
+  return { spot = spare + Tuning.cpu_stomp_headroom / 2 > best.seconds and best or nearest }
+end
+
 function Escape.choose(cpu)
+  local plan = from_stomp(cpu)
+  if plan then return plan end
   local me = cpu.me
   local seconds, cause = cpu.dangers:seconds(me.cells, me.capturing and me.noise or 0)
   if seconds > time_needed(cpu, cause) + SPARE or seconds < me.invulnerable then return nil end

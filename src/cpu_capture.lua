@@ -38,12 +38,13 @@ local function worth(cpu, x, y)
 end
 
 -- What each cell brings, by index, worked out once and only where it is asked for: its `worth` if it
--- can be Captured, or 0, and how many of its `sides` touch Ground.
+-- can be Captured and isn't about to be lost to a Stomp, or 0, and how many of its `sides` touch Ground.
 local function price_list(cpu)
-  local view = cpu.view
+  local view, stomp = cpu.view, cpu.dangers.stomp
   return setmetatable({}, { __index = function(prices, i)
     local x, y = Cells.at(i, view.cols)
-    local price = { worth = view:is_free(x, y) and worth(cpu, x, y) or 0, sides = 0 }
+    local is_lost = stomp and stomp:takes(x, y)
+    local price = { worth = not is_lost and view:is_free(x, y) and worth(cpu, x, y) or 0, sides = 0 }
     for _, side in ipairs(SIDES) do
       if view:is_ground(x + side[1], y + side[2]) then price.sides = price.sides + 1 end
     end
@@ -81,6 +82,7 @@ local function rate(cpu, prices, spot, highest, care)
   if spot:is_same(cpu.target) then value = value * LOYALTY end
   if value <= highest then return 0 end
   local needed = spot.seconds + time + SPARE
+  if cpu.dangers:seconds_to_stomp(spot) < needed then return 0 end
   local quiet = cpu.dangers:seconds_beside_ghost(spot:cells(), cpu.me.noise)
   if quiet < needed * care then return 0 end
   if not Escape.can_pass(cpu, spot, care) then return 0 end
