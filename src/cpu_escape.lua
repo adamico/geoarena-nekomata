@@ -83,14 +83,15 @@ local function is_past(cpu)
   return spot ~= nil and spot.before ~= nil and Escape.can_pass(cpu, spot, 1)
 end
 
--- Where to go from under a Stomp, or from a red path, if it is time. A Capture that leaves it enough of that goes on.
+-- Where to go from under a Stomp, or from a red path, if it is time. A Capture that leaves it enough of that goes on,
+-- and so does one that helps to fill the shadow, for as long as it can still get away.
 local function from_stomp(cpu)
   local stomp, me = cpu.dangers.stomp, cpu.me
   local seconds = stomp and stomp:seconds(me.cells) or math.huge
   if seconds == math.huge then return nil end
   if stomp.is_filled and me.capture_left and me.capture_left < seconds then return nil end -- it is Safe by then
   local is_clear = function(spot) return cpu.dangers:seconds_to_stomp(spot) == math.huge end
-  local spare = seconds - (me.capture_left or 0) - Tuning.cpu_stomp_headroom
+  local spare = seconds - (not cpu.fill and me.capture_left or 0) - Tuning.cpu_stomp_headroom
   local best, nearest = refuge(cpu, true), cpu:find(is_clear)
   if not nearest or spare > best.seconds then return nil end
   return { spot = spare + Tuning.cpu_stomp_headroom / 2 > best.seconds and best or nearest }

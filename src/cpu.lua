@@ -12,8 +12,9 @@
 --   cpu_shards.lua   which Shards it goes for, and which it leaves to you
 --   cpu_laser.lua    what it shoots at
 --   cpu_job.lua      whether it lures or Captures
---   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_crush.lua, cpu_lure.lua, cpu_capture.lua, cpu_evade.lua
---                    what it can do: see CHOICES
+--   cpu_escape.lua, cpu_room.lua, cpu_leave.lua, cpu_crush.lua, cpu_boss.lua, cpu_lure.lua, cpu_capture.lua,
+--   cpu_evade.lua    what it can do: see CHOICES
+--   cpu_fill.lua     how it fills the shadow of the Stomper, for cpu_boss.lua
 --
 -- Of these, only cpu_sight.lua touches the Round. (cpu_words.lua does too, but that is drawing, for view.lua.)
 -- All others get what they know from the `cpu`:
@@ -27,6 +28,8 @@
 --   job      "lure" or "capture", from cpu_job.lua
 --   lure     the plan to lure a Monster now, or nil if there is none: see cpu_job.lua
 --   leads    the Monster it lures, by its `id` in the view, or nil. See cpu_lure.lua
+--   fill, fill_news  the plan to fill the Stomper's shadow with you, and when that begins and ends: see cpu_fill.lua
+--   you_captured_at  when it last saw you Capture, or nil. See Cpu:do_you_play
 --   build, wants     what it buys, and the Slot to buy next: see cpu_build.lua
 --   shards, shard_room, shuns    whose the Shards are: see cpu_shards.lua
 --   finds, finds_drop            how many of them are its own, and is one of those on the floor?
@@ -38,6 +41,7 @@
 --   dashes_to        its spot on the Door while it goes there without waiting, or nil
 --   target   the spot it is going to, or is at, or nil
 
+local Boss = require("src.cpu_boss")
 local Build = require("src.cpu_build")
 local Controls = require("src.controls")
 local Dangers = require("src.cpu_dangers")
@@ -67,6 +71,7 @@ local CHOICES = {
   require("src.cpu_room"),
   require("src.cpu_leave"),
   require("src.cpu_crush"),
+  Boss,
   require("src.cpu_lure"),
   require("src.cpu_capture"),
   require("src.cpu_evade"),
@@ -120,6 +125,17 @@ function Cpu:is_in_lane(cells)
   return false
 end
 
+-- Have you Captured lately, or has the Board only just begun?
+function Cpu:do_you_play() return self.now - (self.you_captured_at or 0) <= Tuning.cpu_you_play end
+
+-- May it work on hurting the Boss? With the Armor open only if you play, so that the fight stays yours.
+function Cpu:may_work_on_boss()
+  return self.view.boss ~= nil and (self.view.boss.is_armored or self:do_you_play())
+end
+
+-- With few Lives left it doesn't count on you.
+function Cpu:is_careful() return self.view.lives <= Tuning.cpu_careful_lives end
+
 local function choose(cpu)
   for _, choice in ipairs(CHOICES) do
     local plan = choice.choose(cpu)
@@ -160,6 +176,7 @@ end
 -- A decision takes two updates, so that no frame has to wait for all of it. First it looks around...
 local function look_around(cpu)
   cpu.spots = nil
+  if cpu.view.partner.capturing then cpu.you_captured_at = cpu.now end
   cpu.dangers = Dangers.new(cpu.view, cpu.me)
   cpu.search:hear(cpu.view, cpu.news)
   Build.update(cpu)
@@ -174,6 +191,7 @@ end
 -- ...and then it chooses. This may add to the `intent`.
 local function decide(cpu, intent)
   Job.update(cpu)
+  Boss.update(cpu)
   cpu.plan = choose(cpu)
   cpu.target = cpu.plan.spot
   if Build.is_time_to_buy(cpu) then

@@ -9693,6 +9693,163 @@ tests["the CPU ends a Capture that fills the shadow just in time"] = function()
   equal(boss.toughness .. "," .. round.stats.hits, "0,0", "toughness and Hits")
 end
 
+-- A shadow on (8, 4) where all is Ground but these `missing` Cells, with the CPU at (cpu_x, cpu_y) and you at
+-- (x, y). Both of you Capture with that Rank. You can't be hurt.
+local function fill_round(missing, x, y, cpu_x, cpu_y, rank)
+  local round, cpu_body = shadow_round(8, 4, cpu_x, cpu_y)
+  own_all_but(round, missing)
+  round.board:mend_all()
+  for _, player in ipairs(round.players) do player.ranks.capture = rank or 2 end
+  round.players[1]:place(x, y)
+  round.players[1].invulnerable = math.huge
+  return round, cpu_body
+end
+
+-- Holds the capture button, and goes one Cell down as soon as there is nothing more to Capture, `steps` times.
+local function capture_down(round, steps)
+  local you, changes = round.players[1], { capture = true }
+  return changes, function()
+    local is_done = steps > 0 and not you:is_moving() and not round.board:can_capture(you:cells())
+    if is_done then steps = steps - 1 end
+    changes.move_y = is_done and 1 or 0
+  end
+end
+
+local TWO_SIDES = { { x = 8, y = 5 }, { x = 8, y = 6 }, { x = 11, y = 5 }, { x = 11, y = 6 } }
+
+tests["while you Capture one half of a shadow the CPU takes the other, and the Stomper is hurt"] = function()
+  for _, x in ipairs({ 8, 11 }) do
+    local round, cpu_body = fill_round(TWO_SIDES, x, 5, 10, 3)
+    local other = 19 - x
+    local changes, go_on = capture_down(round, 1)
+    play_with_cpu(round, AFTER_WAVE, changes, function()
+      go_on()
+      if round.boss.mood ~= "aloft" then changes.capture = false return end
+      equal(cpu_body.capturing and cpu_body.x == x, false, "it Captures on your side")
+    end)
+    equal(round.boss.toughness, 2, "toughness with you in column " .. x)
+    equal(cpu_body.captured >= 2, true, "it Captured column " .. other)
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["under the shadow the CPU begins with the Cell farthest from you"] = function()
+  local row = { { x = 8, y = 5 }, { x = 10, y = 5 }, { x = 11, y = 5 } }
+  for _, case in ipairs({ { you = 8, cpu = 9, first = 11 }, { you = 11, cpu = 10, first = 8 } }) do
+    local round, cpu_body = fill_round(row, case.you, 5, case.cpu, 7)
+    local first
+    play_with_cpu(round, 2, { capture = true }, function()
+      if cpu_body.capturing then first = cpu_body.x end
+      return first ~= nil
+    end)
+    equal(first, case.first, "column it begins with, with you in column " .. case.you)
+  end
+end
+
+-- Is that body clear of the shadow on (8, 4) and of its red paths?
+local function is_clear_of_paths(body)
+  for _, cell in ipairs(body:cells()) do
+    if cell.x >= 8 and cell.x <= 11 or cell.y >= 4 and cell.y <= 7 then return false end
+  end
+  return true
+end
+
+-- Plays until just before the Stomp. Returns whether the CPU Captured below the shadow, and whether it is clear of it.
+local function fills_until_stomp(round, changes, watch, cpu)
+  local cpu_body, has_filled = round.players[2], false
+  play_with_cpu(round, round.boss.wait - 2 * DT, changes, function(time)
+    has_filled = has_filled or cpu_body.capturing and round.boss:covers(cpu_body.x, cpu_body.y)
+    if watch then watch(time) end
+  end, cpu)
+  return has_filled, is_clear_of_paths(cpu_body)
+end
+
+tests["the CPU is clear of a shadow that it can't fill alone when the Stomp comes, if you stay away or walk off"] = function()
+  local round = fill_round(TWO_SIDES, 1, 1, 13, 3, 1)
+  local has_filled, is_clear = fills_until_stomp(round)
+  equal(has_filled, false, "it begins while you are far away")
+  equal(is_clear, true, "it is clear with you far away")
+  for left = 8, 20, 4 do -- tenths of a second until the Stomp when you go
+    round = fill_round(TWO_SIDES, 8, 5, 10, 3)
+    local changes, go_on = capture_down(round, 0)
+    has_filled, is_clear = fills_until_stomp(round, changes, function(time)
+      go_on()
+      if time > Tuning.stomper_shadow[1] - left / 10 then changes.capture, changes.move_x = false, -1 end
+    end)
+    equal(has_filled, true, "it begins while you are there")
+    equal(is_clear, true, ("it is clear if you go %d tenths before"):format(left))
+    play_with_cpu(round, 2)
+    equal(round.stats.hits, 0, "Hits")
+  end
+end
+
+tests["with two Lives the CPU fills a shadow only if it can do it alone and still get away"] = function()
+  local function fills(lives, missing, rank)
+    local round = fill_round(missing, 8, 5, 13, 5, rank)
+    round.lives = lives
+    local changes, go_on = capture_down(round, 1)
+    return (fills_until_stomp(round, changes, go_on))
+  end
+  equal(fills(3, TWO_SIDES, 2), true, "it counts on you with three")
+  equal(fills(2, TWO_SIDES, 2), false, "it counts on you with two")
+  local right = { { x = 11, y = 5 }, { x = 11, y = 6 } }
+  equal(fills(2, right, 3), true, "it fills two Cells in 1.2 seconds alone")
+  equal(fills(3, right, 2), true, "...and in 1.8 seconds with three Lives")
+  equal(fills(2, right, 2), false, "...but not with two")
+end
+
+tests["with the Armor closed the CPU fills a shadow only from close by, and goes on with the Share otherwise"] = function()
+  local function play(cpu_x)
+    local round, cpu_body = fill_round({ { x = 11, y = 5 }, { x = 18, y = 1 }, { x = 17, y = 1 } }, 1, 1, cpu_x, 3)
+    round.board.armor = 1
+    local has_filled = fills_until_stomp(round)
+    return has_filled, cpu_body.captured
+  end
+  equal(play(13), true, "it fills from close by")
+  local has_filled, captured = play(18)
+  equal(has_filled, false, "it fills from far away")
+  equal(captured >= 2, true, "it Captures elsewhere, " .. captured)
+end
+
+tests["the CPU never tries to fill a shadow with a Cracked Cell in it"] = function()
+  local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, 13, 3)
+  round.board:erase({ { x = 9, y = 4 } })
+  round.board:crack({ { x = 9, y = 4 } })
+  local has_filled, is_clear = fills_until_stomp(round)
+  equal(has_filled, false, "it fills")
+  equal(is_clear, true, "it is clear")
+end
+
+tests["the CPU fills with the Armor open only if you have Captured in the last 20 seconds"] = function()
+  local function fills(idle, is_closed, captures)
+    local missing = { { x = 11, y = 5 }, { x = 11, y = 6 } }
+    local round, cpu_body = fill_round(missing, 1, 1, 13, 3)
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait = "arriving", math.huge
+    round.board:erase({ { x = 1, y = 1 } })
+    play_with_cpu(round, 1.5, { capture = true }, nil, cpu)
+    for _ = 1, idle / 2 do play_with_cpu(round, 2, {}, nil, cpu) end
+    round.board:erase(missing)
+    cpu_body:place(13, 3)
+    round.board.armor = is_closed and 1 or 0
+    boss.mood, boss.wait = "aloft", Tuning.stomper_shadow[1]
+    if captures then round.board:erase({ { x = 1, y = 1 } }) end
+    return (fills_until_stomp(round, { capture = captures }, nil, cpu))
+  end
+  equal(fills(16), true, "after 16 seconds")
+  equal(fills(22), false, "after 22 seconds")
+  equal(fills(22, true), true, "after 22 seconds with the Armor closed")
+  equal(fills(22, false, true), true, "once you Capture again")
+end
+
+tests["the CPU doesn't fill a shadow where a Hunter would get it first"] = function()
+  for _, has_hunter in ipairs({ false, true }) do
+    local round = fill_round({ { x = 11, y = 5 }, { x = 11, y = 6 } }, 1, 1, 13, 3)
+    if has_hunter then add_hunter(round, 9.5, 5.5).update = function() end end
+    equal(fills_until_stomp(round), not has_hunter, "it fills")
+  end
+end
+
 
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.

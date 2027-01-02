@@ -19,8 +19,9 @@ local Tuning = require("src.tuning")
 local Stomp = {}
 Stomp.__index = Stomp
 
+Stomp.IN_TIME = 0.15 -- how much before the Stomp a Capture has to be done to count
+
 local NEVER = math.huge
-local IN_TIME = 0.15 -- how much before the Stomp a Capture has to be done to count
 local LEEWAY = 0.05 -- seconds around each danger that it keeps clear of
 local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 
@@ -29,8 +30,9 @@ local function is_filled_in_time(stomp, cell)
   local view, me = stomp.view, stomp.me
   if view:is_ground(cell.x, cell.y) then return true end
   if not view:is_free(cell.x, cell.y) then return false end
-  local yours, mine = view:your_capture_left(), me.capture_left
-  local latest = stomp.stomp_in - IN_TIME
+  local is_careful = view.lives <= Tuning.cpu_careful_lives -- it doesn't count on you then
+  local yours, mine = not is_careful and view:your_capture_left() or nil, me.capture_left
+  local latest = stomp.stomp_in - Stomp.IN_TIME
   return yours ~= nil and yours < latest and view:is_partner_on(cell.x, cell.y)
     or mine ~= nil and mine < latest and Cells.has(me.cells, cell.x, cell.y)
 end
