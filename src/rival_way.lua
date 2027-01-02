@@ -38,7 +38,8 @@ local function survey(round)
   for _, player in ipairs(round:players_inside()) do
     for _, cell in ipairs(player:cells()) do free[board:index(cell.x, cell.y)] = false end
   end
-  return function(x, y) return board:has(x, y) and free[board:index(x, y)] end
+  local cols, rows = board.cols, board.rows
+  return function(x, y) return x >= 1 and x <= cols and y >= 1 and y <= rows and free[(y - 1) * cols + x] end
 end
 
 -- Calls `visit(rotation)` for each way it can face, the present one first.
@@ -48,11 +49,11 @@ end
 
 -- The way it can face there, as it does now if it can. Nil if it doesn't fit at all.
 local function rotation_at(rival, round, x, y, is_free)
-  local found
-  each_rotation(rival, function(rotation)
-    if not found and has_room(rival, round, x, y, rotation, is_free) then found = rotation end
-  end)
-  return found
+  for turn = 0, Forms.can_turn(rival.size) and 3 or 0 do
+    local rotation = (rival.rotation + turn) % 4
+    if has_room(rival, round, x, y, rotation, is_free) then return rotation end
+  end
+  return nil
 end
 
 function Way.rotation_at(rival, round, x, y)

@@ -70,25 +70,28 @@ function Collapse:fall_at(x, y, mood)
   return first
 end
 
--- Can you get from any of these cells to any other? `open` is by cell index.
+-- Can you get from any of these cells to any other? `open` is by cell index, and is used up. An Exploder asks this
+-- for every spot it may go to, so it does without calls.
 local function is_one_piece(board, open)
-  local start, count = next(open), 0
+  local start, cols = next(open), board.cols
   if not start then return true end
-  local seen, queue = { [start] = true }, { start }
-  while #queue > 0 do
-    local i = table.remove(queue)
-    count = count + 1
-    local column = (i - 1) % board.cols
-    for _, step in ipairs({ column > 0 and -1 or 0, column < board.cols - 1 and 1 or 0, -board.cols, board.cols }) do
-      local to = i + step
-      if open[to] and not seen[to] then
-        seen[to] = true
-        table.insert(queue, to)
+  local queue, count, place = { start }, 1, 1
+  open[start] = nil
+  while place <= count do
+    local i = queue[place]
+    place = place + 1
+    local column = (i - 1) % cols
+    local left, right = column > 0 and i - 1 or i, column < cols - 1 and i + 1 or i
+    for side = 1, 4 do
+      local to = side == 1 and left or side == 2 and right or side == 3 and i - cols or i + cols
+      if open[to] then
+        open[to] = nil
+        count = count + 1
+        queue[count] = to
       end
     end
   end
-  for _ in pairs(open) do count = count - 1 end
-  return count == 0
+  return next(open) == nil
 end
 
 -- The floor by cell index, `margin` cells away from the edge, without these patches.
@@ -96,9 +99,13 @@ local function floor_without(board, patches, margin)
   local open = {}
   for y = 1 + margin, board.rows - margin do
     for x = 1 + margin, board.cols - margin do
-      local stays = not board.pits[board:index(x, y)]
-      for _, patch in ipairs(patches) do stays = stays and not Patch.covers(patch, x, y) end
-      if stays then open[board:index(x, y)] = true end
+      local i = board:index(x, y)
+      if not board.pits[i] then open[i] = true end
+    end
+  end
+  for _, patch in ipairs(patches) do
+    for _, cell in ipairs(Patch.cells(patch)) do
+      if board:has(cell.x, cell.y) then open[board:index(cell.x, cell.y)] = nil end
     end
   end
   return open

@@ -22,6 +22,7 @@ Stomp.__index = Stomp
 Stomp.IN_TIME = 0.15 -- how much before the Stomp a Capture has to be done to count
 
 local NEVER = math.huge
+local NONE = {}
 local LEEWAY = 0.05 -- seconds around each danger that it keeps clear of
 local SIDES = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 
@@ -165,10 +166,12 @@ end
 function Stomp:stops(indices, free, started, is_turn)
   local ended = started + self.me.step_left + 1 / self.me.speed + LEEWAY
   if is_turn then started = started - 1 / self.me.speed end
-  for _, i in ipairs(indices) do
-    if free > 0 and self.close[i] then return true end
-    local from = self.from[i]
-    if from and from < ended and self.to[i] > started then return true end -- also if filled: it is there by then
+  local close, all_from, to = free > 0 and self.close or NONE, self.from, self.to
+  for n = 1, #indices do
+    local i = indices[n]
+    if close[i] then return true end
+    local from = all_from[i]
+    if from and from < ended and to[i] > started then return true end -- also if filled: it is there by then
   end
   return false
 end

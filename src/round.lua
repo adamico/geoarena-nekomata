@@ -5,6 +5,7 @@
 local Blight = require("src.blight")
 local Blighter = require("src.blighter")
 local Board = require("src.board")
+local Cells = require("src.cells")
 local Collapse = require("src.collapse")
 local Dasher = require("src.dasher")
 local Exploder = require("src.exploder")
@@ -163,7 +164,7 @@ function Round:nearest_player(x, y, test)
   local nearest, best = nil, math.huge
   for _, player in ipairs(self:players_inside()) do
     local px, py = player:centre()
-    local distance = util.vec_dist({ x = x, y = y }, { x = px, y = py })
+    local distance = Cells.distance(x, y, px, py)
     if distance < best and (not test or test(player, distance)) then nearest, best = player, distance end
   end
   return nearest, best
@@ -193,9 +194,15 @@ local function body_rects(player)
   return rects
 end
 
+-- It is asked for every Monster in every update, and often for many spots, so it does without `util` and its checks.
 local function touches(player, x, y)
-  for _, rect in ipairs(body_rects(player)) do
-    if util.circ_rect_overlap({ x = x, y = y, r = MONSTER_RADIUS }, rect) then return true end
+  local tx, ty = player:trail()
+  local size = 1 - 2 * BODY_INSET
+  for _, cell in ipairs(player:cells()) do
+    local left, top = cell.x - 1 + BODY_INSET + tx, cell.y - 1 + BODY_INSET + ty
+    local dx = x < left and x - left or x > left + size and x - (left + size) or 0
+    local dy = y < top and y - top or y > top + size and y - (top + size) or 0
+    if dx * dx + dy * dy < MONSTER_RADIUS * MONSTER_RADIUS then return true end
   end
   return false
 end
@@ -233,7 +240,7 @@ function Round:nearest_free_spot(monster)
   local nearest, best_x, best_y = math.huge, x, y
   for _, sx in ipairs(xs) do
     for _, sy in ipairs(ys) do
-      local distance = util.vec_dist({ x = x, y = y }, { x = sx, y = sy })
+      local distance = Cells.distance(x, y, sx, sy)
       if distance < nearest and on_board(sx, sy) and (monster.flies or self:is_open_at(sx, sy))
         and not self:touches_body(sx, sy) then
         nearest, best_x, best_y = distance, sx, sy

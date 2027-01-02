@@ -34,16 +34,23 @@ function Forms.can_turn(size)
   return size ~= Forms.DOT and size ~= Forms.SQUARE
 end
 
+-- The offsets of each form after 0 to 3 quarter turns, worked out once, as the cells are asked for all the time.
+local TURNED = {}
+for size, form in ipairs(LADDER) do
+  TURNED[size] = { [0] = form.cells }
+  for rotation = 1, 3 do
+    TURNED[size][rotation] = {}
+    for i, offset in ipairs(TURNED[size][rotation - 1]) do TURNED[size][rotation][i] = { -offset[2], offset[1] } end
+  end
+end
+
 -- The cells a form covers, with its pivot at (x, y), after `rotation` quarter
 -- turns clockwise.
 function Forms.cells(size, rotation, x, y)
-  local cells = {}
-  for i, offset in ipairs(LADDER[size].cells) do
-    local ox, oy = offset[1], offset[2]
-    for _ = 1, rotation do
-      ox, oy = -oy, ox
-    end
-    cells[i] = { x = x + ox, y = y + oy }
+  local cells, offsets = {}, TURNED[size][rotation % 4]
+  for i = 1, #offsets do
+    local offset = offsets[i]
+    cells[i] = { x = x + offset[1], y = y + offset[2] }
   end
   return cells
 end

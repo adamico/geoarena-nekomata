@@ -111,8 +111,18 @@ function Way.spread(cpu)
   local taken, outlines = taken_cells(view, me), OUTLINES[me.size]
   local owned, costs, ghost_costs, cols, rows = view.owned, dangers.costs, dangers.ghost_costs, view.cols, view.rows
   local can_turn = Forms.can_turn(me.size)
+  local index_offsets = {} -- of the cells of its Form from its Pivot, for each rotation
+  for rotation = 0, 3 do
+    index_offsets[rotation] = {}
+    for n, offset in ipairs(outlines[rotation]) do index_offsets[rotation][n] = offset.y * cols + offset.x end
+  end
 
   local pits, fallen, stomp = view.pits, view.fallen, dangers.stomp
+
+  -- Every spot and its rotation has a key of its own, also just off the Board, where there never is a spot.
+  local key_row = 4 * (cols + 2)
+  local move_keys = {} -- how far each of STEPS changes it
+  for n, step in ipairs(STEPS) do move_keys[n] = step.dx * 4 + step.dy * key_row end
 
   -- The spot there, before there is a way to it, or nil if there is no room. `cost` is what it costs to be there
   -- besides the way, and `behind` the danger to a body that is on its way from there to a cell that isn't Ground.
@@ -124,9 +134,9 @@ function Way.spread(cpu)
       return nil
     end
     local worst, always, free, in_lane, is_shunned, indices = 0, 0, 0, false, false, {}
-    for n = 1, #outline do
-      local offset = outline[n]
-      local i = pivot + offset.y * cols + offset.x
+    local offsets = index_offsets[rotation]
+    for n = 1, #offsets do
+      local i = pivot + offsets[n]
       if taken[i] then return nil end
       local cost, ghost_cost = costs[i], ghost_costs[i]
       if cost and cost > worst then worst = cost end
@@ -140,34 +150,35 @@ function Way.spread(cpu)
     local cost = (on_ground or always > worst) and always or worst
     if in_lane or is_shunned then cost = cost + LANE_COST end
     return setmetatable({
-      x = x, y = y, rotation = rotation, size = me.size, key = pivot * 4 + rotation, cost = cost, index_list = indices,
-      free = free, in_lane = in_lane, shunned = is_shunned, behind = on_ground and worst or 0,
+      x = x, y = y, rotation = rotation, size = me.size, key = y * key_row + x * 4 + rotation,
+      cost = cost, index_list = indices, free = free, in_lane = in_lane, shunned = is_shunned, behind = on_ground and worst or 0,
       before = nil, move = nil, seconds = 0, effort = 0, cell_list = nil,
     }, Spot)
   end
 
   local start = new_spot(me.x, me.y, me.rotation) or setmetatable({
-    x = me.x, y = me.y, rotation = me.rotation, size = me.size, key = view:index(me.x, me.y) * 4 + me.rotation,
+    x = me.x, y = me.y, rotation = me.rotation, size = me.size, key = me.y * key_row + me.x * 4 + me.rotation,
     index_list = {}, free = 0, behind = 0, seconds = 0, effort = 0,
   }, Spot)
   local buckets, waiting, cost = { [0] = { start } }, 1, 0 -- the spots to go on from, by their cost
-  local done, spots, cheapest = {}, {}, {} -- by the `key`, which says where the spot is and its rotation
+  local done, spots, cheapest = {}, {}, {} -- by the `key`
 
   local step_time = 1 / me.speed
-  local function add(before, move)
-    local x, y, rotation = before.x + move.dx, before.y + move.dy, (before.rotation + move.turn) % 4
-    if x < 1 or x > cols or y < 1 or y > rows then return end
-    local key = ((y - 1) * cols + x) * 4 + rotation
-    if done[key] then return end
-    local spot = spots[key]
-    if spot == nil then
-      spot = new_spot(x, y, rotation) or false
+  -- `key` is that of the spot the `move` leads to, which isn't done yet.
+  local function add(before, move, rotation, key)
+    local is_turn, spot = move.turn ~= 0, spots[key]
+    if not spot then
+      spot = new_spot(before.x + move.dx, before.y + move.dy, rotation)
+      if not spot then
+        done[key] = true
+        return
+      end
       spots[key] = spot
     end
-    if not spot or stomp and stomp:stops(spot.index_list, spot.free, before.seconds, move.turn ~= 0) then return end
-    local is_turn = move.turn ~= 0
     local total = cost + (is_turn and TURN or STEP) + spot.cost + (spot.free == 0 and 0 or before.behind)
-    if total >= (cheapest[key] or math.huge) then return end
+    local least = cheapest[key]
+    if least and total >= least then return end
+    if stomp and stomp:stops(spot.index_list, spot.free, before.seconds, is_turn) then return end
     -- If it waits in a later bucket too, it is done by then.
     cheapest[key] = total
     spot.before, spot.move = before, move
@@ -194,9 +205,17 @@ function Way.spread(cpu)
         local key = spot.key
         if not done[key] then
           done[key] = true
-          for _, move in ipairs(STEPS) do add(spot, move) end
+          local rotation = spot.rotation
+          for n = 1, 4 do
+            local to = key + move_keys[n]
+            if not done[to] then add(spot, STEPS[n], rotation, to) end
+          end
           if can_turn then
-            for _, move in ipairs(TURNS) do add(spot, move) end
+            for n = 1, 2 do
+              local turned = (rotation + TURNS[n].turn) % 4
+              local to = key - rotation + turned
+              if not done[to] then add(spot, TURNS[n], turned, to) end
+            end
           end
           return spot
         end
