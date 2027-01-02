@@ -150,7 +150,7 @@ _Avoid_: Hearing range, earshot
 ### Powers
 
 **Shard**:
-What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**.
+What you spend on the **Power Bar**. It is hidden in a **Cell** and collected by capturing it, or left behind by a destroyed **Carrier**. Capturing hides new ones, but only a few are hidden at any time.
 _Avoid_: Powerup, capsule, star, point
 
 **Glint**:

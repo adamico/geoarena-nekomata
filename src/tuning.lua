@@ -25,10 +25,11 @@ local Tuning = {
   -- Loot
   max_rank = 3,
   secured_ranks = { 1, 2 }, -- by boards cleared in the Run, the last one from then on: see player.lua
-  first_shards = 4, -- shards hidden near each player's start...
+  first_shards = { 4, 3 }, -- shards hidden near each player's start, by number of players...
   first_shard_reach = 3, -- ...within this many steps of it
   cells_per_shard = { 6, 4 }, -- captured cells that bring one more shard, by number of players...
-  shard_distance = 4, -- ...at least this far from everybody
+  shard_distance = 4, -- ...at least this far from everybody...
+  most_shards = { 4, 6 }, -- ...unless this many are hidden already, by number of players
   glint_interval = 2.5, -- between two waves of glints over the cells that hide a shard
   glint_speed = 20, -- of such a wave, in steps per second from the top left cell
   glint_time = 0.5, -- of each cell

@@ -27,6 +27,7 @@ function Board.new(starts, definition)
     armor = definition.armor,
     scarce = definition.scarce,
     cells_per_shard = definition.cells_per_shard or Tuning.cells_per_shard[#starts],
+    most_shards = Tuning.most_shards[#starts],
     pressure = definition.pressure,
     collapse = definition.collapse,
     hearts = definition.hearts,
@@ -48,9 +49,10 @@ function Board.new(starts, definition)
     paid = {}, -- cell index -> true, once it was yours: it gives no more Points
   }, Board)
   if definition.floor then board:dig_pits(definition.floor) end
+  local first_shards = definition.first_shards or Tuning.first_shards[#starts]
   for _, start in ipairs(starts) do
     board:claim(start.x, start.y)
-    if not board.scarce then board:hide_first_shards(start.x, start.y, definition.first_shards or Tuning.first_shards) end
+    if not board.scarce then board:hide_first_shards(start.x, start.y, first_shards) end
   end
   return board
 end
@@ -197,6 +199,13 @@ function Board:hide_first_shards(start_x, start_y, count)
     return math.abs(x - start_x) + math.abs(y - start_y) <= Tuning.first_shard_reach
   end))
   for i = 1, math.min(count, #near) do self.shards[near[i]] = true end
+end
+
+-- Are so many shards hidden that no more may come?
+function Board:is_full_of_shards()
+  local hidden = 0
+  for _ in pairs(self.shards) do hidden = hidden + 1 end
+  return hidden >= self.most_shards
 end
 
 -- Is a shard hidden there that can glint? Not while its cell has fallen.

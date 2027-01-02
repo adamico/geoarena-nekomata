@@ -1165,6 +1165,27 @@ tests["every six cells captured hide a new shard, away from you"] = function()
   equal(#hidden_cells(round.board), 1, "shards after a minute of waiting")
 end
 
+-- Player 1 captures two Cells next to each other.
+local function capture_two(round, x, y)
+  stand(round, x, y, 2)
+  run(round, 1.7, { capture = true })
+end
+
+tests["no new shard comes while four are hidden, six for two, and none of those is made up for"] = function()
+  for count, most in ipairs({ 4, 6 }) do
+    local round = quiet_round(count)
+    local board = round.board
+    for x = 1, most do board.shards[board:index(x + 2, 1)] = true end
+    for i = 0, 5 do capture_two(round, 5 + i % 3 * 3, 5 + i // 3 * 2) end
+    equal(#hidden_cells(board), most, "hidden while it is full")
+    own(round, { { x = 3, y = 1 } })
+    run(round, 1)
+    equal(#hidden_cells(board), most - 1, "hidden right after one is found")
+    for i = 0, 2 do capture_two(round, 5 + i * 3, 9) end
+    equal(#hidden_cells(board), most, "hidden after six more Cells")
+  end
+end
+
 tests["a new shard only hides in a cell that is free, near if need be"] = function()
   local board = quiet_round().board
   for i = 0, 177 do board:claim(i % 18 + 1, i // 18 + 1) end
@@ -4794,12 +4815,12 @@ local function shards_near(board, x, y, reach)
   return count
 end
 
-tests["for two, four shards start hidden near each corner"] = function()
+tests["for two, three shards start hidden near each corner"] = function()
   for _ = 1, 50 do
     local board = Round.new(Boards[1], 2).board
-    equal(#hidden_cells(board), 8, "shards")
-    equal(shards_near(board, 1, 1, 3), 4, "near player 1")
-    equal(shards_near(board, 18, 10, 3), 4, "near player 2")
+    equal(#hidden_cells(board), 6, "shards")
+    equal(shards_near(board, 1, 1, 3), 3, "near player 1")
+    equal(shards_near(board, 18, 10, 3), 3, "near player 2")
   end
 end
 

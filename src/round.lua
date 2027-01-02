@@ -280,6 +280,7 @@ end
 
 -- Capturing is what brings new shards, so waiting earns nothing. On a scarce board
 -- only cells that were never yours count. Two players count their cells together.
+-- What would come while enough are hidden is lost.
 function Round:hide_new_shards(captured)
   local price, centres = self.board.cells_per_shard, {}
   for i, player in ipairs(self:players_inside()) do
@@ -291,7 +292,7 @@ function Round:hide_new_shards(captured)
   end
   while self.uncounted >= price do
     self.uncounted = self.uncounted - price
-    self.board:hide_shard(centres)
+    if not self.board:is_full_of_shards() then self.board:hide_shard(centres) end
   end
 end
 
