@@ -9942,6 +9942,156 @@ tests["with the Armor open the CPU Stuns only if you have Captured in the last 2
   equal(after(21, 1), 1, "shots after 21 seconds with the Armor closed")
 end
 
+-- All is Ground but these `missing` Cells, and the Stomper roams in the bottom left corner. The CPU is at (cpu_x, cpu_y)
+-- and you are in your corner. Nothing can hurt you.
+local function gap_round(missing, cpu_x, cpu_y)
+  local round, cpu_body = fill_round(missing, 1, 1, cpu_x, cpu_y)
+  local boss = round.boss
+  boss.x, boss.y, boss.from_x, boss.from_y = 1, 7, 1, 7
+  boss.mood, boss.wait, boss.roam_left = "roaming", 0, Tuning.stomper_roam
+  return round, cpu_body
+end
+
+-- The Cells from (left, top) to (right, bottom), added to `cells`.
+local function area_with(cells, left, top, right, bottom)
+  local all = { table.unpack(cells) }
+  for y = top, bottom do
+    for x = left, right do table.insert(all, { x = x, y = y }) end
+  end
+  return all
+end
+
+-- What keeps you Capturing in your corner for ever, as `changes` and a `watch`.
+local function capture_for_ever(round)
+  return { capture = true }, function()
+    if round.board:owns(1, 1) then round.board:erase({ { x = 1, y = 1 } }) end
+  end
+end
+
+tests["the CPU leaves a gap alone and Captures elsewhere with the Armor open, and Captures it with that closed"] = function()
+  local gap = { { x = 12, y = 5 }, { x = 13, y = 5 } }
+  local function play(armor, missing)
+    local round, cpu_body = gap_round(missing, 12, 3)
+    round.board.armor = armor
+    round.boss.roam_left = math.huge
+    local changes, watch = capture_for_ever(round)
+    play_with_cpu(round, 6, changes, watch)
+    local filled = 0
+    for _, cell in ipairs(gap) do filled = filled + (round.board:owns(cell.x, cell.y) and 1 or 0) end
+    return filled, cpu_body.captured
+  end
+  local beside = area_with(gap, 16, 1, 18, 10)
+  local filled, captured = play(0, beside)
+  equal(filled, 0, "Cells of the gap it took with the Armor open")
+  equal(captured >= 2, true, "it Captured elsewhere, " .. captured)
+  equal(play(1, beside), 2, "Cells of the gap it took with the Armor closed")
+
+  gap = { { x = 12, y = 5 } }
+  local round = gap_round(gap, 12, 3)
+  round.boss.roam_left = math.huge
+  local cracked = { { x = 11, y = 5 }, { x = 13, y = 5 } }
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+  local changes, watch = capture_for_ever(round)
+  play_with_cpu(round, 4, changes, watch)
+  equal(round.board:owns(12, 5), true, "it Captures between Cracked Cells, where nobody can fill a shadow")
+end
+
+-- A strip that is a gap for the Stomper wherever one of its areas lies on it, and free Cells on the other side.
+local STRIP = area_with({}, 11, 5, 16, 5)
+local STRIP_AND_FAR = area_with(STRIP, 1, 7, 5, 10)
+
+-- The CPU beside that strip, with the Stomper on the floor near it. You do nothing.
+local function call_round(missing)
+  local round, cpu_body = gap_round(missing or STRIP_AND_FAR, 14, 3)
+  local boss = round.boss
+  boss.x, boss.y, boss.from_x, boss.from_y = 9, 7, 9, 7
+  return round, cpu_body
+end
+
+-- For how long the CPU Captures on the strip in so many `seconds`, and when it last did.
+local function time_on_strip(round, seconds, changes, watch, cpu)
+  local cpu_body, total, last = round.players[2], 0, 0
+  play_with_cpu(round, seconds, changes, function(time)
+    if cpu_body.capturing and cpu_body.y == 5 and cpu_body.x >= 11 then total, last = total + DT, time end
+    if watch then watch(time) end
+  end, cpu)
+  return total, last
+end
+
+tests["the CPU calls the Stomper to a gap by Capturing beside it, unless you Capture elsewhere"] = function()
+  for seed = 1, 6 do
+    math.randomseed(seed)
+    local round = call_round()
+    local boss = round.boss
+    play_with_cpu(round, 6, {}, function() return boss.mood == "aloft" end)
+    local left = 0
+    for _, cell in ipairs(boss:cells()) do left = left + (round.board:owns(cell.x, cell.y) and 0 or 1) end
+    equal(boss.x >= 8 and boss.y >= 2 and boss.y <= 5, true, "it comes to the strip, not to " .. boss.x .. "," .. boss.y)
+    equal(left >= 1 and left <= 4, true, "the gap is still open, with Cells missing: " .. left)
+    equal(round.stats.hits, 0, "Hits")
+  end
+  local round = call_round()
+  local changes, watch = capture_for_ever(round)
+  equal(time_on_strip(round, 3, changes, watch), 0, "seconds it calls while you Capture")
+end
+
+tests["the CPU doesn't call the Stomper by closing a gap that has Ground all around"] = function()
+  local round = call_round(area_with({ { x = 13, y = 5 }, { x = 14, y = 5 } }, 1, 7, 5, 10))
+  equal(time_on_strip(round, 3), 0, "seconds it Captures in the gap")
+end
+
+tests["the CPU calls the Stomper only while that is on the floor, for 4 seconds, and then not for 8"] = function()
+  local round = call_round()
+  round.boss.mood, round.boss.wait = "leaping", math.huge
+  equal(time_on_strip(round, 3), 0, "seconds it calls with the Stomper in the air")
+
+  round = call_round()
+  round.boss.mood, round.boss.wait, round.boss.was_stunned = "stunned", math.huge, true
+  local cpu = Cpu.new()
+  local function mend() -- there is always something to Capture
+    for _, cell in ipairs(STRIP) do
+      if round.board:owns(cell.x, cell.y) and not round.players[2]:covers(cell.x, cell.y) then
+        round.board:erase({ cell })
+      end
+    end
+  end
+  local total, last = time_on_strip(round, 11.5, {}, mend, cpu)
+  equal(total > 2, true, "it calls, for seconds: " .. total)
+  equal(last < 4 + 1.2, true, "it ends its last Capture of those, after seconds: " .. last)
+  round.players[2]:place(14, 3)
+  equal(time_on_strip(round, 3, {}, mend, cpu) > 0, true, "it calls again after 12 seconds")
+end
+
+tests["the CPU doesn't stand on Cracked Cells to call the Stomper, where it can Capture nothing"] = function()
+  local round, cpu_body = call_round()
+  local cracked = area_with({}, 11, 2, 16, 2)
+  round.board:erase(cracked)
+  round.board:crack(cracked)
+  cpu_body.size = Forms.DOT + 1
+  local waits = 0
+  local total = time_on_strip(round, 3, {}, function()
+    local is_idle = not cpu_body:is_moving() and not cpu_body.capturing and not cpu_body:is_safe(round.board)
+    waits = waits + (is_idle and DT or 0)
+  end)
+  equal(total > 0.5, true, "it calls, for seconds: " .. total)
+  equal(waits < 0.3, true, "it stands in the open, for seconds: " .. waits)
+end
+
+tests["the CPU calls the Stomper only if you have Captured in the last 20 seconds"] = function()
+  local function calls_after(idle)
+    local round, cpu_body = call_round()
+    local boss, cpu = round.boss, Cpu.new()
+    boss.mood, boss.wait = "leaping", math.huge
+    for _ = 1, idle / 2 do play_with_cpu(round, 2, {}, nil, cpu) end
+    cpu_body:place(14, 3)
+    boss.mood, boss.wait, boss.was_stunned = "stunned", math.huge, true
+    return time_on_strip(round, 3, {}, nil, cpu) > 0
+  end
+  equal(calls_after(2), true, "after 2 seconds")
+  equal(calls_after(22), false, "after 22 seconds")
+end
+
 
 -- `nekomata check` stops any callback that takes 10 seconds, and runs only a few dozen frames.
 -- So each frame starts new tests for this long, and even a slow last one stays below that.
